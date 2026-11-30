@@ -1,9 +1,12 @@
 import VectorsManagement from 'facade/vectorsmanagement';
 
+window.IDEE.plugin.VectorsManagement = VectorsManagement;
+
 IDEE.language.setLang('es');
 
 const map = IDEE.map({
   container: 'mapjs',
+  controls: ['implementationswitcher'],
   center: [-410000, 4930000],
   layers: ['OSM'],
   zoom: 11,
@@ -47,3 +50,7 @@ const mp = new VectorsManagement({
 map.addPlugin(mp);
 
 window.map = map;
+
+window.addEventListener('idee:implementationchange', ({ detail }) => {
+  window.map = detail.map;
+});

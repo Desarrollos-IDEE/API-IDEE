@@ -1,6 +1,7 @@
 /**
  * @module IDEE/impl/control/SnapManager
  */
+import { Cartesian2, Color, PolylineDashMaterialProperty } from 'cesium';
 import {
   extentOf,
   flatCoordinates,
@@ -8,21 +9,6 @@ import {
   toCartesian,
   toPixel,
 } from './cesiumutils';
-
-/**
- * Opciones de ajuste por defecto (las mismas que en OpenLayers).
- * @const
- * @type {Object}
- */
-const DEFAULT_SNAP_OPTIONS = {
-  active: true,
-  vertex: true,
-  edge: true,
-  intersection: false,
-  pixelTolerance: 10,
-  allLayers: false,
-  guides: false,
-};
 
 /**
  * Tecla que desactiva el ajuste mientras está pulsada.
@@ -43,7 +29,7 @@ const CANDIDATES_TTL = 500;
  * @const
  * @type {Cesium.Color}
  */
-const INDICATOR_COLOR = Cesium.Color.fromCssColorString('#FF00FF');
+const INDICATOR_COLOR = Color.fromCssColorString('#FF00FF');
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -62,7 +48,7 @@ const closestOnSegment = (p, a, b) => {
   const length2 = dx * dx + dy * dy;
   const t = length2 === 0 ? 0
     : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / length2));
-  return { t, point: new Cesium.Cartesian2(a.x + dx * t, a.y + dy * t) };
+  return { t, point: new Cartesian2(a.x + dx * t, a.y + dy * t) };
 };
 
 /**
@@ -78,7 +64,7 @@ const segmentIntersection = (a, b, c, d) => {
     const t = ((c.x - a.x) * s.y - (c.y - a.y) * s.x) / denominator;
     const u = ((c.x - a.x) * r.y - (c.y - a.y) * r.x) / denominator;
     if (t > 0 && t < 1 && u > 0 && u < 1) {
-      intersection = { t, point: new Cesium.Cartesian2(a.x + r.x * t, a.y + r.y * t) };
+      intersection = { t, point: new Cartesian2(a.x + r.x * t, a.y + r.y * t) };
     }
   }
   return intersection;
@@ -117,8 +103,8 @@ export default class SnapManager {
   constructor(map) {
     this.facadeMap_ = map;
     this.interaction_ = null;
-    this.getLayer_ = null;
-    this.options_ = { ...DEFAULT_SNAP_OPTIONS };
+    this.layers_ = null;
+    this.options_ = {};
     this.keyDisabled_ = false;
     this.candidates_ = null;
     this.indicator_ = null;
@@ -132,15 +118,15 @@ export default class SnapManager {
    * @public
    * @function
    * @param {Object} interaction Interacción 3D (con su visor y fuente temporal).
-   * @param {Function} getLayer Devuelve la capa gestionada.
-   * @param {Object} options Opciones de ajuste.
+   * @param {Object} layers Control de fachada con getLayer() y getSnapLayers().
+   * @param {Object} options Opciones de ajuste completas.
    * @api
    */
-  enable(interaction, getLayer, options) {
+  enable(interaction, layers, options) {
     this.disable();
     this.interaction_ = interaction;
-    this.getLayer_ = getLayer;
-    this.options_ = { ...DEFAULT_SNAP_OPTIONS, ...options };
+    this.layers_ = layers;
+    this.options_ = { ...options };
     document.addEventListener('keydown', this.keydownListener_);
     document.addEventListener('keyup', this.keyupListener_);
   }
@@ -153,7 +139,7 @@ export default class SnapManager {
    * @api
    */
   update(options) {
-    this.options_ = { ...DEFAULT_SNAP_OPTIONS, ...options };
+    this.options_ = { ...options };
     this.candidates_ = null;
     this.hide();
   }
@@ -234,11 +220,9 @@ export default class SnapManager {
    * @returns {Array<IDEE.layer.Vector>} Capas.
    */
   getLayers_() {
-    const selected = this.getLayer_ ? this.getLayer_() : null;
-    const others = !this.options_.allLayers ? [] : this.facadeMap_.getLayers()
-      .concat(this.facadeMap_.getImpl().getAllLayerInGroup())
-      .filter((l) => (l instanceof IDEE.layer.Vector || l instanceof IDEE.layer.GenericVector)
-        && l !== selected && l.name !== 'selectLayer' && l.isVisible());
+    const selected = this.layers_ ? this.layers_.getLayer() : null;
+    const others = !this.options_.allLayers ? []
+      : this.layers_.getSnapLayers().filter((l) => l.isVisible());
     return [selected, ...others].filter((l, i, list) => l && list.indexOf(l) === i);
   }
 
@@ -279,7 +263,7 @@ export default class SnapManager {
    */
   snapToFeatures_(viewer, pixel, exclude, tolerance) {
     const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]]
-      .map(([dx, dy]) => pickCoordinate(viewer, new Cesium.Cartesian2(
+      .map(([dx, dy]) => pickCoordinate(viewer, new Cartesian2(
         pixel.x + dx * tolerance,
         pixel.y + dy * tolerance,
       )))
@@ -350,12 +334,12 @@ export default class SnapManager {
         const po = toPixel(viewer, other);
         let guide = null;
         if (pa && po && distance(pa, po) !== 0) {
-          const direction = new Cesium.Cartesian2(-(po.y - pa.y), po.x - pa.x);
-          const far = new Cesium.Cartesian2(pa.x + direction.x, pa.y + direction.y);
+          const direction = new Cartesian2(-(po.y - pa.y), po.x - pa.x);
+          const far = new Cartesian2(pa.x + direction.x, pa.y + direction.y);
           const dx = far.x - pa.x;
           const dy = far.y - pa.y;
           const t = ((pixel.x - pa.x) * dx + (pixel.y - pa.y) * dy) / (dx * dx + dy * dy);
-          const point = new Cesium.Cartesian2(pa.x + dx * t, pa.y + dy * t);
+          const point = new Cartesian2(pa.x + dx * t, pa.y + dy * t);
           guide = {
             anchor, pa, far, point, d: distance(point, pixel),
           };
@@ -371,7 +355,7 @@ export default class SnapManager {
           const denominator = r.x * s.y - r.y * s.x;
           if (Math.abs(denominator) > 1e-9) {
             const t = ((g2.pa.x - g1.pa.x) * s.y - (g2.pa.y - g1.pa.y) * s.x) / denominator;
-            const cross = new Cesium.Cartesian2(g1.pa.x + r.x * t, g1.pa.y + r.y * t);
+            const cross = new Cartesian2(g1.pa.x + r.x * t, g1.pa.y + r.y * t);
             if (distance(cross, pixel) <= tolerance) screen = cross;
           }
         }
@@ -406,8 +390,8 @@ export default class SnapManager {
         this.guide_ = entities.add({
           polyline: {
             width: 1.5,
-            material: new Cesium.PolylineDashMaterialProperty({ color: INDICATOR_COLOR }),
-            depthFailMaterial: new Cesium.PolylineDashMaterialProperty({ color: INDICATOR_COLOR }),
+            material: new PolylineDashMaterialProperty({ color: INDICATOR_COLOR }),
+            depthFailMaterial: new PolylineDashMaterialProperty({ color: INDICATOR_COLOR }),
           },
         });
       }

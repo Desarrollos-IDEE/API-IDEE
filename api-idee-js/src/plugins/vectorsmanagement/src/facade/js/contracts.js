@@ -33,10 +33,15 @@ export const SNAPPING = contract('updateSnap');
  * Selección de objetos de la capa gestionada.
  * - activateSelection(): void. Selecciona y notifica `onSelect({ features })`.
  * - removeSelectInteraction(): void.
+ * - getNativeFeatures(features: Array<IDEE.Feature>): Array. Objetos nativos del motor.
  * @const
  * @type {Array<String>}
  */
-export const SELECT_INTERACTION = contract('activateSelection', 'removeSelectInteraction');
+export const SELECT_INTERACTION = contract(
+  'activateSelection',
+  'removeSelectInteraction',
+  'getNativeFeatures',
+);
 
 /**
  * Dibujo de objetos en la capa gestionada.
@@ -46,13 +51,12 @@ export const SELECT_INTERACTION = contract('activateSelection', 'removeSelectInt
  * dibujados que todavía no tiene la fachada.
  * - addDrawInteraction(geometry: String, snapOptions: Object): void. Inicia el dibujo.
  * - removeDrawInteraction(): void.
- * - addFigureInteraction(snapOptions: Object): void. Inicia el dibujo de figuras.
+ * - addFigureInteraction(snapOptions: Object, figure: {sides: Number, irregular: Boolean}):
+ * void. Inicia el dibujo de figuras.
  * - removeFigureDrawInteraction(): void.
- * - changeFigure(evt: Event): void. Actualiza la figura seleccionada.
- * - clearVectorSource(): void. Vacía el origen de dibujo.
+ * - changeFigure(figure: {sides: Number, irregular: Boolean}): void. Cambia la figura.
  * - hasFeature(feature: IDEE.Feature): Boolean. Indica si la capa de dibujo ha
  * incorporado el objeto.
- * - getFeatureCoordinates(feature: IDEE.Feature): Array. Obtiene coordenadas del mapa.
  * - createMultiGeometryFeature(type: String, coordinates: Array): IDEE.Feature.
  * - createPointFeature(coordinates: Array, srs: String): IDEE.Feature. Crea un punto.
  * @const
@@ -67,9 +71,7 @@ export const DRAWING = contract(
   'addFigureInteraction',
   'removeFigureDrawInteraction',
   'changeFigure',
-  'clearVectorSource',
   'hasFeature',
-  'getFeatureCoordinates',
   'createMultiGeometryFeature',
   'createPointFeature',
 );
@@ -120,46 +122,27 @@ export const TRANSFORM_INTERACTIONS = contract(
 export const FEATURE_DATA = contract('getFeatureExtent', 'unsetAttribute');
 
 /**
- * Medición de objetos geográficos.
- * - getFeatureCoordinates(feature: IDEE.Feature): Array. Obtiene coordenadas.
- * - calculateFeatureLengthEllipsoidal(feature: IDEE.Feature): Number. Longitud en metros.
- * - getFeatureArea(feature: IDEE.Feature): Number. Área en metros cuadrados.
- * - getAreaGeoJSON(features: Array<IDEE.Feature>): Array<Object>. GeoJSON con áreas.
- * @const
- * @type {Array<String>}
- */
-export const MEASUREMENT = contract(
-  'getFeatureCoordinates',
-  'calculateFeatureLengthEllipsoidal',
-  'getFeatureArea',
-  'getAreaGeoJSON',
-);
-
-/**
- * Cálculo de altitudes y perfiles.
- * - calculatePoint(feature: IDEE.Feature): Promise<Object|undefined>.
- * Devuelve coordenadas y altitud.
- * - calculateProfile(feature: IDEE.Feature): Promise<Array|undefined>.
- * Devuelve puntos [x, y, altitud].
- * - showProfile(profile: Array, graphs: Array<String>|String): void. Muestra el perfil
- * con las gráficas indicadas ('profile' y/o 'elevationGain'), sustituyendo al anterior.
+ * Perfiles topográficos. La fachada consulta las altitudes y calcula las medidas.
+ * - getElevationProjection(): String. Proyección en la que se envían las coordenadas del
+ * mapa al servicio de altitudes.
+ * - showProfile(profile: Array, options: Object): void. Muestra el perfil (puntos
+ * [x, y, altitud] en la proyección del mapa) con las opciones de la ventana (gráficas,
+ * título, tamaño...), sustituyendo al anterior.
  * - closeProfile(): void. Cierra el perfil mostrado, si lo hay.
- * - get3DLength(profile: Array): Number. Devuelve la longitud 3D en metros.
  * @const
  * @type {Array<String>}
  */
-export const ELEVATION = contract('calculatePoint', 'calculateProfile', 'showProfile', 'closeProfile', 'get3DLength');
+export const ELEVATION = contract('getElevationProjection', 'showProfile', 'closeProfile');
 
 /**
- * Áreas de influencia (buffer).
- * - createBufferFeature(feature: IDEE.Feature, distance: Number, parentId): IDEE.Feature.
- * Crea un buffer en metros.
+ * Áreas de influencia (buffer). La fachada calcula la geometría del área.
+ * - createBufferFeature(geometry: Object, properties: Object): IDEE.Feature. Crea el objeto
+ * del área a partir de su geometría GeoJSON en la proyección del mapa.
  * - getLayerId(layer: IDEE.layer.Vector): Identificador de capa.
- * - getParentId(feature: IDEE.Feature): Identificador de la capa de origen.
  * @const
  * @type {Array<String>}
  */
-export const BUFFER = contract('createBufferFeature', 'getLayerId', 'getParentId');
+export const BUFFER = contract('createBufferFeature', 'getLayerId');
 
 /**
  * Información de proyecciones.

@@ -95,7 +95,7 @@ export default class VectorsManagementControl extends IDEE.Control {
 
     const allLayers = map
       .getLayers()
-      .concat(map.getImpl().getAllLayerInGroup());
+      .concat(map.getAllLayerInGroup());
     this.selection_ = selection;
     this.addlayer_ = addlayer;
     this.analysis_ = analysis;
@@ -258,7 +258,7 @@ export default class VectorsManagementControl extends IDEE.Control {
   getAllLayers() {
     return this.map_
       .getLayers()
-      .concat(this.map_.getImpl().getAllLayerInGroup());
+      .concat(this.map_.getAllLayerInGroup());
   }
 
   initLayerSelect() {
@@ -395,7 +395,7 @@ export default class VectorsManagementControl extends IDEE.Control {
 
     const allLayers = this.map_
       .getLayers()
-      .concat(this.map_.getImpl().getAllLayerInGroup());
+      .concat(this.map_.getAllLayerInGroup());
     this.selectedLayer = allLayers.filter(
       (l) => l.idLayer === selectedLayerId,
     )[0];
@@ -1186,12 +1186,14 @@ export default class VectorsManagementControl extends IDEE.Control {
   }
 
   /**
-   * This function gets the selected openlayers features of selectionControl.
+   * Este método devuelve los objetos nativos de la implementación del mapa (objetos de
+   * OpenLayers o entidades de Cesium) de los objetos geográficos seleccionados.
    *
    * @public
    * @function
+   * @deprecated Usar getSelectedFeatures(), que devuelve los objetos geográficos de la API.
    * @api stable
-   * @returns {Array} features
+   * @returns {Array} Objetos nativos seleccionados.
    */
   getSelectedOLFeatures() {
     let olFeatures = [];

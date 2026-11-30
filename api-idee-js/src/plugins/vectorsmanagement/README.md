@@ -333,9 +333,9 @@ implementación no ofrece una herramienta, su botón se muestra deshabilitado co
   rápido del escalado de OpenLayers.
 - **Multipartes**: los objetos `MultiPoint`, `MultiLineString` y `MultiPolygon` (y los
   polígonos con agujeros) se leen, se editan y se escriben como un solo objeto.
-- **Análisis**: las medidas usan las mismas fórmulas que OpenLayers. Las altitudes y el
-  perfil topográfico se consultan al mismo servicio de procesos (en EPSG:3857) y el perfil
-  usa el mismo panel.
+- **Análisis**: las medidas, las altitudes y el perfil topográfico se calculan y se
+  consultan igual que en OpenLayers, con el mismo servicio de procesos (en 3D, las
+  coordenadas se envían en EPSG:3857) y el mismo panel del perfil.
 - **DataIDEE**: la zona fija de la sesión es la vista de la cámara. La Z que añaden las
   herramientas 3D solo se envía si la colección ya tiene geometrías 3D; en una colección
   2D se quita antes de guardar.
@@ -424,7 +424,7 @@ npm start:cesium
 
 `test/dev.html` (http://localhost:6123/test/dev.html) carga el núcleo de API-IDEE, el Layerswitcher y PrintViewManagement desde el WAR desplegado en Tomcat (`http://localhost:8080/api-idee/`); el plugin se sirve desde el código fuente. `test/test.js` añade las capas de ejemplo de `test/turfsamples.js` para probar los geoprocesos de Turf.
 
-El mapa de `test/test.js` incluye el control `implementationswitcher`. Al cambiar a Cesium, el núcleo 3D y el plugin compilado para Cesium (`plugins/vectorsmanagement/vectorsmanagement.cesium.min.js`) se cargan desde Tomcat, así que deben estar desplegados.
+El mapa de `test/test.js`, el de los casos de prueba de `test/CP` y el de `test/prod.html` incluyen el control `implementationswitcher` para cambiar a mano entre OpenLayers y Cesium. Al cambiar a Cesium, el núcleo 3D se carga desde Tomcat y el plugin desde `dist/vectorsmanagement.cesium.min.js`, así que antes hay que compilarlo con `npm run build`. `test/prod.html` (`npm run test-build`) usa el núcleo de Tomcat y el plugin compilado en `dist/` en las dos implementaciones.
 
 Las pruebas Playwright del plugin están en `test/playwright/ol` y `test/playwright/cesium` (`npm run test:playwright-ol`, `npm run test:playwright-cesium` o `npm run test:all`). Usan los bundles compilados del núcleo (`dist/`) y del plugin.
 
@@ -438,6 +438,13 @@ Las pruebas Playwright del plugin están en `test/playwright/ol` y `test/playwri
 ├── webpack-config 📁       # Webpack configs
 └── ...
 ```
+
+### Fachada e implementaciones
+
+- Cada control de `src/facade/js` importa su implementación con el alias `impl/<control>`, que webpack resuelve a `src/impl/ol/js` o a `src/impl/cesium/js`, y declara en `contracts.js` los métodos que necesita. Si la plataforma no los ofrece, la herramienta se deshabilita.
+- La fachada no conoce OpenLayers ni Cesium. Hace las peticiones a servicios externos, muestra los textos y los avisos, y calcula las medidas. Las utilidades de geometría independientes del motor están en `facade/js/geometryutils.js`.
+- Las implementaciones no importan nada de la fachada.
+- El código Cesium importa la librería de `'cesium'`. Las configuraciones Cesium la declaran externa (`externals: { cesium: 'Cesium' }`), así que el bundle usa la que publica el núcleo y no empaqueta otra copia. El `package.json` la declara como `peerDependency` opcional.
 ## 📌 Metodologías y pautas de desarrollo / *Methodologies and Guidelines*
 
 Metodologías y herramientas usadas en el proyecto para garantizar el Quality Assurance Code (QAC)

@@ -131,6 +131,7 @@ const summary = (page) => page.evaluate(() => {
     layers: userLayers.filter((l) => l.type !== 'LayerGroup').map(layer)
       .sort((a, b) => a.name.localeCompare(b.name)),
     group: map.getLayerGroup().map((g) => [g.name, g.getLayers().map((l) => l.name).sort()]),
+    groupedLayers: map.getAllLayerInGroup().map((l) => l.name).sort(),
     sections: map.getSections().map((s) => [s.title, s.getChildren().map((l) => l.name)]),
     controls: map.getControls().map((c) => c.name).sort(),
     config: IDEE.config.TEST_SWITCHER,
@@ -208,6 +209,7 @@ test.describe('IDEE.control.ImplementationSwitcher', () => {
     const before = await summary(page);
     expect(before.layers.map((l) => l.name))
       .toEqual(['dataidee', 'gpx_local', 'kmz_local', 'oculta', 'puntos', 'recortada', 'unidades']);
+    expect(before.groupedLayers).toEqual(['hija_puntos', 'hija_xyz']);
     await expect.poll(() => contextTokens.length, { timeout: CHANGE_TIMEOUT }).toBeGreaterThan(0);
     let previousRequests = contextTokens.length;
 

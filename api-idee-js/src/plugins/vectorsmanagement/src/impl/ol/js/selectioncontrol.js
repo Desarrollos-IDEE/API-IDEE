@@ -93,4 +93,16 @@ export default class Selectioncontrol extends IDEE.impl.Control {
   removeSelectInteraction() {
     this.facadeMap_.getMapImpl().removeInteraction(this.select);
   }
+
+  /**
+   * Gets the OpenLayers features of API features.
+   * @public
+   * @function
+   * @param {Array<IDEE.Feature>} features API features
+   * @returns {Array<ol.Feature>} OpenLayers features
+   * @api
+   */
+  getNativeFeatures(features) {
+    return features.map((feature) => feature.getImpl().getFeature());
+  }
 }

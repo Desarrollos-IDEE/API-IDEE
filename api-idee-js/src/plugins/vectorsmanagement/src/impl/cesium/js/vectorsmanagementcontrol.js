@@ -2,6 +2,12 @@
  * @module IDEE/impl/control/VectorsManagementControl
  */
 import {
+  Color,
+  CustomDataSource,
+  Math as CesiumMath,
+  PolylineDashMaterialProperty,
+} from 'cesium';
+import {
   createFeature,
   extentOf,
   flatCoordinates,
@@ -39,7 +45,7 @@ export default class VectorsManagementControl extends IDEE.impl.Control {
     let extent = null;
     if (rectangle) {
       extent = [rectangle.west, rectangle.south, rectangle.east, rectangle.north]
-        .map((angle) => Cesium.Math.toDegrees(angle));
+        .map((angle) => CesiumMath.toDegrees(angle));
     }
     return extent;
   }
@@ -56,15 +62,15 @@ export default class VectorsManagementControl extends IDEE.impl.Control {
     this.removeEditingBoundary();
     const [minX, minY, maxX, maxY] = bbox;
     const viewer = this.facadeMap_.getMapImpl();
-    const color = Cesium.Color.fromCssColorString(EDITING_BOUNDARY_COLOR);
-    this.editingBoundary_ = new Cesium.CustomDataSource('vectorsmanagement-editing-area');
+    const color = Color.fromCssColorString(EDITING_BOUNDARY_COLOR);
+    this.editingBoundary_ = new CustomDataSource('vectorsmanagement-editing-area');
     this.editingBoundary_.entities.add({
       polyline: {
         positions: [[minX, minY], [maxX, minY], [maxX, maxY], [minX, maxY], [minX, minY]]
           .map(toCartesian),
         width: 2,
         clampToGround: true,
-        material: new Cesium.PolylineDashMaterialProperty({ color, dashLength: 16 }),
+        material: new PolylineDashMaterialProperty({ color, dashLength: 16 }),
       },
     });
     viewer.dataSources.add(this.editingBoundary_);

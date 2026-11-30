@@ -4,7 +4,7 @@
 import CreationImplControl from 'impl/creationcontrol';
 import template from '../../templates/creation';
 import { getValue } from './i18n/language';
-import { renderSnapOptions, getToolSnapOptions } from './snapoptions';
+import { renderSnapOptions, getToolSnapOptions, getSnapLayers } from './snapoptions';
 import openDataIDEEFormDialog from './dataideeformdialog';
 import {
   DRAWING,
@@ -221,7 +221,23 @@ export default class CreationControl extends IDEE.Control {
 
     this.template.querySelector('#m-vectormanagement-coordinates-draw').addEventListener('click', this.drawPointCoords.bind(this));
 
-    this.template.querySelector('#figuresSelector').addEventListener('change', (e) => this.getImpl().changeFigure(e));
+    const changeFigure = () => this.getImpl().changeFigure(this.getFigure_());
+    this.template.querySelector('#figuresSelector').addEventListener('change', changeFigure);
+    this.template.querySelector('#m-vectorsmanagement-irregularFigure').addEventListener('change', changeFigure);
+  }
+
+  /**
+   * Figura elegida en las herramientas de figuras.
+   * @private
+   * @function
+   * @returns {{sides: Number, irregular: Boolean}} Lados de la figura e indicación de si
+   * puede deformarse (irregular) en lugar de mantener sus proporciones.
+   */
+  getFigure_() {
+    return {
+      sides: parseInt(this.template.querySelector('#figuresSelector').value, 10),
+      irregular: this.template.querySelector('#m-vectorsmanagement-irregularFigure').checked,
+    };
   }
 
   suspendDrawingForAttributeForm_() {
@@ -293,7 +309,7 @@ export default class CreationControl extends IDEE.Control {
     if (!editingType || editingType === type) return feature;
     return this.getImpl().createMultiGeometryFeature(
       editingType,
-      [this.getImpl().getFeatureCoordinates(feature)],
+      [feature.getGeometry().coordinates],
     );
   }
 
@@ -361,7 +377,7 @@ export default class CreationControl extends IDEE.Control {
         } else {
           this.addAndSelectFeature(this.feature);
         }
-        this.map_.setCenter(this.getImpl().getFeatureCoordinates(this.feature));
+        this.map_.setCenter(this.feature.getGeometry().coordinates);
         // this.setFeatureStyle(this.feature, 'Point');
       } else {
         IDEE.dialog.error(getValue('exception.formatocoord'));
@@ -542,7 +558,7 @@ export default class CreationControl extends IDEE.Control {
         this.template.querySelector('#m-point-coordinates').classList.remove('closed');
       } else if (this.isFigureActive) {
         this.template.querySelector('#m-figuretools').classList.remove('closed');
-        this.getImpl().addFigureInteraction(snapOptions);
+        this.getImpl().addFigureInteraction(snapOptions, this.getFigure_());
       }
 
       if (geometry !== 'LocatedPoint' && geometry !== 'Figure') {
@@ -598,6 +614,18 @@ export default class CreationControl extends IDEE.Control {
    */
   getLayer() {
     return this.layer_;
+  }
+
+  /**
+   * Este método devuelve las capas vectoriales del mapa, distintas de la gestionada, a las
+   * que puede ajustarse el dibujo.
+   *
+   * @public
+   * @function
+   * @returns {Array<IDEE.layer.Vector>} Capas vectoriales.
+   */
+  getSnapLayers() {
+    return getSnapLayers(this.map_, this.layer_);
   }
 
   /**

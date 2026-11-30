@@ -1,6 +1,7 @@
 /**
  * @module IDEE/impl/control/Creationcontrol
  */
+import { CallbackProperty, Cartesian2, PolygonHierarchy } from 'cesium';
 import Interaction, {
   DrawInteraction,
   EVENTS,
@@ -15,13 +16,6 @@ import {
   toCartesian,
   transformCoordinate,
 } from './cesiumutils';
-
-/**
- * Lados de la figura por defecto (cuadrilátero).
- * @const
- * @type {Number}
- */
-const DEFAULT_SIDES = 4;
 
 /**
  * Distancia en píxeles por debajo de la cual soltar el ratón no termina la figura (se
@@ -98,15 +92,15 @@ class FigureInteraction extends Interaction {
   onActivate() {
     this.sketch.add({
       polygon: {
-        hierarchy: new Cesium.CallbackProperty(
-          () => new Cesium.PolygonHierarchy(this.vertices_.map(toCartesian)),
+        hierarchy: new CallbackProperty(
+          () => new PolygonHierarchy(this.vertices_.map(toCartesian)),
           false,
         ),
         perPositionHeight: true,
         material: SKETCH_COLOR.withAlpha(0.25),
       },
       polyline: {
-        positions: new Cesium.CallbackProperty(() => (this.vertices_.length > 0
+        positions: new CallbackProperty(() => (this.vertices_.length > 0
           ? [...this.vertices_, this.vertices_[0]].map(toCartesian) : []), false),
         width: 2,
         material: SKETCH_COLOR,
@@ -182,7 +176,7 @@ class FigureInteraction extends Interaction {
   up_(pixel, keys) {
     if (this.start_ && !this.following_) {
       this.setCameraEnabled(true);
-      if (Cesium.Cartesian2.distance(pixel, this.downPixel_) < DRAG_TOLERANCE) {
+      if (Cartesian2.distance(pixel, this.downPixel_) < DRAG_TOLERANCE) {
         this.following_ = true;
       } else {
         this.finish_(pixel, keys);
@@ -263,6 +257,7 @@ export default class Creationcontrol extends IDEE.impl.Control {
     this.layer_ = null;
     this.draw_ = null;
     this.figure_ = null;
+    this.figureOptions_ = null;
   }
 
   /**
@@ -275,17 +270,6 @@ export default class Creationcontrol extends IDEE.impl.Control {
    */
   setLayer(layer) {
     this.layer_ = layer;
-  }
-
-  /**
-   * Vacía la capa de dibujo.
-   *
-   * @public
-   * @function
-   * @api
-   */
-  clearVectorSource() {
-    if (this.layer_) this.clearLayer(this.layer_);
   }
 
   /**
@@ -350,7 +334,7 @@ export default class Creationcontrol extends IDEE.impl.Control {
       onEnd: (drawn) => this.finishDrawing_(drawn, 'onDraw'),
     });
     this.draw_.add();
-    this.snapManager_.enable(this.draw_, () => this.facadeControl.getLayer(), snapOptions);
+    this.snapManager_.enable(this.draw_, this.facadeControl, snapOptions);
   }
 
   /**
@@ -369,37 +353,38 @@ export default class Creationcontrol extends IDEE.impl.Control {
   }
 
   /**
-   * Inicia el dibujo de figuras con los lados elegidos en el selector de figuras.
+   * Inicia el dibujo de figuras.
    *
    * @public
    * @function
    * @param {Object} snapOptions Opciones de ajuste.
+   * @param {{sides: Number, irregular: Boolean}} figure Figura que se dibuja.
    * @api
    */
-  addFigureInteraction(snapOptions) {
+  addFigureInteraction(snapOptions, figure) {
     this.removeFigureDrawInteraction();
-    const selector = document.getElementById('figuresSelector');
+    this.figureOptions_ = { ...figure };
     this.figure_ = new FigureInteraction(this.facadeMap_, {
-      sides: parseInt(selector?.value, 10) || DEFAULT_SIDES,
-      isRegular: () => !document.getElementById('m-vectorsmanagement-irregularFigure')?.checked,
+      sides: figure.sides,
+      isRegular: () => !this.figureOptions_.irregular,
       snap: (pixel, coordinate, context) => this.snapManager_.snap(pixel, coordinate, context),
       onEnd: (drawn) => this.finishDrawing_(drawn, 'onDrawFigure'),
     });
     this.figure_.add();
-    this.snapManager_.enable(this.figure_, () => this.facadeControl.getLayer(), snapOptions);
+    this.snapManager_.enable(this.figure_, this.facadeControl, snapOptions);
   }
 
   /**
-   * Cambia los lados de la figura.
+   * Cambia la figura que se dibuja.
    *
    * @public
    * @function
-   * @param {Event} evt Cambio del selector de figuras.
+   * @param {{sides: Number, irregular: Boolean}} figure Figura que se dibuja.
    * @api
    */
-  changeFigure(evt) {
-    const sides = parseInt(evt.target.value, 10) || DEFAULT_SIDES;
-    if (this.figure_) this.figure_.setSides(sides);
+  changeFigure(figure) {
+    this.figureOptions_ = { ...figure };
+    if (this.figure_) this.figure_.setSides(figure.sides);
   }
 
   /**
@@ -457,19 +442,6 @@ export default class Creationcontrol extends IDEE.impl.Control {
    */
   createMultiGeometryFeature(type, coordinates) {
     return createFeature({ type, coordinates });
-  }
-
-  /**
-   * Coordenadas de un objeto en la proyección del mapa.
-   *
-   * @public
-   * @function
-   * @param {IDEE.Feature} feature Objeto geográfico.
-   * @returns {Array} Coordenadas.
-   * @api
-   */
-  getFeatureCoordinates(feature) {
-    return feature.getGeometry().coordinates;
   }
 
   /**

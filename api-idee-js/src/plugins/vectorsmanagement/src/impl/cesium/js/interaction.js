@@ -3,6 +3,17 @@
  * selección por clic y el dibujo de puntos, líneas y polígonos.
  */
 import {
+  CallbackPositionProperty,
+  CallbackProperty,
+  Cartesian2,
+  Color,
+  CustomDataSource,
+  KeyboardEventModifier,
+  PolygonHierarchy,
+  ScreenSpaceEventHandler,
+  ScreenSpaceEventType,
+} from 'cesium';
+import {
   featuresAtPixel,
   pickCoordinate,
   toCartesian,
@@ -24,9 +35,9 @@ const CLICK_TOLERANCE = 6;
  */
 const MODIFIERS = [
   { modifier: undefined, keys: { ctrl: false, alt: false, shift: false } },
-  { modifier: Cesium.KeyboardEventModifier.CTRL, keys: { ctrl: true, alt: false, shift: false } },
-  { modifier: Cesium.KeyboardEventModifier.ALT, keys: { ctrl: false, alt: true, shift: false } },
-  { modifier: Cesium.KeyboardEventModifier.SHIFT, keys: { ctrl: false, alt: false, shift: true } },
+  { modifier: KeyboardEventModifier.CTRL, keys: { ctrl: true, alt: false, shift: false } },
+  { modifier: KeyboardEventModifier.ALT, keys: { ctrl: false, alt: true, shift: false } },
+  { modifier: KeyboardEventModifier.SHIFT, keys: { ctrl: false, alt: false, shift: true } },
 ];
 
 /**
@@ -34,14 +45,14 @@ const MODIFIERS = [
  * @const
  * @type {Cesium.Color}
  */
-export const SKETCH_COLOR = Cesium.Color.fromCssColorString('#71a7d3');
+export const SKETCH_COLOR = Color.fromCssColorString('#71a7d3');
 
 /**
  * Tipos de evento del ratón de Cesium.
  * @const
  * @type {Object}
  */
-export const EVENTS = Cesium.ScreenSpaceEventType;
+export const EVENTS = ScreenSpaceEventType;
 
 /**
  * @classdesc
@@ -100,8 +111,8 @@ export default class Interaction {
    */
   activate(viewer) {
     this.viewer_ = viewer;
-    this.handler_ = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
-    this.overlay_ = new Cesium.CustomDataSource('vectorsmanagement-interaction');
+    this.handler_ = new ScreenSpaceEventHandler(viewer.scene.canvas);
+    this.overlay_ = new CustomDataSource('vectorsmanagement-interaction');
     viewer.dataSources.add(this.overlay_);
     const defaultHandler = viewer.screenSpaceEventHandler;
     this.doubleClickAction_ = defaultHandler.getInputAction(EVENTS.LEFT_DOUBLE_CLICK);
@@ -335,14 +346,14 @@ export class DrawInteraction extends Interaction {
   onActivate() {
     const positions = () => [...this.points_, this.cursor_].filter(Boolean).map(toCartesian);
     this.cursorEntity_ = this.sketch.add({
-      position: new Cesium.CallbackPositionProperty(
+      position: new CallbackPositionProperty(
         () => (this.cursor_ ? toCartesian(this.cursor_) : undefined),
         false,
       ),
       point: {
         pixelSize: 8,
         color: SKETCH_COLOR,
-        outlineColor: Cesium.Color.WHITE,
+        outlineColor: Color.WHITE,
         outlineWidth: 1,
         disableDepthTestDistance: Number.POSITIVE_INFINITY,
       },
@@ -350,7 +361,7 @@ export class DrawInteraction extends Interaction {
     if (this.type_ !== 'Point') {
       this.sketch.add({
         polyline: {
-          positions: new Cesium.CallbackProperty(() => {
+          positions: new CallbackProperty(() => {
             const line = positions();
             return this.type_ === 'Polygon' && line.length > 2 ? [...line, line[0]] : line;
           }, false),
@@ -363,8 +374,8 @@ export class DrawInteraction extends Interaction {
     if (this.type_ === 'Polygon') {
       this.sketch.add({
         polygon: {
-          hierarchy: new Cesium.CallbackProperty(
-            () => new Cesium.PolygonHierarchy(positions()),
+          hierarchy: new CallbackProperty(
+            () => new PolygonHierarchy(positions()),
             false,
           ),
           perPositionHeight: true,
@@ -413,7 +424,7 @@ export class DrawInteraction extends Interaction {
       } else {
         const near = (point) => {
           const screen = point ? toPixel(this.viewer, point) : null;
-          return screen ? Cesium.Cartesian2.distance(screen, pixel) < CLICK_TOLERANCE : false;
+          return screen ? Cartesian2.distance(screen, pixel) < CLICK_TOLERANCE : false;
         };
         const last = this.points_[this.points_.length - 1];
         if (near(last)) {

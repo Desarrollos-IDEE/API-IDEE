@@ -126,20 +126,20 @@ test('Análisis: medidas, área de influencia, proyección y perfil', async ({ p
   }));
   const errors = await openCesiumMap(page);
   const result = await page.evaluate(async () => {
-    const impl = window.mp.controls[0].analysisControl.getImpl();
+    const analysis = window.mp.controls[0].analysisControl;
     const feature = (id) => window.formas.getFeatureById(id);
-    const buffer = impl.createBufferFeature(feature('punto'), 100, 'formas');
-    const profile = await impl.calculateProfile(feature('linea'));
-    impl.showProfile(profile, 'profile,elevationGain');
+    const buffer = analysis.createFeatureBuffer(feature('punto'), 100, 'formas');
+    const profile = await analysis.calculateProfile(feature('linea'));
+    analysis.showProfile(profile, 'profile,elevationGain');
     return {
-      length: impl.calculateFeatureLengthEllipsoidal(feature('linea')),
-      area: impl.getFeatureArea(feature('poligono')),
-      areaGeoJSON: impl.getAreaGeoJSON([feature('poligono')])[0].properties.area.m2,
+      length: analysis.getFeatureLength(feature('linea')),
+      area: analysis.getFeatureArea(feature('poligono')),
+      areaGeoJSON: analysis.getAreaGeoJSON([feature('poligono')])[0].properties.area.m2,
       buffer: buffer.getGeometry().type,
-      parent: impl.getParentId(buffer),
-      units: impl.getProjectionInfo('EPSG:4979').units,
+      parent: buffer.getAttribute('parentID'),
+      units: analysis.getImpl().getProjectionInfo('EPSG:4979').units,
       profile: profile.map((point) => point.length),
-      length3D: impl.get3DLength(profile) > 0,
+      length3D: analysis.get3DLength(profile) > 0,
     };
   });
   const [a, b] = LINE;
@@ -151,7 +151,7 @@ test('Análisis: medidas, área de influencia, proyección y perfil', async ({ p
     buffer: 'Polygon', parent: 'formas', units: 'd', profile: [3, 3, 3], length3D: true,
   });
   await expect(page.locator('.ol-profil')).toBeVisible(WAIT);
-  await page.evaluate(() => window.mp.controls[0].analysisControl.getImpl().closeProfile());
+  await page.evaluate(() => window.mp.controls[0].analysisControl.closeProfile());
   await expect(page.locator('.ol-profil')).toHaveCount(0);
   expect(errors).toEqual([]);
 });

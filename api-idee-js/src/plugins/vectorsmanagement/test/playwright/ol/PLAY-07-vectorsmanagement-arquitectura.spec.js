@@ -8,7 +8,8 @@ import path from 'path';
  * del plugin. Se comprueban sobre el código fuente, sin navegador ni compilar.
  */
 
-const SRC = path.resolve(__dirname, '..', '..', '..', 'src');
+const ROOT = path.resolve(__dirname, '..', '..', '..');
+const SRC = path.join(ROOT, 'src');
 const FACADE = path.join(SRC, 'facade', 'js');
 const IMPL = { ol: path.join(SRC, 'impl', 'ol', 'js'), cesium: path.join(SRC, 'impl', 'cesium', 'js') };
 const LANGS = ['es', 'en', 'ca'];
@@ -53,6 +54,9 @@ test('La fachada no depende de la factoría ni de clases de OpenLayers o Cesium'
       [/\bol\.[a-zA-Z]/, 'ol.*'],
       [/\bCesium\b/, 'Cesium'],
       [/getMapImpl\(/, 'getMapImpl()'],
+      [/(?<!\bthis)\.getImpl\(\)/, 'getImpl() de otro objeto'],
+      [/IDEE\.impl\.utils/, 'IDEE.impl.utils'],
+      [/from\s+'(cesium|ol|ol-ext)(\/[^']*)?'/, 'librería del motor'],
     ].filter(([pattern]) => pattern.test(source)).map(([, name]) => `${relative(file)}: ${name}`);
   });
   expect(offending).toEqual([]);
@@ -77,13 +81,39 @@ test('Cada implementación que importa la fachada existe y exporta una clase en 
   expect(broken).toEqual([]);
 });
 
-test('Las implementaciones no importan las fachadas de los controles', () => {
+test('Las implementaciones no importan nada de la fachada', () => {
   const offending = Object.values(IMPL).flatMap(listJs).flatMap((file) => [
     ...code(file).matchAll(/from\s+'([^']+)'/g),
   ].map((match) => match[1])
-    .filter((specifier) => /facade/.test(specifier) && !/facade\/js\/i18n\//.test(specifier))
+    .filter((specifier) => /facade/.test(specifier))
     .map((specifier) => `${relative(file)}: ${specifier}`));
   expect(offending).toEqual([]);
+});
+
+test('Las implementaciones no muestran avisos ni diálogos: los textos y los errores son de la fachada', () => {
+  const offending = Object.values(IMPL).flatMap(listJs)
+    .filter((file) => /IDEE\.(toast|dialog)\b|getValue\(/.test(code(file)))
+    .map(relative);
+  expect(offending).toEqual([]);
+});
+
+test('Cesium se importa de forma explícita y las compilaciones Cesium lo declaran externo', () => {
+  const sources = listJs(SRC);
+  const globalUse = sources
+    .filter((file) => /\bCesium\.|window\s*(\.\s*Cesium|\[\s*['"]Cesium['"]\s*\])/.test(code(file)))
+    .map(relative);
+  expect(globalUse).toEqual([]);
+  const importers = sources.filter((file) => /from\s+'cesium'/.test(code(file))).map(relative);
+  expect(importers.length).toBeGreaterThan(0);
+  expect(importers.filter((file) => !file.startsWith(path.join('impl', 'cesium')))).toEqual([]);
+  ['development', 'production'].forEach((mode) => {
+    const config = fs.readFileSync(path.join(ROOT, 'webpack-config', `webpack.${mode}-cesium.config.js`), 'utf8');
+    expect(config, mode).toMatch(/externals:\s*\{\s*cesium:\s*'Cesium',?\s*\}/);
+  });
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  expect(Object.keys(pkg.dependencies || {})).not.toContain('cesium');
+  expect(pkg.peerDependencies.cesium).toBeDefined();
+  expect(pkg.peerDependenciesMeta.cesium).toEqual({ optional: true });
 });
 
 test('Las traducciones tienen las mismas claves en todos los idiomas y ningún valor vacío', () => {

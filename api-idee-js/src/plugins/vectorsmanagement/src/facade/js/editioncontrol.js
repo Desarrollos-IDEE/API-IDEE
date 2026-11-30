@@ -6,7 +6,7 @@ import template from '../../templates/edition';
 import editiontableTemplate from '../../templates/editiontable';
 
 import { getValue } from './i18n/language';
-import { renderSnapOptions, getToolSnapOptions } from './snapoptions';
+import { renderSnapOptions, getToolSnapOptions, getSnapLayers } from './snapoptions';
 import openDataIDEEFormDialog from './dataideeformdialog';
 import askChoice from './choicedialog';
 import {
@@ -1192,6 +1192,18 @@ export default class EditionControl extends IDEE.Control {
    */
   getLayer() {
     return this.layer_;
+  }
+
+  /**
+   * Este método devuelve las capas vectoriales del mapa, distintas de la gestionada, a las
+   * que puede ajustarse el dibujo.
+   *
+   * @public
+   * @function
+   * @returns {Array<IDEE.layer.Vector>} Capas vectoriales.
+   */
+  getSnapLayers() {
+    return getSnapLayers(this.map_, this.layer_);
   }
 
   /**

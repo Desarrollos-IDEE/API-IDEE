@@ -70,4 +70,17 @@ export default class Selectioncontrol extends IDEE.impl.Control {
       this.select_ = null;
     }
   }
+
+  /**
+   * Entidades de Cesium de unos objetos geográficos de la API.
+   *
+   * @public
+   * @function
+   * @param {Array<IDEE.Feature>} features Objetos geográficos.
+   * @returns {Array<Cesium.Entity>} Entidades.
+   * @api
+   */
+  getNativeFeatures(features) {
+    return features.map((feature) => feature.getImpl().getFeature());
+  }
 }

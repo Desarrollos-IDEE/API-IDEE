@@ -6,6 +6,7 @@ import tokml from 'tokml';
 import togpx from 'togpx';
 import template from '../../templates/download';
 import { getValue } from './i18n/language';
+import { WGS84, reprojectFeatures } from './geometryutils';
 
 export default class DownloadControl extends IDEE.Control {
   /**
@@ -98,9 +99,10 @@ export default class DownloadControl extends IDEE.Control {
     });
 
     if (featuresGeoJson.length > 0 || textFeatures.length > 0) {
-      const nonTextConverted = IDEE.impl.utils.geojsonTo4326(
+      const nonTextConverted = reprojectFeatures(
         featuresGeoJson,
         this.map_.getProjection().code,
+        WGS84,
       );
       const textConverted = this.getTextFeaturesGeoJSON(textFeatures);
       const geojsonLayer = { type: 'FeatureCollection', features: [...nonTextConverted, ...textConverted] };
@@ -129,9 +131,10 @@ export default class DownloadControl extends IDEE.Control {
           textFeatures.push(f);
         }
       });
-      const nonTextConverted = IDEE.impl.utils.geojsonTo4326(
+      const nonTextConverted = reprojectFeatures(
         featuresGeoJson,
         this.map_.getProjection().code,
+        WGS84,
       );
       const textConverted = this.getTextFeaturesGeoJSON(textFeatures);
       const geojsonLayer = { type: 'FeatureCollection', features: [...nonTextConverted, ...textConverted] };
@@ -159,7 +162,7 @@ export default class DownloadControl extends IDEE.Control {
       featureGeoJson.properties.lbl_clr = style.get('label.color') || '';
       return featureGeoJson;
     });
-    return IDEE.impl.utils.geojsonTo4326(textFeaturesGeoJson, this.map_.getProjection().code);
+    return reprojectFeatures(textFeaturesGeoJson, this.map_.getProjection().code, WGS84);
   }
 
   /**

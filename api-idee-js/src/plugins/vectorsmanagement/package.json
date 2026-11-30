@@ -62,6 +62,14 @@
     "togpx": "^0.5.4",
     "tokml": "^0.4.0"
   },
+  "peerDependencies": {
+    "cesium": "1.134.0"
+  },
+  "peerDependenciesMeta": {
+    "cesium": {
+      "optional": true
+    }
+  },
   "overrides": {
     "webpack": "5.88.2",
     "eslint": "8.51.0",

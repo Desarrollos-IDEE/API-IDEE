@@ -1,6 +1,7 @@
 /**
  * @module IDEE/impl/control/Editioncontrol
  */
+import { Color } from 'cesium';
 import Interaction, {
   DrawInteraction,
   EVENTS,
@@ -283,7 +284,7 @@ class ModifyInteraction extends Interaction {
       position: toCartesian(coordinate),
       point: {
         pixelSize: vertex ? 10 : 7,
-        color: vertex ? Cesium.Color.WHITE : Cesium.Color.WHITE.withAlpha(0.6),
+        color: vertex ? Color.WHITE : Color.WHITE.withAlpha(0.6),
         outlineColor: SKETCH_COLOR,
         outlineWidth: 2,
         disableDepthTestDistance: Number.POSITIVE_INFINITY,
@@ -497,7 +498,7 @@ class TransformInteraction extends Interaction {
           point: {
             pixelSize: 9,
             color: SKETCH_COLOR,
-            outlineColor: Cesium.Color.WHITE,
+            outlineColor: Color.WHITE,
             outlineWidth: 1,
             disableDepthTestDistance: Number.POSITIVE_INFINITY,
           },
@@ -655,7 +656,7 @@ export default class Editioncontrol extends IDEE.impl.Control {
       });
       this.select_.add();
       this.edit_.add();
-      this.snapManager_.enable(this.edit_, () => this.facadeControl.getLayer(), snapOptions);
+      this.snapManager_.enable(this.edit_, this.facadeControl, snapOptions);
     }
   }
 
@@ -704,7 +705,7 @@ export default class Editioncontrol extends IDEE.impl.Control {
       },
     });
     this.hole_.add();
-    this.snapManager_.enable(this.hole_, () => this.facadeControl.getLayer(), snapOptions);
+    this.snapManager_.enable(this.hole_, this.facadeControl, snapOptions);
   }
 
   /**

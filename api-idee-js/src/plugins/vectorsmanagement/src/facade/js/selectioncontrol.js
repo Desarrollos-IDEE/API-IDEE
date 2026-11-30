@@ -343,14 +343,17 @@ export default class SelectionControl extends IDEE.Control {
   }
 
   /**
-   * Returns selected OL features array
+   * Este método devuelve los objetos nativos de la implementación del mapa (objetos de
+   * OpenLayers o entidades de Cesium) de los objetos geográficos seleccionados.
    *
    * @public
    * @function
+   * @deprecated Usar getSelectedFeatures(), que devuelve los objetos geográficos de la API.
    * @api stable
+   * @returns {Array} Objetos nativos seleccionados.
    */
   getSelectedOLFeatures() {
-    return this.getSelectedFeatures().map((f) => f.getImpl().getFeature());
+    return this.getImpl().getNativeFeatures(this.getSelectedFeatures());
   }
 
   /**

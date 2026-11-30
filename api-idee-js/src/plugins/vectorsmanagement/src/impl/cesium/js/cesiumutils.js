@@ -2,9 +2,24 @@
  * Utilidades de Cesium de las implementaciones 3D de VectorsManagement.
  *
  * Las coordenadas se manejan como [lon, lat, altura] en grados y metros (EPSG:4979, la
- * proyección del mapa en Cesium). Las clases de Cesium se usan con el global Cesium que
- * publica el núcleo, igual que ol en OpenLayers, para no empaquetar otra copia en el plugin.
+ * proyección del mapa en Cesium). Las clases de Cesium se importan de 'cesium', que las
+ * configuraciones Cesium del plugin declaran externa: el bundle usa la librería que publica
+ * el núcleo y no empaqueta otra copia.
  */
+import {
+  Cartesian2,
+  Cartesian3,
+  Cartographic,
+  Cesium3DTileFeature,
+  Cesium3DTilePointFeature,
+  Cesium3DTileset,
+  defined,
+  Entity,
+  Math as CesiumMath,
+  Matrix4,
+  SceneTransforms,
+  Transforms,
+} from 'cesium';
 
 /**
  * Proyecciones en grados que no necesitan transformarse entre sí.
@@ -19,8 +34,8 @@ const GEOGRAPHIC_CODES = ['EPSG:4326', 'EPSG:4979', 'CRS:84', 'EPSG:4258'];
  * @returns {Array<Number>} Coordenada en grados y metros.
  */
 export const toCoordinate = (cartesian) => {
-  const { longitude, latitude, height } = Cesium.Cartographic.fromCartesian(cartesian);
-  return [Cesium.Math.toDegrees(longitude), Cesium.Math.toDegrees(latitude), height];
+  const { longitude, latitude, height } = Cartographic.fromCartesian(cartesian);
+  return [CesiumMath.toDegrees(longitude), CesiumMath.toDegrees(latitude), height];
 };
 
 /**
@@ -28,7 +43,7 @@ export const toCoordinate = (cartesian) => {
  * @param {Array<Number>} coordinate Coordenada en grados y metros.
  * @returns {Cesium.Cartesian3} Posición.
  */
-export const toCartesian = ([lon, lat, height]) => Cesium.Cartesian3
+export const toCartesian = ([lon, lat, height]) => Cartesian3
   .fromDegrees(lon, lat, height || 0);
 
 /**
@@ -40,7 +55,7 @@ export const toCartesian = ([lon, lat, height]) => Cesium.Cartesian3
  * @returns {Number} Altura en metros.
  */
 export const terrainHeight = (viewer, lon, lat, fallback = 0) => {
-  const height = viewer.scene.globe.getHeight(Cesium.Cartographic.fromDegrees(lon, lat));
+  const height = viewer.scene.globe.getHeight(Cartographic.fromDegrees(lon, lat));
   return Number.isFinite(height) ? height : fallback;
 };
 
@@ -56,17 +71,17 @@ export const pickCoordinate = (viewer, pixel) => {
   let position;
   if (scene.pickPositionSupported) {
     const picked = scene.pick(pixel);
-    const onTiles = picked instanceof Cesium.Cesium3DTileFeature
-      || picked instanceof Cesium.Cesium3DTilePointFeature
-      || picked?.primitive instanceof Cesium.Cesium3DTileset;
+    const onTiles = picked instanceof Cesium3DTileFeature
+      || picked instanceof Cesium3DTilePointFeature
+      || picked?.primitive instanceof Cesium3DTileset;
     if (onTiles) position = scene.pickPosition(pixel);
   }
-  if (!Cesium.defined(position)) {
+  if (!defined(position)) {
     const ray = camera.getPickRay(pixel);
-    position = Cesium.defined(ray) ? scene.globe.pick(ray, scene) : undefined;
+    position = defined(ray) ? scene.globe.pick(ray, scene) : undefined;
   }
-  if (!Cesium.defined(position)) position = camera.pickEllipsoid(pixel, scene.globe.ellipsoid);
-  return Cesium.defined(position) ? toCoordinate(position) : undefined;
+  if (!defined(position)) position = camera.pickEllipsoid(pixel, scene.globe.ellipsoid);
+  return defined(position) ? toCoordinate(position) : undefined;
 };
 
 /**
@@ -76,12 +91,12 @@ export const pickCoordinate = (viewer, pixel) => {
  * @returns {Cesium.Cartesian2|undefined} Píxel; undefined si no se ve.
  */
 export const toPixel = (viewer, coordinate) => {
-  const pixel = Cesium.SceneTransforms.worldToWindowCoordinates(
+  const pixel = SceneTransforms.worldToWindowCoordinates(
     viewer.scene,
     toCartesian(coordinate),
-    new Cesium.Cartesian2(),
+    new Cartesian2(),
   );
-  return Cesium.defined(pixel) ? pixel : undefined;
+  return defined(pixel) ? pixel : undefined;
 };
 
 /**
@@ -131,21 +146,21 @@ export const featuresAtPixel = (viewer, layer, pixel) => {
  * [lon, lat, altura] y [este, norte, arriba] en metros.
  */
 export const localFrame = (origin) => {
-  const frame = Cesium.Transforms.eastNorthUpToFixedFrame(toCartesian(origin));
-  const inverse = Cesium.Matrix4.inverseTransformation(frame, new Cesium.Matrix4());
+  const frame = Transforms.eastNorthUpToFixedFrame(toCartesian(origin));
+  const inverse = Matrix4.inverseTransformation(frame, new Matrix4());
   return {
     toLocal: (coordinate) => {
-      const local = Cesium.Matrix4.multiplyByPoint(
+      const local = Matrix4.multiplyByPoint(
         inverse,
         toCartesian(coordinate),
-        new Cesium.Cartesian3(),
+        new Cartesian3(),
       );
       return [local.x, local.y, local.z];
     },
-    toCoordinate: ([x, y, z]) => toCoordinate(Cesium.Matrix4.multiplyByPoint(
+    toCoordinate: ([x, y, z]) => toCoordinate(Matrix4.multiplyByPoint(
       frame,
-      new Cesium.Cartesian3(x, y, z || 0),
-      new Cesium.Cartesian3(),
+      new Cartesian3(x, y, z || 0),
+      new Cartesian3(),
     )),
   };
 };
@@ -158,7 +173,7 @@ export const localFrame = (origin) => {
 const isGeographic = (code) => GEOGRAPHIC_CODES.includes(String(code).toUpperCase());
 
 /**
- * Transforma una coordenada entre proyecciones con proj4, conservando la altura.
+ * Transforma una coordenada entre proyecciones, conservando la altura.
  * @param {Array<Number>} coordinate Coordenada.
  * @param {String} source Proyección de origen.
  * @param {String} target Proyección de destino.
@@ -169,7 +184,7 @@ export const transformCoordinate = (coordinate, source, target) => {
   if (source === target || (isGeographic(source) && isGeographic(target))) {
     transformed = coordinate.slice();
   } else {
-    const [x, y] = proj4(source, target, [coordinate[0], coordinate[1]]);
+    const [x, y] = IDEE.utils.reproject([coordinate[0], coordinate[1]], source, target);
     transformed = coordinate.length > 2 ? [x, y, coordinate[2]] : [x, y];
   }
   return transformed;
@@ -243,7 +258,7 @@ export const createFeature = (
   properties = {},
   id = IDEE.utils.generateRandom('vectorsmanagement_'),
 ) => {
-  const feature = IDEE.impl.Feature.feature2Facade(new Cesium.Entity({ id, properties }));
+  const feature = IDEE.impl.Feature.feature2Facade(new Entity({ id, properties }));
   if (geometry) feature.setGeometry(geometry);
   return feature;
 };
