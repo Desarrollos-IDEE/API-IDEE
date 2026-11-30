@@ -37,6 +37,28 @@ export const createGdalGeoPackage = async (features, { layer = 'places', args = 
   }
 };
 
+/**
+ * Cambia la tabla places a un sistema de referencia cuya definición en
+ * gpkg_spatial_ref_sys es el propio código (p. ej. 'EPSG:25830'), como hacen algunos
+ * generadores, con un punto en esas coordenadas.
+ * @param {Object} db Base de datos sql.js con la tabla places.
+ * @param {Number} srsId Código EPSG.
+ * @param {Array<Number>} coordinates [x, y] en ese sistema.
+ */
+const useCodeSrs = (db, srsId, [x, y]) => {
+  const geometry = Buffer.alloc(8 + 1 + 4 + 16);
+  Buffer.from('47500001', 'hex').copy(geometry);
+  geometry.writeInt32LE(srsId, 4);
+  geometry.writeUInt8(1, 8);
+  geometry.writeUInt32LE(1, 9);
+  geometry.writeDoubleLE(x, 13);
+  geometry.writeDoubleLE(y, 21);
+  db.run('INSERT INTO gpkg_spatial_ref_sys VALUES (?, ?, \'EPSG\', ?, ?, NULL)', [`EPSG:${srsId}`, srsId, srsId, `EPSG:${srsId}`]);
+  db.run('UPDATE gpkg_contents SET srs_id = ?, min_x = ?, min_y = ?, max_x = ?, max_y = ? WHERE table_name = \'places\'', [srsId, x, y, x, y]);
+  db.run('UPDATE gpkg_geometry_columns SET srs_id = ? WHERE table_name = \'places\'', [srsId]);
+  db.run('UPDATE places SET geom = ? WHERE id = 1', [geometry]);
+};
+
 /** Crea ficheros pequeños y deterministas sin depender de servicios externos. */
 export const createGeoPackage = async (kind = 'mixed') => {
   const SQL = await initSqlJs({
@@ -75,7 +97,8 @@ export const createGeoPackage = async (kind = 'mixed') => {
       PRIMARY KEY (table_name, zoom_level)
     );
   `);
-  if (['mixed', 'vector', 'curves', 'metadata', 'bbox', 'multivector', 'multibbox'].includes(kind)) {
+  const withPlaces = ['mixed', 'vector', 'curves', 'metadata', 'bbox', 'multivector', 'multibbox', 'srscode'];
+  if (withPlaces.includes(kind)) {
     db.run(`
       CREATE TABLE places (id INTEGER PRIMARY KEY, geom BLOB, title TEXT);
       INSERT INTO gpkg_contents VALUES
@@ -197,6 +220,9 @@ export const createGeoPackage = async (kind = 'mixed') => {
       INSERT INTO gpkg_metadata_reference VALUES
         ('table', 'places', NULL, NULL, '2020-01-03T00:00:00.000Z', 1, NULL);
     `);
+  }
+  if (kind === 'srscode') {
+    useCodeSrs(db, 25830, [440000, 4474000]);
   }
   const bytes = Buffer.from(db.export());
   db.close();

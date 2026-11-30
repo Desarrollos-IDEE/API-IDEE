@@ -214,6 +214,53 @@ test('GeoPackage: expone metadatos estructurados sin compartir el estado interno
   }]);
 });
 
+test('GeoPackage: carga tablas cuya SRS se define solo con su código (EPSG:25830)', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const map = IDEE.map({ container: 'map' });
+    const gpkg = new IDEE.layer.GeoPackage({ url: '/fixtures/geopackage/srscode.gpkg', name: 'utm' });
+    map.addLayers(gpkg);
+    await gpkg.whenReady();
+    await new Promise((resolve) => { setTimeout(resolve, 300); });
+    const [feature] = gpkg.getLayer('places').getFeatures();
+    return {
+      srs: gpkg.getMetadata().tables.places.srs.id,
+      coordinates: feature.getGeometry().coordinates,
+      dialog: document.querySelector('.m-dialog') !== null,
+    };
+  });
+  expect(result.srs).toBe(25830);
+  expect(result.dialog).toBe(false);
+  expect(result.coordinates[0]).toBeGreaterThan(-420000);
+  expect(result.coordinates[0]).toBeLessThan(-400000);
+  expect(result.coordinates[1]).toBeGreaterThan(4900000);
+  expect(result.coordinates[1]).toBeLessThan(4950000);
+});
+
+test('GeoPackage: getAttributeRows lee solo las tablas de atributos', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const gpkg = new IDEE.layer.GeoPackage({
+      url: '/fixtures/geopackage/metadata.gpkg',
+      name: 'attributes-demo',
+    });
+    const rows = await gpkg.getAttributeRows('details');
+    const rejection = (tableName) => gpkg.getAttributeRows(tableName)
+      .then(() => 'resuelta', (error) => String(error));
+    return {
+      rows,
+      features: await rejection('places'),
+      tiles: await rejection('imagery'),
+      missing: await rejection('nada'),
+      attributeTables: gpkg.getMetadata().attributeTables,
+      expected: IDEE.language.getValue('exception').geopackage_attribute_table,
+    };
+  });
+  expect(result.rows).toEqual([{ id: 1, value: 'Información auxiliar' }]);
+  expect(result.attributeTables).toEqual(['details']);
+  expect(result.features).toBe(`${result.expected} (places)`);
+  expect(result.tiles).toBe(`${result.expected} (imagery)`);
+  expect(result.missing).toBe(`${result.expected} (nada)`);
+});
+
 test('GeoPackage: toJSON permite reconstruir una instancia desde una URL', async ({ page }) => {
   const result = await page.evaluate(async () => {
     const style = new IDEE.style.Generic({
