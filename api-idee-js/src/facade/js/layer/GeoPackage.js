@@ -523,6 +523,23 @@ class GeoPackage extends MObject {
   }
 
   /**
+   * Lee las filas de una tabla de atributos del paquete (data_type 'attributes' en
+   * gpkg_contents): tablas descriptivas sin geometría, que no se cargan como capas.
+   * Las tablas que pueden leerse son las de getMetadata().attributeTables.
+   * Funciona con todas las estrategias de carga; con range lee solo las páginas de la
+   * tabla. Rechaza si la tabla no es de atributos o si el paquete no se ha podido leer.
+   *
+   * @function
+   * @public
+   * @param {String} tableName Nombre de la tabla.
+   * @returns {Promise<Array<Object>>} Filas por nombre de columna; los BLOB como Uint8Array.
+   * @api
+   */
+  getAttributeRows(tableName) {
+    return this.whenReady().then(() => this.connector_.getAttributeRows(tableName));
+  }
+
+  /**
    * Devuelve una representación GeoJSON con todas las entidades de las tablas vectoriales.
    * El nombre original de la tabla se conserva en cada entidad mediante el miembro adicional
    * tableName, sin modificar sus propiedades. El CRS solo se incluye cuando es común a todas

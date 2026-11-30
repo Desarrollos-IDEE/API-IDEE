@@ -1,0 +1,59 @@
+{
+  "url": {
+    "name": "bidirectionallink",
+    "separator": "*"
+  },
+  "constructor": "IDEE.plugin.BidirectionalLink",
+  "parameters": [{
+    "type": "object",
+    "properties": [
+      {
+        "type": "simple",
+        "name": "position",
+        "position": 0,
+        "possibleValues": ["left", "right"]
+      },
+      {
+        "type": "boolean",
+        "name": "collapsed",
+        "position": 1
+      },
+      {
+        "type": "number",
+        "name": "order",
+        "position": 2
+      },
+      {
+        "type": "simple",
+        "name": "tooltip",
+        "position": 3
+      },
+      {
+        "type": "boolean",
+        "name": "collapsible",
+        "position": 4
+      }
+    ]
+  }],
+  "files": {
+    "ol": {
+      "scripts": ["bidirectionallink.ol.min.js"],
+      "styles": ["bidirectionallink.ol.min.css"]
+    },
+    "cesium": {
+      "scripts": ["bidirectionallink.cesium.min.js"],
+      "styles": ["bidirectionallink.cesium.min.css"]
+    }
+  },
+  "metadata": {
+    "name": "bidirectionallink",
+    "description": "Extensión que muestra la normativa HTML de los GeoPackages con tablas de publicación de visor (visor_*) y vincula en ambos sentidos sus artículos con las geometrías del mapa.",
+    "version": "1.0.0",
+    "date": "2026-11-27",
+    "author": "IDEE",
+    "org": "IDEE",
+    "homepage": "https://www.idee.es",
+    "funding": "Desarrollo financiado por los nodos participantes en el Grupo Técnico de Trabajo Desarrollos IDEE",
+    "tags": "plugin"
+  }
+}

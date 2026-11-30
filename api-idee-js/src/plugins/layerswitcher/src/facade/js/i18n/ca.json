@@ -197,5 +197,12 @@
   "auth_cancel": "Cancel·la",
   "auth_unlocked_title": "Sense sessió. Feu clic per iniciar la sessió al servei",
   "auth_locked_title": "Sessió iniciada. Feu clic per tancar la sessió",
-  "auth_pending": "Comprovant la sessió del servei..."
+  "auth_pending": "Comprovant la sessió del servei...",
+  "geopackage_layout": {
+    "layout_error": "No s'ha pogut organitzar el GeoPackage «{{package}}».",
+    "layout_problems": "El GeoPackage «{{package}}» té taules d'organització amb un altre esquema o files no vàlides.",
+    "styles_fallback": "No s'ha pogut descarregar el catàleg d'estils de «{{package}}». S'apliquen els estils inclosos en el paquet.",
+    "styles_unavailable": "No s'han pogut carregar els estils de «{{package}}». Les seves capes mantenen l'estil per defecte.",
+    "unstyled_codes": "Codis sense estil a la capa «{{layer}}»; les seves entitats mantenen l'estil per defecte."
+  }
 }

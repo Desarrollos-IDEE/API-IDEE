@@ -165,6 +165,18 @@ export class PackageReader {
   }
 
   /**
+   * Lee las filas de una tabla de atributos (data_type 'attributes' en gpkg_contents).
+   * Rechaza con el mensaje i18n geopackage_attribute_table si la tabla no es de atributos.
+   * Las filas son objetos por nombre de columna; los BLOB llegan como Uint8Array.
+   * @abstract
+   * @param {String} tableName Nombre de la tabla.
+   * @returns {Promise<Array<Object>>} Filas de la tabla.
+   */
+  getAttributeRows(tableName) {
+    return notImplemented('PackageReader', 'getAttributeRows');
+  }
+
+  /**
    * Libera los recursos cuando ya no se usan.
    * @abstract
    */
