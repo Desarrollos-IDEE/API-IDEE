@@ -1,7 +1,9 @@
 /**
  * @module IDEE/control/Panzoom
  */
+import 'assets/css/controls/panzoom';
 import panzoomTemplate from 'templates/panzoom';
+import panzoomCesiumTemplate from 'templates/panzoomCesium';
 import myhelp from 'templates/panzoomhelp';
 import PanzoomImpl from 'impl/control/Panzoom';
 import ControlBase from './Control';
@@ -12,6 +14,7 @@ import Exception from '../exception/exception';
 import { compileSync as compileTemplate } from '../util/Template';
 import { getValue } from '../i18n/language';
 import * as Position from '../ui/position';
+import * as MapImplType from '../../../impl/common/mapImplType';
 
 /**
  * @typedef {Object} module:IDEE/control/Panzoom~Options
@@ -90,6 +93,14 @@ class Panzoom extends ControlBase {
    * @api
    */
   createView(map) {
+    if (map.getImplementation() === MapImplType.Cesium) {
+      return compileTemplate(panzoomCesiumTemplate, {
+        vars: {
+          tooltipZoomIn: this.tooltipZoomIn,
+          tooltipZoomOut: this.tooltipZoomOut,
+        },
+      });
+    }
     return compileTemplate(panzoomTemplate);
   }
 

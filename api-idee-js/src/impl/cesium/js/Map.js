@@ -2965,7 +2965,7 @@ class Map extends MObject {
         .find(([_, value]) => Math.round(zoom) >= value);
       zoom = !isNullOrEmpty(level) ? level[0] : keys[keys.length - 1];
     }
-    return zoom;
+    return Number(zoom);
   }
 
   /**
