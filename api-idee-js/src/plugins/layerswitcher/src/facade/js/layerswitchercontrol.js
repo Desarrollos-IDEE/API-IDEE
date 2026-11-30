@@ -45,6 +45,7 @@ import {
 import TokenStore from './auth/tokenstore';
 import DataIDEEAuthManager, { AUTH_LOCKED, AUTH_UNLOCKED } from './auth/authmanager';
 import AuthButton from './auth/authbutton';
+import createLayoutManager from './geopackagelayout/createlayoutmanager';
 import {
   TRANSLATIONS_INFO_LAYER,
   TRANSLATIONS_OGCAPIFEATURES_WMS_WMTS,
@@ -314,6 +315,12 @@ export default class LayerswitcherControl extends IDEE.Control {
     map.on(IDEE.evt.COMPLETED, () => {
       this.refreshPanel_();
     });
+
+    this.geopackageLayout_ = createLayoutManager(map, {
+      onChange: () => this.refreshPanel_(),
+      order: this.order,
+    });
+    this.geopackageLayout_.start();
 
     return new Promise((success) => {
       this.getTemplateVariables(map).then((templateVars) => {
@@ -3546,6 +3553,7 @@ export default class LayerswitcherControl extends IDEE.Control {
 
   destroy() {
     if (this.authManager_) this.authManager_.destroy();
+    if (this.geopackageLayout_) this.geopackageLayout_.destroy();
     this.getImpl().destroy();
   }
 

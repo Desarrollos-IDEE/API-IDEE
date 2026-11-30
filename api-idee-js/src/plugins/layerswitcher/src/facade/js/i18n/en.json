@@ -197,5 +197,12 @@
   "auth_cancel": "Cancel",
   "auth_unlocked_title": "Not logged in. Click to log in to the service",
   "auth_locked_title": "Logged in. Click to log out",
-  "auth_pending": "Checking the service session..."
+  "auth_pending": "Checking the service session...",
+  "geopackage_layout": {
+    "layout_error": "The GeoPackage \"{{package}}\" could not be organised.",
+    "layout_problems": "The GeoPackage \"{{package}}\" has layout tables with another schema or invalid rows.",
+    "styles_fallback": "The style catalogue of \"{{package}}\" could not be downloaded. The styles included in the package are applied.",
+    "styles_unavailable": "The styles of \"{{package}}\" could not be loaded. Its layers keep the default style.",
+    "unstyled_codes": "Codes without style in the layer \"{{layer}}\"; their features keep the default style."
+  }
 }
