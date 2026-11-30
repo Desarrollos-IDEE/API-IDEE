@@ -93,10 +93,10 @@ const createLayer = (page, type) => page.evaluate(({ layerType, host }) => {
       url: `${host}/ogc/collections/`, name: 'puntos', legend: 'OGC API',
     }),
     GenericVector: () => {
-      const source = new window.Cesium.CustomDataSource('generica');
+      const source = new Cesium.CustomDataSource('generica');
       source.entities.add({
         id: 'g1',
-        position: window.Cesium.Cartesian3.fromDegrees(-3.7, 40.4),
+        position: Cesium.Cartesian3.fromDegrees(-3.7, 40.4),
         point: { pixelSize: 8 },
       });
       return new IDEE.layer.GenericVector({ name: 'generica', legend: 'Genérica' }, {}, source);
@@ -295,8 +295,8 @@ test.describe('Capas vectoriales y 3D en Cesium', () => {
     // Los nombres de clase están minificados: se compara con las clases de Cesium
     const provider = () => page.evaluate(() => {
       const { terrainProvider } = window.map.getMapImpl();
-      if (terrainProvider instanceof window.Cesium.CesiumTerrainProvider) return 'CesiumTerrainProvider';
-      if (terrainProvider instanceof window.Cesium.EllipsoidTerrainProvider) return 'EllipsoidTerrainProvider';
+      if (terrainProvider instanceof Cesium.CesiumTerrainProvider) return 'CesiumTerrainProvider';
+      if (terrainProvider instanceof Cesium.EllipsoidTerrainProvider) return 'EllipsoidTerrainProvider';
       return 'otro';
     });
     expect(await provider()).toBe('CesiumTerrainProvider');
@@ -334,14 +334,13 @@ test.describe('Capas vectoriales y 3D en Cesium', () => {
     const label = () => page.evaluate(() => {
       const entity = window.layer.getFeatures()[0]?.getImpl().getFeature();
       if (!entity?.label) return null;
-      const time = window.Cesium.JulianDate.now();
+      const time = Cesium.JulianDate.now();
       const value = (property) => property?.getValue(time);
-      const { VerticalOrigin, HorizontalOrigin } = window.Cesium;
       return {
         text: value(entity.label.text),
         depth: value(entity.label.disableDepthTestDistance),
-        vertical: value(entity.label.verticalOrigin) === VerticalOrigin.BASELINE,
-        horizontal: value(entity.label.horizontalOrigin) === HorizontalOrigin.RIGHT,
+        vertical: value(entity.label.verticalOrigin) === Cesium.VerticalOrigin.BASELINE,
+        horizontal: value(entity.label.horizontalOrigin) === Cesium.HorizontalOrigin.RIGHT,
         far: value(entity.label.distanceDisplayCondition)?.far,
         nearScale: value(entity.label.scaleByDistance)?.nearValue,
       };
@@ -357,7 +356,7 @@ test.describe('Capas vectoriales y 3D en Cesium', () => {
     const outline = () => page.evaluate(() => {
       const entity = window.layer.getFeatures()[0]?.getImpl().getFeature();
       if (!entity) return null;
-      const time = window.Cesium.JulianDate.now();
+      const time = Cesium.JulianDate.now();
       const line = entity.polyline;
       return {
         line: !!line,
@@ -466,14 +465,13 @@ test.describe('Capas vectoriales y 3D en Cesium', () => {
       window.map.addLayers(window.elevated);
     }, elevated);
     const placed = () => page.evaluate(() => {
-      const { Cartographic, HeightReference, JulianDate } = window.Cesium;
-      const time = JulianDate.now();
+      const time = Cesium.JulianDate.now();
       const entities = Object.fromEntries(window.elevated.getFeatures()
         .map((feature) => [feature.getId(), feature.getImpl().getFeature()]));
       if (!entities.z || !entities.l || !entities.a) return null;
-      const height = (position) => Math.round(Cartographic.fromCartesian(position).height);
-      const reference = (value) => Object.keys(HeightReference)
-        .find((key) => HeightReference[key] === value);
+      const height = (position) => Math.round(Cesium.Cartographic.fromCartesian(position).height);
+      const reference = (value) => Object.keys(Cesium.HeightReference)
+        .find((key) => Cesium.HeightReference[key] === value);
       return {
         point: [height(entities.z.position.getValue(time)),
           reference(entities.z.point.heightReference?.getValue(time))],
@@ -527,7 +525,7 @@ test.describe('Capas vectoriales y 3D en Cesium', () => {
     const fill = () => page.evaluate(() => {
       const entity = window.layer.getFeatures()[0]?.getImpl().getFeature();
       return entity
-        ? entity.polygon.material.color.getValue(window.Cesium.JulianDate.now()).toCssHexString()
+        ? entity.polygon.material.color.getValue(Cesium.JulianDate.now()).toCssHexString()
         : null;
     });
     await expect.poll(fill, WAIT).not.toBeNull();
@@ -550,15 +548,15 @@ test.describe('Capas vectoriales y 3D en Cesium', () => {
     const point = () => page.evaluate(() => {
       const entity = window.points.getFeatures()[0]?.getImpl().getFeature();
       if (!entity?.point) return null;
-      const time = window.Cesium.JulianDate.now();
-      const { Cartesian3, VerticalOrigin } = window.Cesium;
+      const time = Cesium.JulianDate.now();
       return {
         pixelSize: entity.point.pixelSize?.getValue(time),
         text: entity.label?.text?.getValue(time),
         labelDepth: entity.label?.disableDepthTestDistance?.getValue(time),
-        labelCentered: entity.label?.verticalOrigin?.getValue(time) === VerticalOrigin.CENTER,
-        iconNorth: entity.billboard ? Cartesian3
-          .equals(entity.billboard.alignedAxis.getValue(time), Cartesian3.UNIT_Z) : null,
+        labelCentered: entity.label?.verticalOrigin?.getValue(time)
+          === Cesium.VerticalOrigin.CENTER,
+        iconNorth: entity.billboard ? Cesium.Cartesian3
+          .equals(entity.billboard.alignedAxis.getValue(time), Cesium.Cartesian3.UNIT_Z) : null,
         iconRotation: entity.billboard?.rotation?.getValue(time) ?? null,
         iconDepth: entity.billboard?.disableDepthTestDistance?.getValue(time) ?? null,
       };
@@ -634,7 +632,7 @@ test.describe('Capas vectoriales y 3D en Cesium', () => {
       }));
     }, source);
     const state = () => page.evaluate(() => {
-      const time = window.Cesium.JulianDate.now();
+      const time = Cesium.JulianDate.now();
       const entity = (layer, index = 0) => layer.getFeatures()[index]?.getImpl().getFeature();
       const heat = [0, 1].map((index) => entity(window.heat, index)?.point?.color?.getValue(time));
       const chart = entity(window.chart);

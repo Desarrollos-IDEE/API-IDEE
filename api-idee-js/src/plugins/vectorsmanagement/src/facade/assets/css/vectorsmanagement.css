@@ -1200,6 +1200,12 @@ div#popup-box {
   display: none;
 }
 
+/* Herramienta sin implementación en la plataforma del mapa (p. ej. Cesium) */
+.m-vectorsmanagement-toolsContent > button.m-vectorsmanagement-unavailable {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
 /**************************
     EDITINGSESSION.HTML
 **************************/

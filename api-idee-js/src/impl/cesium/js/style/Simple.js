@@ -11,6 +11,7 @@ import ImplUtils from '../util/Utils';
 import Style from './Style';
 import Feature from '../feature/Feature';
 import { groundLabelReference, placeEntity } from '../scene/elevation';
+import { getParts } from '../feature/parts';
 
 const templateRegexp = /^\{\{([^}]+)\}\}$/;
 
@@ -137,60 +138,79 @@ class Simple extends Style {
   applyToFeature(feature) {
     // eslint-disable-next-line no-underscore-dangle
     feature.getImpl().isLoadCesiumFeature_.then(() => {
-      const cesiumFeature = feature.getImpl().getFeature();
       if (!isNullOrEmpty(this.olStyleFn_)) {
-        const styles = this.olStyleFn_(cesiumFeature);
-        styles.forEach((style) => {
-          const {
-            type,
-            label,
-            icon,
-            ...props
-          } = style;
-          let cesiumType;
-
-          if (type === 'line') cesiumType = 'polyline';
-          else cesiumType = type;
-
-          if (!isNullOrEmpty(cesiumFeature[cesiumType])) {
-            if (!isNullOrEmpty(label)) {
-              cesiumFeature.label = label;
-              if (type !== 'point') {
-                cesiumFeature.position = ImplUtils.getCenter(
-                  cesiumFeature[cesiumType],
-                  style.extrudedHeight,
-                );
-              }
-            } else {
-              cesiumFeature.label = undefined;
-            }
-            if (!isNullOrEmpty(icon)) {
-              if (icon instanceof ModelGraphics) {
-                cesiumFeature.model = icon;
-                cesiumFeature.orientation = Transforms.headingPitchRollQuaternion(
-                  cesiumFeature.position.getValue(),
-                  new HeadingPitchRoll(icon.rotation, 0, 0),
-                );
-              } else {
-                cesiumFeature.model = undefined;
-                cesiumFeature.billboard = icon;
-                if (cesiumFeature.billboard.disableDepthTestDistance === undefined) {
-                  cesiumFeature.billboard.disableDepthTestDistance = Number.POSITIVE_INFINITY;
-                }
-              }
-            // eslint-disable-next-line no-underscore-dangle
-            } else if (!feature.getImpl().hasPropertyIcon_) {
-              cesiumFeature.billboard = undefined;
-              cesiumFeature.model = undefined;
-            }
-            cesiumFeature[cesiumType] = Object.assign(cesiumFeature[cesiumType], props);
-            if (cesiumType === 'polygon') syncGroundOutline(cesiumFeature);
-            this.placeFeature_(feature, cesiumFeature, type);
-            // eslint-disable-next-line no-underscore-dangle, no-param-reassign
-            feature.getImpl().hasPropertyIcon_ = false;
-            feature.fire(EventType.COMPLETED_CHANGE_STYLE_FEATURE);
-          }
+        getParts(feature.getImpl().getFeature()).forEach((cesiumFeature, index) => {
+          this.applyToEntity_(feature, cesiumFeature, index === 0);
         });
+      }
+    });
+  }
+
+  /**
+   * Este método aplica los estilos a una entidad del objeto geográfico. En los objetos
+   * multiparte la etiqueta solo se pone en la entidad principal y el evento de estilo
+   * aplicado se lanza una vez.
+   *
+   * @private
+   * @param {IDEE.Feature} feature Objeto geográfico.
+   * @param {Entity} entity Entidad de Cesium (la principal o una parte).
+   * @param {Boolean} isMain Indica si es la entidad principal.
+   * @function
+   */
+  applyToEntity_(feature, entity, isMain) {
+    const cesiumFeature = entity;
+    const styles = this.olStyleFn_(cesiumFeature);
+    styles.forEach((style) => {
+      const {
+        type,
+        label,
+        icon,
+        ...props
+      } = style;
+      let cesiumType;
+
+      if (type === 'line') cesiumType = 'polyline';
+      else cesiumType = type;
+
+      if (!isNullOrEmpty(cesiumFeature[cesiumType])) {
+        if (!isNullOrEmpty(label) && isMain) {
+          cesiumFeature.label = label;
+          if (type !== 'point') {
+            cesiumFeature.position = ImplUtils.getCenter(
+              cesiumFeature[cesiumType],
+              style.extrudedHeight,
+            );
+          }
+        } else {
+          cesiumFeature.label = undefined;
+        }
+        if (!isNullOrEmpty(icon)) {
+          if (icon instanceof ModelGraphics) {
+            cesiumFeature.model = icon;
+            cesiumFeature.orientation = Transforms.headingPitchRollQuaternion(
+              cesiumFeature.position.getValue(),
+              new HeadingPitchRoll(icon.rotation, 0, 0),
+            );
+          } else {
+            cesiumFeature.model = undefined;
+            cesiumFeature.billboard = icon;
+            if (cesiumFeature.billboard.disableDepthTestDistance === undefined) {
+              cesiumFeature.billboard.disableDepthTestDistance = Number.POSITIVE_INFINITY;
+            }
+          }
+        // eslint-disable-next-line no-underscore-dangle
+        } else if (!feature.getImpl().hasPropertyIcon_) {
+          cesiumFeature.billboard = undefined;
+          cesiumFeature.model = undefined;
+        }
+        cesiumFeature[cesiumType] = Object.assign(cesiumFeature[cesiumType], props);
+        if (cesiumType === 'polygon') syncGroundOutline(cesiumFeature);
+        this.placeFeature_(feature, cesiumFeature, type);
+        if (isMain) {
+          // eslint-disable-next-line no-underscore-dangle, no-param-reassign
+          feature.getImpl().hasPropertyIcon_ = false;
+          feature.fire(EventType.COMPLETED_CHANGE_STYLE_FEATURE);
+        }
       }
     });
   }

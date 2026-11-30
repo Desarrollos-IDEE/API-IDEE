@@ -298,6 +298,7 @@ class KML extends Vector {
       const othersEntities = [];
       features.forEach((newFeature) => {
         this.countPromise_ += 1;
+        this.pendingAdds_.delete(newFeature);
         const feature = this.features_.find((feature2) => feature2.equals(newFeature));
         if (isNullOrEmpty(feature)) {
           if (newFeature.getImpl().othersEntities) {

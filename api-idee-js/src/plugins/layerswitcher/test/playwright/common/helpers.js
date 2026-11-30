@@ -38,7 +38,7 @@ const readCesiumState = (page) => page.evaluate(() => new Promise((resolve) => {
   scene?.postRender.addEventListener(countFrame);
   setTimeout(() => {
     scene?.postRender.removeEventListener(countFrame);
-    const requests = window.Cesium?.RequestScheduler?.statistics;
+    const requests = typeof Cesium === 'undefined' ? undefined : Cesium.RequestScheduler.statistics;
     resolve({
       fotogramasEn2s: scene ? frames : 'sin mapa',
       teselasCargadas: scene?.globe?.tilesLoaded,
@@ -265,7 +265,7 @@ export const renderedStyle = (page, impl, legend, name) => page.evaluate(
         fill: null, stroke: null, width: null, label: null,
       });
     }
-    const time = window.Cesium.JulianDate.now();
+    const time = Cesium.JulianDate.now();
     const value = (property) => (property && typeof property.getValue === 'function'
       ? property.getValue(time) : property);
     const color = (cesiumColor) => (cesiumColor ? css(cesiumColor.toCssColorString()) : null);

@@ -1,7 +1,7 @@
 /**
  * @module IDEE/impl/control/Selectioncontrol
  */
-import { cloneFeature, extentFeature, toFacadeFeatures } from './featureutils';
+import { toFacadeFeatures } from './featureutils';
 
 export default class Selectioncontrol extends IDEE.impl.Control {
   /**
@@ -92,29 +92,5 @@ export default class Selectioncontrol extends IDEE.impl.Control {
    */
   removeSelectInteraction() {
     this.facadeMap_.getMapImpl().removeInteraction(this.select);
-  }
-
-  /**
-   * Creates feature clone.
-   * @public
-   * @function
-   * @api
-   * @param {IDEE.Feature} feature
-   * @returns {IDEE.Feature} clone
-   */
-  getApiIdeeFeatureClone(feature) {
-    return cloneFeature(feature);
-  }
-
-  /**
-   * Creates polygon feature from the extent of a feature.
-   * @public
-   * @function
-   * @api
-   * @param {IDEE.Feature} feature
-   * @returns {IDEE.Feature} extent polygon
-   */
-  getExtentFeature(feature) {
-    return extentFeature(feature);
   }
 }

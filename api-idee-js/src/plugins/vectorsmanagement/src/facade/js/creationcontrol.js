@@ -1,6 +1,7 @@
 /**
  * @module IDEE/control/CreationControl
  */
+import CreationImplControl from 'impl/creationcontrol';
 import template from '../../templates/creation';
 import { getValue } from './i18n/language';
 import { renderSnapOptions, getToolSnapOptions } from './snapoptions';
@@ -8,8 +9,9 @@ import openDataIDEEFormDialog from './dataideeformdialog';
 import {
   DRAWING,
   SNAPPING,
+  createImplementation,
   implementsContracts,
-  requireImplementation,
+  supportsContracts,
 } from './contracts';
 
 const DEFAULT_FONT_COLOR = '#71a7d3';
@@ -18,7 +20,27 @@ const DEFAULT_SIZE = 12;
 const DEFAULT_COLOR = '#71a7d3';
 const DEFAULT_THICKNESS = 6;
 
+/**
+ * Contracts required from the platform implementation of the creation control
+ * (SNAPPING is optional).
+ * @const
+ * @type {Array<Array<String>>}
+ */
+const CONTRACTS = [DRAWING];
+
 export default class CreationControl extends IDEE.Control {
+  /**
+   * Indicates whether the platform of the build provides the implementation of this control.
+   *
+   * @public
+   * @function
+   * @returns {Boolean} true if the implementation fulfils the contracts of this control
+   * @api
+   */
+  static isSupported() {
+    return supportsContracts(CreationImplControl, CONTRACTS);
+  }
+
   /**
    * @classdesc
    * Main constructor of the class. Creates a PluginControl
@@ -28,18 +50,22 @@ export default class CreationControl extends IDEE.Control {
    * @extends {IDEE.Control}
    * @param {IDEE.Map} map
    * @param {VectorsManagementControl} managementControl
-   * @param {Object} impl platform implementation (DRAWING; SNAPPING optional)
    * @api stable
    */
-  constructor(map, managementControl, impl) {
+  constructor(map, managementControl) {
     // 1. checks if the implementation fulfils the contracts of this control
-    requireImplementation(impl, [DRAWING], 'exception.impl_creationcontrol');
+    const impl = createImplementation(
+      CreationImplControl,
+      CONTRACTS,
+      'exception.impl_creationcontrol',
+      map,
+    );
 
     // 2. implementation of this control
     super('Creation', impl);
 
     // facade control goes to impl as reference param
-    this.getImpl().facadeControl = this;
+    impl.facadeControl = this;
 
     this.map_ = map;
 
@@ -147,6 +173,9 @@ export default class CreationControl extends IDEE.Control {
           triangulo: getValue('triangulo'),
           pentagono: getValue('pentagono'),
           hexagono: getValue('hexagono'),
+          irregular: getValue('irregular'),
+          srsGeographic: getValue('srs.geographic'),
+          srsUtmZone: getValue('srs.utmZone'),
         },
       },
     });
@@ -166,7 +195,7 @@ export default class CreationControl extends IDEE.Control {
    */
   initializeLayers() {
     this.managementControl_.getFeatureSelection().getLayer();
-    this.layer_.getImpl().extract = false;
+    this.layer_.extract = false;
   }
 
   /**
@@ -226,7 +255,7 @@ export default class CreationControl extends IDEE.Control {
 
   clearDataIDEEPreview_() {
     if (this.dataideePreviewLayer_) {
-      this.dataideePreviewLayer_.getImpl().getLayer().getSource().clear(true);
+      this.getImpl().clearLayer(this.dataideePreviewLayer_);
     }
     this.setDrawingSourceForCurrentMode_();
   }
@@ -787,8 +816,8 @@ export default class CreationControl extends IDEE.Control {
    */
   destroy() {
     if (this.dataideePreviewLayer_) {
-      this.dataideePreviewLayer_.getImpl().getLayer().getSource().clear(true);
-      this.map_.getMapImpl().removeLayer(this.dataideePreviewLayer_.getImpl().getLayer());
+      this.getImpl().clearLayer(this.dataideePreviewLayer_);
+      this.map_.removeLayers(this.dataideePreviewLayer_);
       this.dataideePreviewLayer_ = null;
     }
   }

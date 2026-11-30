@@ -1,6 +1,7 @@
 /**
  * @module IDEE/control/AnalysisControl
  */
+import AnalysisImplControl from 'impl/analysiscontrol';
 import template from '../../templates/analysis';
 import infoanalysis from '../../templates/infoanalysis';
 import pointProfileTemplate from '../../templates/pointprofile';
@@ -10,14 +11,34 @@ import {
   ELEVATION,
   MEASUREMENT,
   PROJECTION_INFO,
-  requireImplementation,
+  createImplementation,
+  supportsContracts,
 } from './contracts';
 
 const warnElevationError = () => {
   console.warn('Error reading elevation profile'); // eslint-disable-line no-console
 };
 
+/**
+ * Contracts required from the platform implementation of the analysis control.
+ * @const
+ * @type {Array<Array<String>>}
+ */
+const CONTRACTS = [MEASUREMENT, ELEVATION, BUFFER, PROJECTION_INFO];
+
 export default class AnalysisControl extends IDEE.Control {
+  /**
+   * Indicates whether the platform of the build provides the implementation of this control.
+   *
+   * @public
+   * @function
+   * @returns {Boolean} true if the implementation fulfils the contracts of this control
+   * @api
+   */
+  static isSupported() {
+    return supportsContracts(AnalysisImplControl, CONTRACTS);
+  }
+
   /**
   * @classdesc
   * Main constructor of the class. Creates a PluginControl
@@ -27,18 +48,21 @@ export default class AnalysisControl extends IDEE.Control {
   * @extends {IDEE.Control}
   * @param {IDEE.Map} map
   * @param {VectorsManagementControl} managementControl
-  * @param {Object} impl platform implementation (MEASUREMENT, ELEVATION, BUFFER,
-  * PROJECTION_INFO)
   * @api stable
   */
-  constructor(map, managementControl, impl) {
+  constructor(map, managementControl) {
     // 1. checks if the implementation fulfils the contracts of this control
-    requireImplementation(impl, [MEASUREMENT, ELEVATION, BUFFER, PROJECTION_INFO], 'exception.impl_analysiscontrol');
+    const impl = createImplementation(
+      AnalysisImplControl,
+      CONTRACTS,
+      'exception.impl_analysiscontrol',
+      map,
+    );
 
     // 2. implementation of this control
     super('Analysis', impl);
 
-    this.getImpl().facadeControl = this;
+    impl.facadeControl = this;
 
     this.map_ = map;
 
@@ -165,9 +189,8 @@ export default class AnalysisControl extends IDEE.Control {
     });
     this.template.querySelector('#vectorsmanagement-analysis-btn').addEventListener('click', this.calculateAnalysis.bind(this));
     this.template.querySelector('#vectorsmanagement-btnToGeojson').addEventListener('click', () => {
-      const controlSelected = this.managementControl_.selectionControl;
-      // eslint-disable-next-line no-underscore-dangle
-      const selectFeatures = controlSelected.selection_ === 'layer' ? this.layer_.getFeatures() : controlSelected.getSelectedFeatures();
+      const selectFeatures = this.managementControl_.getSelection() === 'layer'
+        ? this.layer_.getFeatures() : this.managementControl_.getSelectedFeatures();
       const featuresArea = this.getImpl().getAreaGeoJSON(selectFeatures);
       const pre = JSON.stringify(featuresArea.length === 1
         ? featuresArea[0] : featuresArea, null, 2);
@@ -386,7 +409,7 @@ export default class AnalysisControl extends IDEE.Control {
     const selection = this.managementControl_.getSelection();
     const bufferFeatures = [];
     let features = [];
-    const layerID = this.getImpl().getLayerId(this.managementControl_.selectionControl.getLayer());
+    const layerID = this.getImpl().getLayerId(this.layer_);
     if (selection === 'feature') { // buffer de los features seleccionados
       features = this.managementControl_.getSelectedFeatures();
     } else { // buffer de toda la capa
@@ -546,9 +569,10 @@ export default class AnalysisControl extends IDEE.Control {
       case 'MultiPoint':
         const [x, y] = this.getImpl().getFeatureCoordinates(feature);
         if (infoContainer !== null) {
+          const factor = ['d', 'degrees'].includes(this.map_.getProjection().units) ? 1e6 : 1e3;
           point = {};
-          point.x = Math.round(x * 1000) / 1000;
-          point.y = Math.round(y * 1000) / 1000;
+          point.x = Math.round(x * factor) / factor;
+          point.y = Math.round(y * factor) / factor;
         }
         break;
       case 'LineString':
@@ -595,6 +619,13 @@ export default class AnalysisControl extends IDEE.Control {
         point,
         line,
         polygon,
+        translations: {
+          coordinates: getValue('infoanalysis.coordinates'),
+          distance: getValue('infoanalysis.distance'),
+          calculating: getValue('infoanalysis.calculating'),
+          area: getValue('infoanalysis.area'),
+          surface: getValue('infoanalysis.surface'),
+        },
       },
     });
 
@@ -643,8 +674,7 @@ export default class AnalysisControl extends IDEE.Control {
       return;
     }
 
-    const selectLayer = this.managementControl_.selectionControl.getLayer();
-    const layerID = this.getImpl().getLayerId(selectLayer);
+    const layerID = this.getImpl().getLayerId(this.layer_);
     const features = this.bufferLayer.getFeatures()
       .filter((f) => this.getImpl().getParentId(f) === layerID);
     this.bufferLayer.removeFeatures(features);

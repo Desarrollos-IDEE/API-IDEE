@@ -321,6 +321,7 @@ export default class VectorsManagement extends IDEE.Plugin {
               help6: getValue('textHelp.help6'),
               help7: getValue('textHelp.help7'),
               help8: getValue('textHelp.help8'),
+              help8_3d: getValue('textHelp.help8_3d'),
               help9: getValue('textHelp.help9'),
               help10: getValue('textHelp.help10'),
               help11: getValue('textHelp.help11'),

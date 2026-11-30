@@ -1,6 +1,7 @@
 /**
  * @module IDEE/control/EditionControl
  */
+import EditionImplControl from 'impl/editioncontrol';
 import template from '../../templates/edition';
 import editiontableTemplate from '../../templates/editiontable';
 
@@ -14,8 +15,9 @@ import {
   MODIFY_INTERACTION,
   SNAPPING,
   TRANSFORM_INTERACTIONS,
+  createImplementation,
   implementsContracts,
-  requireImplementation,
+  supportsContracts,
 } from './contracts';
 
 const TOOL_INTERACTION_REMOVERS = {
@@ -36,7 +38,27 @@ const CLEAN_DIALOG_ID = 'm-vectorsmanagement-clean';
 const DISABLED_BUTTON_ID_POINT = ['holedrawing', 'rotatedrawing', 'scaledrawing'];
 const DISABLED_BUTTON_ID_LINE = ['holedrawing'];
 
+/**
+ * Contracts required from the platform implementation of the edition control
+ * (SNAPPING is optional).
+ * @const
+ * @type {Array<Array<String>>}
+ */
+const CONTRACTS = [MODIFY_INTERACTION, HOLE_INTERACTION, TRANSFORM_INTERACTIONS, FEATURE_DATA];
+
 export default class EditionControl extends IDEE.Control {
+  /**
+   * Indicates whether the platform of the build provides the implementation of this control.
+   *
+   * @public
+   * @function
+   * @returns {Boolean} true if the implementation fulfils the contracts of this control
+   * @api
+   */
+  static isSupported() {
+    return supportsContracts(EditionImplControl, CONTRACTS);
+  }
+
   /**
    * @classdesc
    * Main constructor of the class. Creates a PluginControl
@@ -46,22 +68,20 @@ export default class EditionControl extends IDEE.Control {
    * @extends {IDEE.Control}
    * @param {IDEE.Map} map
    * @param {VectorsManagementControl} managementControl
-   * @param {Object} impl platform implementation (MODIFY_INTERACTION, HOLE_INTERACTION,
-   * TRANSFORM_INTERACTIONS, FEATURE_DATA; SNAPPING optional)
    * @api stable
    */
-  constructor(map, managementControl, impl) {
+  constructor(map, managementControl) {
     // 1. checks if the implementation fulfils the contracts of this control
-    requireImplementation(impl, [
-      MODIFY_INTERACTION,
-      HOLE_INTERACTION,
-      TRANSFORM_INTERACTIONS,
-      FEATURE_DATA,
-    ], 'exception.impl_editioncontrol');
+    const impl = createImplementation(
+      EditionImplControl,
+      CONTRACTS,
+      'exception.impl_editioncontrol',
+      map,
+    );
 
     // 2. implementation of this control
     super('Edition', impl);
-    this.getImpl().facadeControl = this;
+    impl.facadeControl = this;
 
     this.map_ = map;
 
@@ -175,7 +195,7 @@ export default class EditionControl extends IDEE.Control {
    */
   initializeLayers() {
     this.managementControl_.getFeatureSelection().getLayer();
-    this.layer_.getImpl().extract = false;
+    this.layer_.extract = false;
   }
 
   /**

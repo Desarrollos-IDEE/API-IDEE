@@ -22,6 +22,7 @@ import {
 import proj4 from 'proj4';
 import ImplUtils from '../util/Utils';
 import { getSourceGeometry, markHasZ } from '../scene/elevation';
+import { getDataGeometry, getMultiType, getParts } from '../feature/parts';
 import { createElevationPolicy } from '../../../common/scene/elevationPolicies';
 
 /**
@@ -171,20 +172,22 @@ class GeoJSON {
         ],
       };
     } else if (geometry instanceof PolygonGraphics) {
-      const positions = geometry.hierarchy.getValue().positions;
-      const coordinates = [];
-      positions.forEach((pos) => {
+      const hierarchy = geometry.hierarchy.getValue();
+      const toRing = (positions) => positions.map((pos) => {
         const cartographic = Cartographic.fromCartesian(pos);
-        coordinates.push([
+        return [
           CesiumMath.toDegrees(cartographic.longitude),
           CesiumMath.toDegrees(cartographic.latitude),
           cartographic.height,
-        ]);
+        ];
       });
 
       object = {
         type: 'Polygon',
-        coordinates: [coordinates],
+        coordinates: [
+          toRing(hierarchy.positions),
+          ...(hierarchy.holes || []).map((hole) => toRing(hole.positions)),
+        ],
       };
     } else if (geometry instanceof PolylineGraphics) {
       const positions = geometry.positions.getValue();
@@ -208,6 +211,20 @@ class GeoJSON {
   }
 
   /**
+    * Este método escribe la geometría de una entidad (una parte de un objeto geográfico)
+    * con las coordenadas de origen si la entidad se ha colocado en altura.
+    *
+    * @function
+    * @param {Cesium.Entity} entity Entidad.
+    * @returns {Object} Geometría GeoJSON.
+    * @private
+    */
+  writePartGeometry_(entity) {
+    return getSourceGeometry(entity)
+      || this.writeGeometryObject(ImplUtils.getGeometryEntity(entity));
+  }
+
+  /**
     * Este método escribe un objeto geográfico en un objeto GeoJSON.
     *
     * @function
@@ -226,8 +243,17 @@ class GeoJSON {
       object.id = id;
     }
     const geometry = ImplUtils.getGeometryEntity(feature);
-    if (geometry) {
-      object.geometry = getSourceGeometry(feature) || this.writeGeometryObject(geometry);
+    const multiType = getMultiType(feature);
+    const dataGeometry = getDataGeometry(feature);
+    if (dataGeometry) {
+      object.geometry = dataGeometry;
+    } else if (geometry && multiType) {
+      object.geometry = {
+        type: multiType,
+        coordinates: getParts(feature).map((part) => this.writePartGeometry_(part).coordinates),
+      };
+    } else if (geometry) {
+      object.geometry = this.writePartGeometry_(feature);
     } else {
       object.geometry = null;
     }

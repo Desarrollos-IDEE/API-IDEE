@@ -1,12 +1,14 @@
 /**
  * @module IDEE/control/SelectionControl
  */
+import SelectionImplControl from 'impl/selectioncontrol';
 // import template from '../../templates/selection';
 import {
   FEATURE_EMPHASIS,
   SELECT_INTERACTION,
+  createImplementation,
   implementsContracts,
-  requireImplementation,
+  supportsContracts,
 } from './contracts';
 
 /**
@@ -15,6 +17,13 @@ import {
  * @type {String}
  */
 const SELECTION_LAYER_NAME = 'selectLayer';
+
+/**
+ * Contracts required from the platform implementation of the selection control.
+ * @const
+ * @type {Array<Array<String>>}
+ */
+const CONTRACTS = [SELECT_INTERACTION];
 
 /**
  * @classdesc
@@ -26,8 +35,8 @@ export class FeatureSelection {
   /**
    * @constructor
    * @param {IDEE.Map} map
-   * @param {Object} [impl] platform implementation (FEATURE_EMPHASIS optional,
-   * without it features are selected but not emphasized)
+   * @param {Object} [impl] implementation of the control that owns the selection
+   * (FEATURE_EMPHASIS optional, without it features are selected but not emphasized)
    * @param {function()} onChange called every time the selection is replaced
    */
   constructor(map, impl, onChange) {
@@ -213,6 +222,18 @@ export class FeatureSelection {
 
 export default class SelectionControl extends IDEE.Control {
   /**
+   * Indicates whether the platform of the build provides the implementation of this control.
+   *
+   * @public
+   * @function
+   * @returns {Boolean} true if the implementation fulfils the contracts of this control
+   * @api
+   */
+  static isSupported() {
+    return supportsContracts(SelectionImplControl, CONTRACTS);
+  }
+
+  /**
    * @classdesc
    * Main constructor of the class. Creates a PluginControl
    * control
@@ -221,16 +242,20 @@ export default class SelectionControl extends IDEE.Control {
    * @extends {IDEE.Control}
    * @param {IDEE.Map} map
    * @param {VectorsManagementControl} managementControl
-   * @param {Object} impl platform implementation (SELECT_INTERACTION)
    * @api stable
    */
-  constructor(map, managementControl, impl) {
+  constructor(map, managementControl) {
     // 1. checks if the implementation fulfils the contracts of this control
-    requireImplementation(impl, [SELECT_INTERACTION], 'exception.impl_selectioncontrol');
+    const impl = createImplementation(
+      SelectionImplControl,
+      CONTRACTS,
+      'exception.impl_selectioncontrol',
+      map,
+    );
 
     // 2. implementation of this control
     super('Selection', impl);
-    this.getImpl().facadeControl = this;
+    impl.facadeControl = this;
 
     this.map_ = map;
 
@@ -270,7 +295,7 @@ export default class SelectionControl extends IDEE.Control {
    */
   initializeLayers() {
     this.managementControl_.getFeatureSelection().getLayer();
-    this.layer_.getImpl().extract = false;
+    this.layer_.extract = false;
   }
 
   /**
@@ -366,7 +391,7 @@ export default class SelectionControl extends IDEE.Control {
 
     const features = selection.getFeatures();
     if (features.length === 1 && document.querySelector('.m-vectorsmanagement-analysis') !== null) {
-      this.managementControl_.analysisControl.showFeatureInfo(features[0]);
+      this.managementControl_.analysisControl?.showFeatureInfo(features[0]);
     }
   }
 

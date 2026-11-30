@@ -82,6 +82,19 @@ export default class Creationcontrol extends IDEE.impl.Control {
   }
 
   /**
+   * Removes all features of a layer, including the drawn ones that its facade
+   * does not have yet
+   *
+   * @public
+   * @function
+   * @param {IDEE.layer.Vector} layer
+   * @api
+   */
+  clearLayer(layer) {
+    layer.getImpl().getLayer().getSource().clear(true);
+  }
+
+  /**
    * Adds a feature to the drawing vector source
    *
    * @public

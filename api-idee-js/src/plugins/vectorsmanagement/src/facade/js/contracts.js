@@ -1,24 +1,19 @@
 /**
- * Contratos entre VectorsManagement y cada plataforma.
+ * Contratos entre las fachadas de VectorsManagement y las implementaciones de
+ * cada plataforma.
+ *
+ * Cada fachada importa su implementación con el alias `impl/<control>`, que
+ * webpack resuelve a `src/impl/ol/js` o `src/impl/cesium/js`, y declara los
+ * contratos que necesita. Una plataforma ofrece una capacidad cuando su clase
+ * implementa todos los métodos del contrato; si no los implementa, la
+ * capacidad no está disponible.
  */
 import { getValue } from './i18n/language';
-
-/**
- * Factoría de controles por plataforma. Las entradas ausentes indican capacidades no disponibles.
- *
- * @typedef {Object} ImplementationFactory
- * @property {function():IDEE.impl.Control} [vectorsManagement] Control principal.
- * @property {function(IDEE.Map):Object} [selection] Implementación de selección.
- * @property {function(IDEE.Map):Object} [creation] Implementación de dibujo.
- * @property {function(IDEE.Map):Object} [edition] Implementación de edición.
- * @property {function(IDEE.Map):Object} [analysis] Implementación de análisis.
- * @property {function(IDEE.Map):Object} [turf] Conversión GeoJSON.
- */
 
 const contract = (...methods) => Object.freeze(methods);
 
 /**
- * Realce de objetos seleccionados.
+ * Realce de los objetos seleccionados (opcional, implementación del control principal).
  * - getApiIdeeFeatureClone(feature: IDEE.Feature): IDEE.Feature. Devuelve una copia.
  * - getExtentFeature(feature: IDEE.Feature): IDEE.Feature. Devuelve su extensión.
  * @const
@@ -46,6 +41,9 @@ export const SELECT_INTERACTION = contract('activateSelection', 'removeSelectInt
 /**
  * Dibujo de objetos en la capa gestionada.
  * - setLayer(layer: IDEE.layer.Vector): void. Define la capa de dibujo.
+ * - addFeatureToVectorSource(feature: IDEE.Feature): void. Añade el objeto a la capa de dibujo.
+ * - clearLayer(layer: IDEE.layer.Vector): void. Vacía una capa, incluidos los objetos
+ * dibujados que todavía no tiene la fachada.
  * - addDrawInteraction(geometry: String, snapOptions: Object): void. Inicia el dibujo.
  * - removeDrawInteraction(): void.
  * - addFigureInteraction(snapOptions: Object): void. Inicia el dibujo de figuras.
@@ -62,6 +60,8 @@ export const SELECT_INTERACTION = contract('activateSelection', 'removeSelectInt
  */
 export const DRAWING = contract(
   'setLayer',
+  'addFeatureToVectorSource',
+  'clearLayer',
   'addDrawInteraction',
   'removeDrawInteraction',
   'addFigureInteraction',
@@ -180,7 +180,7 @@ export const PROJECTION_INFO = contract('getProjectionInfo');
 export const GEOJSON_CONVERSION = contract('toGeoJSON', 'fromGeoJSON');
 
 /**
- * Zona de edición fija por sesión.
+ * Zona de edición fija por sesión (opcional, implementación del control principal).
  * - getViewExtent(): Array<Number>. Obtiene la extensión en EPSG:4326.
  * - addEditingBoundary(bbox: Array<Number>): void. Muestra el contorno.
  * - removeEditingBoundary(): void.
@@ -203,20 +203,36 @@ export const implementsContracts = (impl, ...contracts) => Boolean(impl)
   && contracts.every((methods) => methods.every((method) => typeof impl[method] === 'function'));
 
 /**
- * Valida los contratos requeridos por un control.
+ * Comprueba, sin instanciarla, si una clase de implementación cumple los contratos.
+ * Un módulo de implementación sin exportaciones llega como objeto vacío y no los cumple.
  *
  * @public
  * @function
- * @param {Object} impl Implementación.
+ * @param {Function|Object} ImplClass Clase de implementación resuelta por el alias `impl`.
  * @param {Array<Array<String>>} contracts Contratos requeridos.
- * @param {String} errorKey Clave i18n del error.
- * @return {Object} Implementación validada.
- * @throws {String} Si no cumple los contratos.
+ * @return {Boolean} Indica si la plataforma ofrece la capacidad.
  * @api
  */
-export const requireImplementation = (impl, contracts, errorKey) => {
-  if (!implementsContracts(impl, ...contracts)) {
+export const supportsContracts = (ImplClass, contracts) => typeof ImplClass === 'function'
+  && implementsContracts(ImplClass.prototype, ...contracts);
+
+/**
+ * Crea la implementación de un control. Si la plataforma no la ofrece, lanza la
+ * excepción de la API.
+ *
+ * @public
+ * @function
+ * @param {Function|Object} ImplClass Clase de implementación resuelta por el alias `impl`.
+ * @param {Array<Array<String>>} contracts Contratos requeridos.
+ * @param {String} errorKey Clave i18n del error.
+ * @param {...*} args Argumentos del constructor de la implementación.
+ * @return {IDEE.impl.Control} Implementación.
+ * @throws {String} Si la plataforma no ofrece la implementación.
+ * @api
+ */
+export const createImplementation = (ImplClass, contracts, errorKey, ...args) => {
+  if (!supportsContracts(ImplClass, contracts)) {
     IDEE.exception(getValue(errorKey));
   }
-  return impl;
+  return new ImplClass(...args);
 };

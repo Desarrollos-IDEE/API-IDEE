@@ -83,7 +83,7 @@ El constructor se inicializa con un JSON con los siguientes atributos:
 
 # API-REST
 
-## Edición espacial DataIDEE (OpenLayers)
+## Edición espacial DataIDEE (OpenLayers y Cesium)
 
 La edición trabaja con una zona CRS84 fija. Antes de habilitarla carga las
 entidades de la zona hasta el `limit` de la capa: si quedan entidades fuera, la
@@ -315,12 +315,48 @@ Turf.js lo publica el núcleo de API-IDEE como variable global `turf`, igual que
 const buffered = turf.buffer(turf.point([-3.7, 40.4]), 500, { units: 'meters' });
 ```
 
+# Vista 3D (Cesium)
+
+Con el núcleo de Cesium (por ejemplo, al cambiar de implementación con el control
+`implementationswitcher`) están disponibles todas las herramientas del plugin: selección,
+dibujo, edición, estilo, análisis, geoprocesos con Turf.js, descarga, ayuda, añadir capa y
+la edición por sesión de DataIDEE. Los parámetros son los mismos que en OpenLayers. Si una
+implementación no ofrece una herramienta, su botón se muestra deshabilitado con el aviso
+«No disponible en la implementación actual del mapa».
+
+- **Alturas**: cada vértice que se dibuja o se edita guarda la altura del terreno bajo el
+  cursor (o de las teselas 3D, si las hay). Al mover, girar o escalar, los vértices se
+  vuelven a apoyar en el terreno. Sin terreno, la altura es la del elipsoide (0).
+- **Gestos**: los mismos que en OpenLayers (clic añade un vértice, doble clic termina, clic
+  y arrastre en las figuras). Girar, escalar y mover se hacen arrastrando sobre los
+  elementos seleccionados, respecto al centro de su extensión, sin las teclas de acceso
+  rápido del escalado de OpenLayers.
+- **Multipartes**: los objetos `MultiPoint`, `MultiLineString` y `MultiPolygon` (y los
+  polígonos con agujeros) se leen, se editan y se escriben como un solo objeto.
+- **Análisis**: las medidas usan las mismas fórmulas que OpenLayers. Las altitudes y el
+  perfil topográfico se consultan al mismo servicio de procesos (en EPSG:3857) y el perfil
+  usa el mismo panel.
+- **DataIDEE**: la zona fija de la sesión es la vista de la cámara. La Z que añaden las
+  herramientas 3D solo se envía si la colección ya tiene geometrías 3D; en una colección
+  2D se quita antes de guardar.
+
+Limitaciones:
+
+- Las líneas y polígonos con altura se colocan según la política de elevación de la capa;
+  entre vértices pueden atravesar el terreno.
+- Las geometrías multiparte de las capas KML y KMZ mantienen su tratamiento anterior (una
+  entidad por parte).
+
 # Atajos de teclado
 
 | Atajo | Herramienta | Acción |
 |---|---|---|
 | Mantener pulsada **Ctrl** | Dibujo y edición | Desactiva temporalmente el snapping mientras se mantiene pulsada. |
+| **Ctrl + clic** | Selección | Añade o quita el objeto de la selección. |
+| **Mayús + clic** | Edición ("Editar geometría") | Añade o quita el objeto de los que se editan. |
 | **Alt + clic** sobre un vértice | Edición ("Editar geometría") | Elimina el vértice. |
+| **Doble clic** | Dibujo de líneas, polígonos y agujeros | Termina el dibujo. |
+| **Ctrl** al dibujar una figura | Dibujo ("Figura") | Centra la figura en el punto inicial; si es regular, gira con el cursor. |
 
 # Ejemplo de uso
 
@@ -387,6 +423,10 @@ npm start:cesium
 ```
 
 `test/dev.html` (http://localhost:6123/test/dev.html) carga el núcleo de API-IDEE, el Layerswitcher y PrintViewManagement desde el WAR desplegado en Tomcat (`http://localhost:8080/api-idee/`); el plugin se sirve desde el código fuente. `test/test.js` añade las capas de ejemplo de `test/turfsamples.js` para probar los geoprocesos de Turf.
+
+El mapa de `test/test.js` incluye el control `implementationswitcher`. Al cambiar a Cesium, el núcleo 3D y el plugin compilado para Cesium (`plugins/vectorsmanagement/vectorsmanagement.cesium.min.js`) se cargan desde Tomcat, así que deben estar desplegados.
+
+Las pruebas Playwright del plugin están en `test/playwright/ol` y `test/playwright/cesium` (`npm run test:playwright-ol`, `npm run test:playwright-cesium` o `npm run test:all`). Usan los bundles compilados del núcleo (`dist/`) y del plugin.
 
 ## 📂 Estructura del código / *Code scaffolding*
 
