@@ -12,7 +12,7 @@
     height: 30px;
     font-family: var(--idee-font-family);
     font-size: var(--idee-font-size-body-l);
-    font-weight: bold;
+    font-weight: var(--idee-font-weight-bold);
     line-height: .4em;
     text-align: center;
     text-decoration: none;
@@ -21,7 +21,7 @@
     border: 2px solid white;
     opacity: .75;
     cursor: pointer;
-    box-shadow: 0px 1px 3px 0px #CACACA;
+    box-shadow: var(--idee-shape-box-shadow);
 }
 
 .m-panzoom-cesium>.m-panzoom-zoom-in {
