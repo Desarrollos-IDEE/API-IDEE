@@ -270,6 +270,10 @@
       "text2": "In the dropdown you can see all the available implementations (OpenLayers, Cesium, etc)."
     }
   },
+  "selecteditable": {
+    "add": "Add {item}",
+    "placeholder": "Enter your {item}"
+  },
   "popup": {
     "msg": "Take me there"
   },

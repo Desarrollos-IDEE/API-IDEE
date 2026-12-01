@@ -271,6 +271,10 @@
       "text2": "Al desplegable es mostren totes les implementacions disponibles (OpenLayers, Cesium, etc)."
     }
   },
+  "selecteditable": {
+    "add": "Afegir {item}",
+    "placeholder": "Escriu el teu {item}"
+  },
   "popup": {
     "msg": "Porta'm allà"
   },
