@@ -15,6 +15,7 @@ import {
   toMapBbox,
 } from 'impl/control/ImplementationSwitcher';
 import Style from '../style/Style';
+import StyleFeature from '../style/Feature';
 import Section from '../layer/Section';
 import { isObject, isString, reproject } from './Utils';
 
@@ -142,6 +143,35 @@ const captureStyleList = (styles) => {
   return Array.isArray(plain) && plain.length === styles.length ? plain : undefined;
 };
 
+const captureFeatureStyles = (layer) => {
+  if (typeof layer.getFeatures !== 'function') return undefined;
+  const styles = attempt(() => layer.getFeatures().reduce((captured, feature) => {
+    const style = attempt(() => feature.getStyle());
+    const id = attempt(() => feature.getId());
+    if (style instanceof StyleFeature && id !== undefined && id !== null) {
+      const plain = toPlain(style);
+      if (plain !== DROP) captured.push({ id, style: plain });
+    }
+    return captured;
+  }, []), []);
+  return styles.length > 0 ? styles : undefined;
+};
+
+const applyFeatureStyles = (layer, featureStyles) => {
+  if (!Array.isArray(featureStyles) || typeof layer.getFeatureById !== 'function') return;
+  let pending = featureStyles;
+  const apply = () => {
+    pending = pending.filter(({ id, style }) => {
+      const feature = attempt(() => layer.getFeatureById(id));
+      if (!feature) return true;
+      attempt(() => feature.setStyle(fromPlain(style)));
+      return false;
+    });
+  };
+  apply();
+  if (pending.length > 0) attempt(() => layer.once(IDEE.evt.LOAD, apply));
+};
+
 const captureLayerState = (layer) => {
   const state = {
     visible: attempt(() => layer.isVisible(), true),
@@ -161,6 +191,8 @@ const captureLayerState = (layer) => {
     const predefinedStyles = captureStyleList(layer.predefinedStyles);
     if (predefinedStyles) state.predefinedStyles = predefinedStyles;
   }
+  const featureStyles = captureFeatureStyles(layer);
+  if (featureStyles) state.featureStyles = featureStyles;
   return state;
 };
 
@@ -458,6 +490,7 @@ export const restoreState = (state, container) => {
           const layer = geopackage.getLayer(tableName);
           if (!layer) return;
           applyLayerState(layer, tableState, true);
+          applyFeatureStyles(layer, tableState.featureStyles);
           attempt(() => layer.setVisible(tableState.visible !== false));
         });
       });
@@ -480,6 +513,7 @@ export const restoreState = (state, container) => {
         { ...feature, geometry: toMapGeometry(feature.geometry) },
       ))));
     }
+    applyFeatureStyles(layer, layerState.featureStyles);
     attempt(() => layer.setVisible(layerState.visible !== false));
   });
 

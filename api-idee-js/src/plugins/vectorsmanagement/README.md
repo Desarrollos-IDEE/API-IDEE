@@ -333,6 +333,9 @@ implementación no ofrece una herramienta, su botón se muestra deshabilitado co
   escala con los tiradores de sus esquinas, respecto al centro del recuadro (Mayús mantiene
   la proporción y Ctrl escala desde la esquina opuesta). Mientras se arrastra, los
   elementos se transforman en vivo, también al editar sus vértices.
+- **Estilo**: como en OpenLayers, sin selección se edita el estilo de la capa y con
+  elementos seleccionados el de esos elementos. El estilo propio de un elemento prevalece
+  sobre el de su capa y se conserva al cambiar de implementación.
 - **Multipartes**: los objetos `MultiPoint`, `MultiLineString` y `MultiPolygon` (y los
   polígonos con agujeros) se leen, se editan y se escriben como un solo objeto.
 - **Análisis**: las medidas, las altitudes y el perfil topográfico se calculan y se

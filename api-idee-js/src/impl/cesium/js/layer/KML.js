@@ -331,7 +331,11 @@ class KML extends Vector {
               // eslint-disable-next-line no-underscore-dangle, no-param-reassign
               newFeature.getImpl().hasPropertyIcon_ = true;
             }
-            newFeature.setStyle(styleLayer);
+            if (isNullOrEmpty(styleLayer)) {
+              newFeature.getImpl().clearStyle();
+            } else {
+              newFeature.getImpl().applyLayerStyle(styleLayer);
+            }
           }
 
           if (this.opacity_) {

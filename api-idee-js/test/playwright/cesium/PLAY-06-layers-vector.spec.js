@@ -141,6 +141,22 @@ test.describe('Capas vectoriales y 3D en Cesium', () => {
       await expect.poll(async () => (await dataSourceState(page)).inViewer, WAIT).toBe(true);
       await expect.poll(() => page.evaluate(() => window.layer.getFeatures().length), WAIT)
         .toBeGreaterThan(0);
+      if (type !== 'GenericVector') {
+        expect(await page.evaluate(() => window.layer.getFeatures()
+          .every((feature) => !feature.getStyle()))).toBe(true);
+      }
+      if (type === 'KML') {
+        const pointGraphics = () => page.evaluate(() => {
+          const entity = window.layer.getFeatures()
+            .find((feature) => feature.getGeometry().type === 'Point').getImpl().getFeature();
+          return { point: !!entity.point, billboard: !!entity.billboard };
+        });
+        expect(await pointGraphics()).toEqual({ point: false, billboard: true });
+        await page.evaluate(() => window.layer.getFeatures()
+          .find((feature) => feature.getGeometry().type === 'Point')
+          .setStyle(new IDEE.style.Generic({ point: { radius: 6, fill: { color: '#ff0000' } } })));
+        await expect.poll(pointGraphics, WAIT).toEqual({ point: true, billboard: false });
+      }
 
       await page.evaluate(() => window.layer.setVisible(false));
       expect(await dataSourceState(page)).toMatchObject({ show: false, visible: false });
@@ -370,6 +386,20 @@ test.describe('Capas vectoriales y 3D en Cesium', () => {
     await expect.poll(outline, WAIT).toEqual({
       line: true, ground: true, width: 3, color: '#ff0000', polygonOutline: false, type: 'Polygon',
     });
+    const ownStyle = () => page.evaluate(() => !!window.layer.getFeatures()[0].getStyle());
+    expect(await ownStyle()).toBe(false);
+    await page.evaluate(() => window.layer.getFeatures()[0].setStyle(new IDEE.style.Generic({
+      polygon: { fill: { color: '#0000ff', opacity: '0.5' }, stroke: { color: '#ffff00', width: '2' } },
+    })));
+    await expect.poll(outline, WAIT).toMatchObject({ width: 2, color: '#ffff00' });
+    await page.evaluate(() => window.layer.setStyle(new IDEE.style.Generic({
+      polygon: { fill: { color: '#00ff00', opacity: 0.5 }, stroke: { color: '#ff00ff', width: 3 } },
+    })));
+    await page.evaluate(() => new Promise((resolve) => { setTimeout(resolve, 500); }));
+    expect(await outline()).toMatchObject({ width: 2, color: '#ffff00' });
+    await page.evaluate(() => window.layer.getFeatures()[0].clearStyle());
+    await expect.poll(outline, WAIT).toMatchObject({ width: 3, color: '#ff00ff' });
+    expect(await ownStyle()).toBe(false);
     await page.evaluate(() => window.layer.setStyle(new IDEE.style.Generic({
       polygon: {
         fill: { color: '#00ff00', opacity: 0.5 },
@@ -415,19 +445,21 @@ test.describe('Capas vectoriales y 3D en Cesium', () => {
       window.layer = new IDEE.layer.GeoJSON({ name: 'lineas3857', source: data });
       window.map.addLayers(window.layer);
     }, source);
-    await expect.poll(() => page.evaluate(() => window.layer.getFeatures().length), WAIT).toBe(3);
+    await expect.poll(() => page.evaluate(() => window.layer.getFeatures().length), WAIT).toBe(2);
 
     const features = await page.evaluate(() => window.layer.getFeatures()
       .map((feature) => [feature.getId(), feature.getGeometry()]));
-    expect(features.map(([id]) => id)).toEqual(['l1', 'm1', 'm1_2']);
-    features.forEach(([, geometry]) => {
-      expect(geometry.type).toBe('LineString');
-      expect(geometry.coordinates).toHaveLength(2);
-      geometry.coordinates.forEach(([lon, lat], index) => {
+    expect(features.map(([id, geometry]) => [id, geometry.type]))
+      .toEqual([['l1', 'LineString'], ['m1', 'MultiLineString']]);
+    const [[, single], [, multi]] = features;
+    [single.coordinates, ...multi.coordinates].forEach((coordinates) => {
+      expect(coordinates).toHaveLength(2);
+      coordinates.forEach(([lon, lat], index) => {
         expect(lon).toBeCloseTo(line[index][0], 5);
         expect(lat).toBeCloseTo(line[index][1], 5);
       });
     });
+    expect(multi.coordinates).toHaveLength(2);
 
     const elevated = {
       type: 'FeatureCollection',
@@ -511,6 +543,23 @@ test.describe('Capas vectoriales y 3D en Cesium', () => {
       polygon: [undefined, undefined],
       geometryZ: 100,
     });
+    await page.evaluate(() => window.layer.setStyle(new IDEE.style.Generic({
+      line: {
+        fill: { color: '#00ff00', opacity: '0.5' },
+        stroke: { color: '#0000ff', width: '4', opacity: '1' },
+      },
+    })));
+    const lineStyle = () => page.evaluate(() => {
+      const time = Cesium.JulianDate.now();
+      const { polyline } = window.layer.getFeatures()[0].getImpl().getFeature();
+      const material = polyline.material.getValue(time);
+      return {
+        width: polyline.width.getValue(time),
+        color: material.color.toCssHexString(),
+        outline: material.outlineColor.toCssHexString(),
+      };
+    });
+    await expect.poll(lineStyle, WAIT).toEqual({ width: 4, color: '#00ff0080', outline: '#0000ff' });
     expect(errors).toEqual([]);
   });
 

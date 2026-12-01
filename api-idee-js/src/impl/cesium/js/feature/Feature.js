@@ -2,6 +2,7 @@
  * @module IDEE/impl/Feature
  */
 import FacadeFeature from 'IDEE/feature/Feature';
+import StyleFeature from 'IDEE/style/Feature';
 import { isNullOrEmpty, generateRandom, isString } from 'IDEE/util/Utils';
 import {
   Cartesian3,
@@ -633,10 +634,23 @@ class Feature {
           });
         }
       });
-      const style = this.referenceFacadeLayer.getStyle();
-      if (!isNullOrEmpty(style)) {
-        this.facadeFeature_.setStyle(this.referenceFacadeLayer.getStyle());
-      }
+      this.applyLayerStyle();
+    }
+  }
+
+  /**
+   * Este método aplica al objeto geográfico el estilo de su capa sin asignárselo como
+   * estilo propio.
+   * - ⚠️ Advertencia: Este método no debe ser llamado por el usuario.
+   *
+   * @public
+   * @function
+   * @param {IDEE.style.Feature} style Estilo de la capa; por defecto, el de su capa.
+   * @api
+   */
+  applyLayerStyle(style = this.referenceFacadeLayer?.getStyle()) {
+    if (style instanceof StyleFeature) {
+      style.applyToFeature(this.facadeFeature_);
     }
   }
 

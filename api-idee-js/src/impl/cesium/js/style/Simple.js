@@ -3,7 +3,7 @@
  */
 import { isNullOrEmpty, isFunction, extendsObj } from 'IDEE/util/Utils';
 import {
-  Entity, HeadingPitchRoll, JulianDate, ModelGraphics, PolylineGraphics, Transforms,
+  Entity, HeadingPitchRoll, JulianDate, ModelGraphics, PointGraphics, PolylineGraphics, Transforms,
 } from 'cesium';
 import * as EventType from 'IDEE/event/eventtype';
 import { mergeElevation } from 'IDEE/scene/options';
@@ -33,7 +33,8 @@ const syncGroundOutline = (entity) => {
     && isNullOrEmpty(valueOf(polygon.extrudedHeight)) && !valueOf(polygon.perPositionHeight);
   const hierarchy = valueOf(polygon.hierarchy);
   const positions = Array.isArray(hierarchy) ? hierarchy : hierarchy?.positions;
-  if (onGround && valueOf(polygon.outline) === true && color && color.alpha > 0
+  const outlined = valueOf(polygon.outline) === true || groundOutlines.has(entity);
+  if (onGround && outlined && color && color.alpha > 0
     && Array.isArray(positions) && positions.length > 1) {
     // eslint-disable-next-line no-param-reassign
     entity.polyline = new PolylineGraphics({
@@ -95,14 +96,31 @@ class Simple extends Style {
     if (!isNullOrEmpty(layer)) {
       if (layer.type === 'KML' || layer.type === 'KMZ') {
         if (!isNullOrEmpty(layer.options) && layer.options.extractStyles === false) {
-          layer.getFeatures().forEach(this.applyToFeature, this);
+          this.featuresToStyle_(layer).forEach(this.applyToFeature, this);
           this.watchView_(layer);
         }
       } else {
-        layer.getFeatures().forEach(this.applyToFeature, this);
+        this.featuresToStyle_(layer).forEach(this.applyToFeature, this);
         this.watchView_(layer);
       }
     }
+  }
+
+  /**
+   * Devuelve los objetos geográficos de la capa que toman su estilo: los que no tienen un
+   * estilo propio distinto.
+   * - ⚠️ Advertencia: Este método no debe ser llamado por el usuario.
+   *
+   * @function
+   * @private
+   * @param {IDEE.layer.Vector} layer Capa.
+   * @returns {Array<IDEE.Feature>} Objetos geográficos.
+   */
+  featuresToStyle_(layer) {
+    return layer.getFeatures().filter((feature) => {
+      const style = feature.getStyle();
+      return isNullOrEmpty(style) || style.getImpl() === this;
+    });
   }
 
   /**
@@ -171,6 +189,15 @@ class Simple extends Style {
 
       if (type === 'line') cesiumType = 'polyline';
       else cesiumType = type;
+
+      // eslint-disable-next-line no-underscore-dangle
+      const keepsIcon = feature.getImpl().hasPropertyIcon_;
+      if (type === 'point' && isNullOrEmpty(icon) && isNullOrEmpty(cesiumFeature.point)
+        && (cesiumFeature.billboard || cesiumFeature.model) && !keepsIcon) {
+        cesiumFeature.billboard = undefined;
+        cesiumFeature.model = undefined;
+        cesiumFeature.point = new PointGraphics();
+      }
 
       if (!isNullOrEmpty(cesiumFeature[cesiumType])) {
         if (!isNullOrEmpty(label) && isMain) {

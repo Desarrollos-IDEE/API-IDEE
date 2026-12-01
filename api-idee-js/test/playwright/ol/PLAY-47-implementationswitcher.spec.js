@@ -204,6 +204,19 @@ test.describe('IDEE.control.ImplementationSwitcher', () => {
       ]);
       window.map.getLayers().find((l) => l.name === 'gpx_local').predefinedStyles
         .push(new IDEE.style.Generic({ line: { stroke: { color: '#00ff00', width: 2 } } }));
+      const pointStyle = (color) => new IDEE.style.Generic({ point: { radius: 5, fill: { color } } });
+      const trazos = new IDEE.layer.Vector({ name: 'trazos', legend: 'trazos' });
+      window.map.addLayers(trazos);
+      trazos.addFeatures([new IDEE.Feature('t1', {
+        type: 'Feature', geometry: { type: 'Point', coordinates: [-411884, 4927603] }, properties: {},
+      })]);
+      trazos.getFeatureById('t1').setStyle(pointStyle('#123456'));
+      const puntos = window.map.getLayers().find((l) => l.name === 'puntos');
+      await new Promise((resolve) => {
+        const check = () => (puntos.getFeatureById('a') ? resolve() : setTimeout(check, 100));
+        check();
+      });
+      puntos.getFeatureById('a').setStyle(pointStyle('#654321'));
       const gpkg = new IDEE.layer.GeoPackage({ url: geopackage, name: 'paquete' });
       const loaded = new Promise((resolve) => { gpkg.once(IDEE.evt.LOAD_LAYERS, resolve); });
       window.map.addLayers(gpkg);
@@ -228,6 +241,8 @@ test.describe('IDEE.control.ImplementationSwitcher', () => {
         gpkgStroke: places?.getStyle()?.getOptions()?.point?.stroke?.color,
         gpkgOpacity: places ? Math.round(places.getOpacity() * 100) / 100 : undefined,
         extent: Array.isArray(extent) ? extent.map((value) => Math.round(value)) : extent,
+        featureColors: [['puntos', 'a'], ['trazos', 't1']].map(([name, id]) => find(name)
+          ?.getFeatureById(id)?.getStyle()?.getOptions()?.point?.fill?.color),
       };
     });
     const metres = {
@@ -238,12 +253,14 @@ test.describe('IDEE.control.ImplementationSwitcher', () => {
       gpkgStroke: '#000000',
       gpkgOpacity: 0.6,
       extent: [-1113195, 4163881, 556598, 5465442],
+      featureColors: ['#654321', '#123456'],
     };
     await expect.poll(localLayers, { timeout: CHANGE_TIMEOUT }).toEqual(metres);
     const before = await summary(page);
     expect(before.layers.map((l) => l.name))
       .toEqual([
-        'dataidee', 'gpx_local', 'kmz_local', 'oculta', 'paquete:places', 'puntos', 'recortada', 'unidades',
+        'dataidee', 'gpx_local', 'kmz_local', 'oculta', 'paquete:places', 'puntos', 'recortada', 'trazos',
+        'unidades',
       ]);
     expect(before.groupedLayers).toEqual(['hija_puntos', 'hija_xyz']);
     await expect.poll(() => contextTokens.length, { timeout: CHANGE_TIMEOUT }).toBeGreaterThan(0);

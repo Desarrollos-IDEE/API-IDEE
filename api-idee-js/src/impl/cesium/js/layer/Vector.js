@@ -589,7 +589,11 @@ class Vector extends Layer {
               // eslint-disable-next-line no-underscore-dangle, no-param-reassign
               newFeature.getImpl().hasPropertyIcon_ = true;
             }
-            newFeature.setStyle(styleLayer);
+            if (isNullOrEmpty(styleLayer)) {
+              implFeature.clearStyle();
+            } else {
+              implFeature.applyLayerStyle(styleLayer);
+            }
           } else if (!isNullOrEmpty(this.opacity_)) {
             this.setOpacity(this.opacity_, getParts(entity));
           }

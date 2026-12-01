@@ -366,3 +366,81 @@ test('Turf: buffer y unión en 3D crean capas de resultados, la unión como un s
   await expect.poll(resultGeometries, WAIT).toEqual([{ type: 'MultiPolygon', parts: 2 }]);
   expect(errors).toEqual([]);
 });
+
+const colorsOf = (page) => page.evaluate(() => {
+  const time = Cesium.JulianDate.now();
+  const hex = (color) => color?.toCssHexString().slice(0, 7);
+  const entity = (id) => window.formas.getFeatureById(id).getImpl().getFeature();
+  const polygon = entity('poligono');
+  const line = entity('linea').polyline.material.getValue(time);
+  const point = entity('punto').point;
+  return {
+    poligono: [
+      hex(polygon.polygon.material.getValue(time).color),
+      hex(polygon.polyline
+        ? polygon.polyline.material.getValue(time).color
+        : polygon.polygon.outlineColor.getValue(time)),
+    ],
+    linea: [hex(line.color), hex(line.outlineColor), entity('linea').polyline.width.getValue(time)],
+    punto: [hex(point.color.getValue(time)), hex(point.outlineColor.getValue(time))],
+  };
+});
+
+const applyStyle = async (page, fill, stroke) => {
+  if (await page.locator('#options-content.closed').count() > 0) {
+    await page.locator('#options').click();
+  }
+  await page.locator('#colorSelectorFill').fill(fill);
+  await page.locator('#colorSelector').fill(stroke);
+  await page.locator('#thicknessSelector').fill('3');
+  await page.locator('#set-style-btn').click();
+};
+
+const reopenStyle = async (page) => {
+  await page.locator('#m-vectorsmanagement-style').click();
+  await page.locator('#m-vectorsmanagement-style').click();
+};
+
+test('Estilo: el de la capa y el de un objeto se aplican y se muestran como en 2D', async ({ page }) => {
+  const errors = await openCesiumMap(page);
+  await chooseFormas(page);
+  await page.locator('#m-vectorsmanagement-style').click();
+  await expect(page.locator('#colorSelectorFill')).toHaveValue('#f78c4d');
+  await expect(page.locator('#colorSelector')).toHaveValue('#ff5e00');
+
+  await applyStyle(page, '#ff0000', '#00ff00');
+  await expect.poll(() => colorsOf(page), WAIT).toEqual({
+    poligono: ['#ff0000', '#00ff00'],
+    linea: ['#ff0000', '#00ff00', 3],
+    punto: ['#ff0000', '#00ff00'],
+  });
+
+  await page.locator('#m-vectorsmanagement-selection').click();
+  await settle(page);
+  await clickAt(page, [-3.7, 40.4]);
+  await expect.poll(() => selectedIds(page), WAIT).toEqual(['poligono']);
+  await expect(page.locator('#colorSelectorFill')).toHaveValue('#ff0000');
+  await applyStyle(page, '#0000ff', '#ffff00');
+  await expect.poll(() => colorsOf(page), WAIT).toEqual({
+    poligono: ['#0000ff', '#ffff00'],
+    linea: ['#ff0000', '#00ff00', 3],
+    punto: ['#ff0000', '#00ff00'],
+  });
+
+  await page.locator('#m-vectorsmanagement-selection').click();
+  await reopenStyle(page);
+  await expect(page.locator('#colorSelectorFill')).toHaveValue('#ff0000');
+  await applyStyle(page, '#ff00ff', '#00ffff');
+  await expect.poll(() => colorsOf(page), WAIT).toEqual({
+    poligono: ['#0000ff', '#ffff00'],
+    linea: ['#ff00ff', '#00ffff', 3],
+    punto: ['#ff00ff', '#00ffff'],
+  });
+
+  await page.locator('#m-vectorsmanagement-selection').click();
+  await settle(page);
+  await clickAt(page, [-3.7, 40.4]);
+  await expect.poll(() => selectedIds(page), WAIT).toEqual(['poligono']);
+  await expect(page.locator('#colorSelectorFill')).toHaveValue('#0000ff');
+  expect(errors).toEqual([]);
+});
