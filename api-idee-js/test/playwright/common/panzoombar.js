@@ -6,14 +6,16 @@ const SELECTORS = {
   cesium: { thumb: '.m-panzoombar-thumb', track: '.m-panzoombar-track' },
 };
 
-const initPanzoombar = async (page, url) => {
-  await page.goto(url);
-  await page.evaluate(() => {
-    window.mapjs = IDEE.map({ container: 'map', zoom: 8 });
-    window.mc = new IDEE.control.Panzoombar();
-    window.mapjs.addControls(window.mc);
-  });
-};
+// Indica si el control Panzoombar está entre los controles del mapa. El core puede añadir
+// controles por defecto, así que no se asume cuántos hay ni en qué posición está.
+const getPanzoombarInfo = (page) => page.evaluate(() => {
+  const found = window.mapjs.getControls()
+    .find((control) => control.constructor.NAME === IDEE.control.Panzoombar.NAME);
+  return {
+    found: found !== undefined,
+    isPanzoombar: found instanceof IDEE.control.Panzoombar,
+  };
+});
 
 /**
  * Registra el test del control Panzoombar para una implementación.
@@ -27,57 +29,40 @@ const registerPanzoombarTests = (impl, url) => {
     .evaluate((el) => el.getBoundingClientRect().top);
 
   test(`Test Panzoombar (${impl})`, async ({ page }) => {
-    await initPanzoombar(page, url);
+    await page.goto(url);
 
-    // Se recorren todos los controles del mapa buscando el que se está probando: el core puede
-    // añadir controles por defecto, así que no se asume cuántos hay ni en qué posición está.
-    const info = await page.evaluate(() => {
-      const controls = window.mapjs.getControls();
-      let found = null;
-      for (let i = 0; i < controls.length; i += 1) {
-        if (controls[i].constructor.NAME === IDEE.control.Panzoombar.NAME) {
-          found = controls[i];
-          break;
-        }
-      }
-      return {
-        found: found !== null,
-        isInstance: found instanceof IDEE.control.Panzoombar,
-      };
+    await page.evaluate(() => {
+      window.mapjs = IDEE.map({ container: 'map', zoom: 8 });
+      window.mc = new IDEE.control.Panzoombar();
+      window.mapjs.addControls(window.mc);
     });
-    expect(info.found).toBe(true);
-    expect(info.isInstance).toBe(true);
-  });
 
-  test(`Panzoombar renderiza la barra de zoom con su control deslizante (${impl})`, async ({ page }) => {
-    await initPanzoombar(page, url);
+    // El control se ha añadido al mapa
+    const info = await getPanzoombarInfo(page);
+    expect(info.found, 'El mapa debe tener el control Panzoombar añadido').toBe(true);
+    expect(info.isPanzoombar, 'El control añadido debe ser una instancia de IDEE.control.Panzoombar').toBe(true);
 
-    await expect(page.locator('.m-panzoombar')).toBeVisible();
-    await expect(page.locator(selectors.track)).toBeVisible();
-    await expect(page.locator(selectors.thumb)).toBeVisible();
-  });
-
-  test(`Panzoombar mueve el control deslizante al acercar el zoom (${impl})`, async ({ page }) => {
-    await initPanzoombar(page, url);
-    const before = await thumbTop(page);
-
-    await page.evaluate(() => window.mapjs.setZoom(window.mapjs.getZoom() + 1));
+    // Se muestra la barra de zoom con su control deslizante
+    await expect(page.locator('.m-panzoombar'), 'El control Panzoombar debe verse en el mapa').toBeVisible();
+    await expect(page.locator(selectors.track), 'Debe verse la barra de zoom').toBeVisible();
+    await expect(page.locator(selectors.thumb), 'Debe verse el control deslizante de la barra').toBeVisible();
 
     // Al aumentar el zoom el deslizante sube (su posición superior disminuye)
-    await expect.poll(() => thumbTop(page)).toBeLessThan(before);
-  });
+    const posicionInicial = await thumbTop(page);
+    await page.evaluate(() => window.mapjs.setZoom(window.mapjs.getZoom() + 1));
+    await expect.poll(() => thumbTop(page), {
+      message: 'Al acercar el zoom el control deslizante debe subir',
+    }).toBeLessThan(posicionInicial);
 
-  test(`Panzoombar se elimina del mapa con removeControls (${impl})`, async ({ page }) => {
-    await initPanzoombar(page, url);
-    await expect(page.locator('.m-panzoombar')).toBeVisible();
+    // Elimina el control del mapa. Las llaves evitan devolver el mapa que retorna
+    // removeControls: Playwright intentaría serializarlo y en Cesium es demasiado grande
+    await page.evaluate(() => {
+      window.mapjs.removeControls(window.mc);
+    });
 
-    await page.evaluate(() => window.mapjs.removeControls(window.mc));
-
-    await expect(page.locator('.m-panzoombar')).toHaveCount(0);
-    // No debe quedar ningún Panzoombar entre los controles (puede haber otros del core)
-    const remaining = await page.evaluate(() => window.mapjs.getControls()
-      .filter((control) => control.constructor.NAME === IDEE.control.Panzoombar.NAME).length);
-    expect(remaining).toBe(0);
+    const infoTrasEliminar = await getPanzoombarInfo(page);
+    expect(infoTrasEliminar.found, 'Tras eliminarlo, el mapa no debe tener el control Panzoombar').toBe(false);
+    await expect(page.locator('.m-panzoombar'), 'Tras eliminarlo, el control Panzoombar no debe existir').toHaveCount(0);
   });
 };
 
