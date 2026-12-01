@@ -6,8 +6,10 @@ import {
   WAIT,
   chooseFormas,
   clickAt,
+  cornerOf,
   openCesiumMap,
   pixelOf,
+  previewOf,
   settle,
 } from './cesium-helpers';
 
@@ -84,6 +86,7 @@ test('Edición: mover un vértice, abrir un agujero y desplazar el polígono', a
   await page.mouse.move(vx, vy);
   await page.mouse.down();
   await page.mouse.move(vx - 25, vy + 25, { steps: 5 });
+  expect(await previewOf(page, 'poligono')).toEqual({ shown: false, copies: 1 });
   await page.mouse.up();
   await expect.poll(async () => (await geometryOf(page, 'poligono')).coordinates[0][0][0], WAIT)
     .toBeLessThan(POLYGON[0][0]);
@@ -109,9 +112,12 @@ test('Edición: mover un vértice, abrir un agujero y desplazar el polígono', a
   await page.mouse.move(mx, my);
   await page.mouse.down();
   await page.mouse.move(mx + 40, my, { steps: 5 });
+  expect(await previewOf(page, 'poligono')).toEqual({ shown: false, copies: 1 });
+  expect(await geometryOf(page, 'poligono')).toEqual(before);
   await page.mouse.up();
   await expect.poll(async () => (await geometryOf(page, 'poligono')).coordinates[0][1][0], WAIT)
     .toBeGreaterThan(before.coordinates[0][1][0]);
+  await expect.poll(() => previewOf(page, 'poligono'), WAIT).toEqual({ shown: true, copies: 0 });
   expect(errors).toEqual([]);
 });
 
@@ -291,7 +297,8 @@ test('Edición: insertar y borrar vértices, girar, escalar, atributos y borrar 
   await page.locator('#rotatedrawing').click();
   await settle(page);
   const beforeRotate = JSON.stringify(await ring());
-  await dragBetween(page, [-3.71, 40.41], [-3.69, 40.412]);
+  const rotateHandle = await cornerOf(page, 'poligono', 3);
+  await dragBetween(page, rotateHandle, [rotateHandle[0] + 0.005, rotateHandle[1] + 0.03]);
   await expect.poll(async () => JSON.stringify(await ring()), WAIT).not.toBe(beforeRotate);
   await page.locator('#rotatedrawing').click();
 
@@ -300,15 +307,17 @@ test('Edición: insertar y borrar vértices, girar, escalar, atributos y borrar 
   await settle(page);
   const minX = async () => Math.min(...(await ring()).map(([x]) => x));
   const beforeScale = await minX();
-  await dragBetween(page, [-3.705, 40.405], [-3.73, 40.43]);
+  const scaleHandle = await cornerOf(page, 'poligono', 0);
+  await dragBetween(page, scaleHandle, [scaleHandle[0] - 0.02, scaleHandle[1] - 0.01]);
   await expect.poll(() => minX(), WAIT).toBeLessThan(beforeScale);
   await page.locator('#scaledrawing').click();
 
   await selectPolygon();
   await page.locator('#editattribute').click();
   await expect(page.locator('#m-vectorsmanagement-attribute-table-container')).toBeVisible(WAIT);
-  await expect(page.locator('#m-vectorsmanagement-attribute-table-container')).toContainText('Polígono');
-  await page.locator('#editattribute').click();
+  await expect(page.locator('#attribute-table input[name="nombre"]').first()).toHaveValue('Polígono');
+  await page.locator('.m-dialog.info .m-modal .m-button button').click();
+  await expect(page.locator('#editattribute')).not.toHaveClass(/activated/);
 
   await selectPolygon();
   await page.locator('#cleanAll').click();

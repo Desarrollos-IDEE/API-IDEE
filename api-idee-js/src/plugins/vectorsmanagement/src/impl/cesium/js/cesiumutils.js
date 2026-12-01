@@ -245,6 +245,26 @@ export const extentOf = (coordinates) => coordinates.reduce((extent, [x, y]) => 
 ], [Infinity, Infinity, -Infinity, -Infinity]);
 
 /**
+ * Anillo cerrado del contorno de una extensión con vértices intermedios cada `step` grados
+ * como máximo, para que ningún tramo una puntos antípodas (Cesium no puede trazarlos, por
+ * ejemplo de polo a polo en una extensión de todo el globo).
+ * @param {Array<Number>} extent Extensión [minX, minY, maxX, maxY].
+ * @param {Number} [step=10] Separación máxima entre vértices, en grados.
+ * @returns {Array<Array<Number>>} Coordenadas [lon, lat] del anillo.
+ */
+export const extentRing = ([minX, minY, maxX, maxY], step = 10) => {
+  const corners = [[minX, minY], [maxX, minY], [maxX, maxY], [minX, maxY], [minX, minY]];
+  return corners.slice(1).reduce((ring, [ex, ey], index) => {
+    const [sx, sy] = corners[index];
+    const parts = Math.max(1, Math.ceil(Math.max(Math.abs(ex - sx), Math.abs(ey - sy)) / step));
+    for (let i = 1; i <= parts; i += 1) {
+      ring.push([sx + ((ex - sx) * i) / parts, sy + ((ey - sy) * i) / parts]);
+    }
+    return ring;
+  }, [corners[0]]);
+};
+
+/**
  * Crea un objeto geográfico de API-IDEE a partir de una geometría GeoJSON en grados. A
  * diferencia de new IDEE.Feature(id, geojson), que en Cesium crea la entidad de forma
  * asíncrona, el objeto se puede leer y modificar en cuanto se crea.

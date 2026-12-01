@@ -328,9 +328,11 @@ implementación no ofrece una herramienta, su botón se muestra deshabilitado co
   cursor (o de las teselas 3D, si las hay). Al mover, girar o escalar, los vértices se
   vuelven a apoyar en el terreno. Sin terreno, la altura es la del elipsoide (0).
 - **Gestos**: los mismos que en OpenLayers (clic añade un vértice, doble clic termina, clic
-  y arrastre en las figuras). Girar, escalar y mover se hacen arrastrando sobre los
-  elementos seleccionados, respecto al centro de su extensión, sin las teclas de acceso
-  rápido del escalado de OpenLayers.
+  y arrastre en las figuras). En la edición se mueve arrastrando los elementos
+  seleccionados, se gira con el tirador de la esquina del recuadro de la selección y se
+  escala con los tiradores de sus esquinas, respecto al centro del recuadro (Mayús mantiene
+  la proporción y Ctrl escala desde la esquina opuesta). Mientras se arrastra, los
+  elementos se transforman en vivo, también al editar sus vértices.
 - **Multipartes**: los objetos `MultiPoint`, `MultiLineString` y `MultiPolygon` (y los
   polígonos con agujeros) se leen, se editan y se escriben como un solo objeto.
 - **Análisis**: las medidas, las altitudes y el perfil topográfico se calculan y se

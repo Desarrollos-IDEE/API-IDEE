@@ -105,3 +105,42 @@ export const clickAt = async (page, coordinate, options) => {
   const [x, y] = await pixelOf(page, coordinate);
   await page.mouse.click(x, y, options);
 };
+
+/**
+ * Esquina del recuadro de un objeto de la capa de formas, en el orden de los tiradores
+ * (ol.geom.Polygon.fromExtent): [minX, minY], [minX, maxY], [maxX, maxY] y [maxX, minY].
+ * @param {Page} page Página de Playwright.
+ * @param {String} id Identificador del objeto.
+ * @param {Number} index Esquina.
+ * @returns {Promise<Array<Number>>} Coordenada [lon, lat].
+ */
+export const cornerOf = (page, id, index) => page.evaluate(([featureId, corner]) => {
+  const flat = (c) => (typeof c[0] === 'number' ? [c] : c.flatMap(flat));
+  const points = flat(window.formas.getFeatureById(featureId).getGeometry().coordinates);
+  const xs = points.map(([x]) => x);
+  const ys = points.map(([, y]) => y);
+  const [minX, minY] = [Math.min(...xs), Math.min(...ys)];
+  const [maxX, maxY] = [Math.max(...xs), Math.max(...ys)];
+  return [[minX, minY], [minX, maxY], [maxX, maxY], [maxX, minY]][corner];
+}, [id, index]);
+
+/**
+ * Vista previa de un polígono que se edita: si sus entidades se ven y cuántas copias suyas
+ * hay en el boceto de las interacciones.
+ * @param {Page} page Página de Playwright.
+ * @param {String} id Identificador del objeto.
+ * @returns {Promise<{shown: Boolean, copies: Number}>} Estado.
+ */
+export const previewOf = (page, id) => page.evaluate((featureId) => {
+  const viewer = window.mapjs.getMapImpl();
+  const shown = window.formas.getFeatureById(featureId).getImpl().getParts()
+    .some((entity) => entity.show);
+  let copies = 0;
+  for (let i = 0; i < viewer.dataSources.length; i += 1) {
+    const source = viewer.dataSources.get(i);
+    if (source.name === 'vectorsmanagement-interaction') {
+      copies += source.entities.values.filter((entity) => entity.polygon).length;
+    }
+  }
+  return { shown, copies };
+}, id);

@@ -2,6 +2,7 @@
  * @module IDEE/impl/control/VectorsManagementControl
  */
 import {
+  ArcType,
   Color,
   CustomDataSource,
   Math as CesiumMath,
@@ -10,6 +11,7 @@ import {
 import {
   createFeature,
   extentOf,
+  extentRing,
   flatCoordinates,
   toCartesian,
 } from './cesiumutils';
@@ -60,14 +62,13 @@ export default class VectorsManagementControl extends IDEE.impl.Control {
    */
   addEditingBoundary(bbox) {
     this.removeEditingBoundary();
-    const [minX, minY, maxX, maxY] = bbox;
     const viewer = this.facadeMap_.getMapImpl();
     const color = Color.fromCssColorString(EDITING_BOUNDARY_COLOR);
     this.editingBoundary_ = new CustomDataSource('vectorsmanagement-editing-area');
     this.editingBoundary_.entities.add({
       polyline: {
-        positions: [[minX, minY], [maxX, minY], [maxX, maxY], [minX, maxY], [minX, minY]]
-          .map(toCartesian),
+        positions: extentRing(bbox).map(toCartesian),
+        arcType: ArcType.RHUMB,
         width: 2,
         clampToGround: true,
         material: new PolylineDashMaterialProperty({ color, dashLength: 16 }),
@@ -118,10 +119,9 @@ export default class VectorsManagementControl extends IDEE.impl.Control {
    * @api
    */
   getExtentFeature(feature) {
-    const [minX, minY, maxX, maxY] = extentOf(flatCoordinates(feature.getGeometry().coordinates));
     const outline = createFeature({
       type: 'LineString',
-      coordinates: [[minX, minY], [maxX, minY], [maxX, maxY], [minX, maxY], [minX, minY]],
+      coordinates: extentRing(extentOf(flatCoordinates(feature.getGeometry().coordinates))),
     });
     outline.getImpl().getFeature().polyline.clampToGround = true;
     return outline;

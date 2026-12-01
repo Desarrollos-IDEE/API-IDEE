@@ -1,7 +1,12 @@
 /**
  * @module IDEE/impl/control/Editioncontrol
  */
-import { Color } from 'cesium';
+import {
+  CallbackPositionProperty,
+  CallbackProperty,
+  Color,
+  PolygonHierarchy,
+} from 'cesium';
 import Interaction, {
   DrawInteraction,
   EVENTS,
@@ -10,15 +15,36 @@ import Interaction, {
 } from './interaction';
 import SnapManager from './snapmanager';
 import {
+  entitiesOf,
   extentOf,
+  extentRing,
   featuresAtPixel,
   flatCoordinates,
-  localFrame,
   mapCoordinates,
   onTerrain,
   pickCoordinate,
+  terrainHeight,
   toCartesian,
 } from './cesiumutils';
+
+/**
+ * Tiempo máximo (ms) que se espera a que el visor pinte un objeto editado antes de quitar
+ * su vista previa.
+ * @const
+ * @type {Number}
+ */
+const DISPLAY_READY_TIMEOUT = 3000;
+
+/**
+ * Tipo de cada parte de las geometrías multiparte.
+ * @const
+ * @type {Object<String, String>}
+ */
+const PART_TYPES = Object.freeze({
+  MultiPoint: 'Point',
+  MultiLineString: 'LineString',
+  MultiPolygon: 'Polygon',
+});
 
 /**
  * Copia profunda de una geometría GeoJSON.
@@ -147,42 +173,231 @@ const polygonAt = (layer, point) => {
 };
 
 /**
- * Añade una línea temporal (contorno de una geometría) a las entidades de una interacción.
- * @param {Cesium.EntityCollection} entities Entidades temporales.
+ * Geometrías de las entidades de un objeto: la geometría simple o, si es multiparte, cada
+ * parte en el orden de sus entidades.
  * @param {Object} geometry Geometría GeoJSON.
- * @returns {Array<Cesium.Entity>} Entidades añadidas.
+ * @returns {Array<Object>} Geometrías simples.
  */
-const addOutline = (entities, geometry) => editableLines(geometry).map((line) => {
-  const vertices = verticesOf(geometry, line);
-  let entity;
-  if (line.point) {
-    entity = entities.add({
-      position: toCartesian(vertices[0]),
-      point: {
-        pixelSize: 8,
-        color: SKETCH_COLOR,
-        disableDepthTestDistance: Number.POSITIVE_INFINITY,
-      },
-    });
-  } else {
-    const positions = (line.closed ? [...vertices, vertices[0]] : vertices).map(toCartesian);
-    entity = entities.add({
-      polyline: {
-        positions,
-        width: 2,
-        material: SKETCH_COLOR,
-        depthFailMaterial: SKETCH_COLOR,
-      },
-    });
-  }
-  return entity;
+const partsOf = (geometry) => {
+  const single = PART_TYPES[geometry.type];
+  return single
+    ? geometry.coordinates.map((coordinates) => ({ type: single, coordinates }))
+    : [geometry];
+};
+
+/**
+ * Posiciones de un anillo cerrado, sin repetir el vértice de cierre.
+ * @param {Array<Array<Number>>} ring Anillo.
+ * @returns {Array<Cesium.Cartesian3>} Posiciones.
+ */
+const ringPositions = (ring = []) => ring.slice(0, -1).map(toCartesian);
+
+/**
+ * Geometría con la altura del terreno en los vértices que no tienen altura.
+ * @param {Cesium.Viewer} viewer Visor.
+ * @param {Object} geometry Geometría GeoJSON.
+ * @returns {Object} Geometría (copia).
+ */
+const withTerrainHeights = (viewer, geometry) => ({
+  type: geometry.type,
+  coordinates: mapCoordinates(geometry.coordinates, (coordinate) => (
+    Number.isFinite(coordinate[2]) ? coordinate.slice()
+      : [coordinate[0], coordinate[1], terrainHeight(viewer, coordinate[0], coordinate[1])]
+  )),
 });
+
+/**
+ * Espera a que el visor haya pintado algún fotograma con todas sus entidades listas.
+ * @param {Cesium.Viewer} viewer Visor.
+ * @param {Function} callback Función que se ejecuta entonces.
+ * @returns {Function} Cancela la espera sin ejecutar la función.
+ */
+const whenDisplayReady = (viewer, callback) => {
+  const started = Date.now();
+  let frames = 0;
+  const remove = viewer.scene.postRender.addEventListener(() => {
+    frames += 1;
+    const ready = viewer.dataSourceDisplay?.ready !== false;
+    if (frames > 1 && (ready || Date.now() - started > DISPLAY_READY_TIMEOUT)) {
+      remove();
+      callback();
+    } else {
+      viewer.scene.requestRender();
+    }
+  });
+  viewer.scene.requestRender();
+  return remove;
+};
+
+/**
+ * @classdesc
+ * Vista previa de los objetos que se editan, como el objeto que se transforma en vivo en
+ * OpenLayers: mientras se arrastra se ocultan sus entidades y se dibujan en el boceto de la
+ * interacción con sus mismos gráficos sobre la geometría de trabajo. Al terminar, las
+ * entidades vuelven a mostrarse con la geometría aplicada cuando el visor la ha pintado.
+ */
+class FeaturePreview {
+  /**
+   * @constructor
+   * @param {Interaction} interaction Interacción en cuyo boceto se dibuja.
+   */
+  constructor(interaction) {
+    this.interaction_ = interaction;
+    this.items_ = [];
+    this.cancelWait_ = null;
+  }
+
+  /**
+   * Oculta los objetos y empieza a dibujarlos con las geometrías indicadas.
+   * @public
+   * @function
+   * @param {Array<IDEE.Feature>} features Objetos.
+   * @param {Array<Object>} geometries Geometrías de trabajo, en el orden de los objetos.
+   */
+  start(features, geometries) {
+    this.stop();
+    this.items_ = features.map((feature, index) => {
+      const item = { geometry: geometries[index], hidden: [], clones: [] };
+      entitiesOf(feature).forEach((entity, part) => {
+        item.hidden.push({ entity, show: entity.show });
+        item.clones.push(this.addClone_(entity, () => partsOf(item.geometry)[part]));
+        // eslint-disable-next-line no-param-reassign
+        entity.show = false;
+      });
+      return item;
+    });
+    this.interaction_.requestRender();
+  }
+
+  /**
+   * Cambia las geometrías de trabajo.
+   * @public
+   * @function
+   * @param {Array<Object>} geometries Geometrías, en el orden de los objetos.
+   */
+  update(geometries) {
+    this.items_.forEach((item, index) => {
+      // eslint-disable-next-line no-param-reassign
+      item.geometry = geometries[index];
+    });
+    this.interaction_.requestRender();
+  }
+
+  /**
+   * Aplica los cambios y deja la vista previa hasta que el visor pinta los objetos con la
+   * geometría aplicada; después los vuelve a mostrar y quita la vista previa.
+   * @public
+   * @function
+   * @param {Function} apply Aplica las geometrías a los objetos.
+   */
+  finish(apply) {
+    const { viewer } = this.interaction_;
+    const items = this.items_;
+    apply();
+    if (!viewer || items.length === 0) {
+      this.stop();
+    } else {
+      this.cancelWait_ = whenDisplayReady(viewer, () => {
+        this.restore_(items, false);
+        this.cancelWait_ = whenDisplayReady(viewer, () => {
+          this.cancelWait_ = null;
+          this.stop();
+        });
+      });
+    }
+  }
+
+  /**
+   * Quita la vista previa y vuelve a mostrar los objetos.
+   * @public
+   * @function
+   */
+  stop() {
+    if (this.cancelWait_) {
+      this.cancelWait_();
+      this.cancelWait_ = null;
+    }
+    this.restore_(this.items_, true);
+    this.items_ = [];
+    this.interaction_.requestRender();
+  }
+
+  /**
+   * Vuelve a mostrar las entidades de los objetos y, si se indica, quita sus copias.
+   * @private
+   * @function
+   * @param {Array<Object>} items Objetos de la vista previa.
+   * @param {Boolean} removeClones Quita las copias del boceto.
+   */
+  restore_(items, removeClones) {
+    items.forEach(({ hidden, clones }) => {
+      hidden.forEach(({ entity, show }) => {
+        // eslint-disable-next-line no-param-reassign
+        entity.show = show;
+      });
+      if (removeClones && this.interaction_.isActive()) {
+        clones.forEach((clone) => this.interaction_.sketch.remove(clone));
+      }
+    });
+    this.interaction_.requestRender();
+  }
+
+  /**
+   * Copia en el boceto los gráficos de una entidad sobre la geometría de trabajo de su parte.
+   * @private
+   * @function
+   * @param {Cesium.Entity} entity Entidad del objeto.
+   * @param {function(): Object} partOf Geometría de trabajo de la parte.
+   * @returns {Cesium.Entity} Copia.
+   */
+  addClone_(entity, partOf) {
+    const options = {};
+    if (entity.polygon) {
+      const polygon = entity.polygon.clone();
+      polygon.hierarchy = new CallbackProperty(() => {
+        const [outer, ...holes] = partOf()?.coordinates || [];
+        return new PolygonHierarchy(
+          ringPositions(outer),
+          holes.map((hole) => new PolygonHierarchy(ringPositions(hole))),
+        );
+      }, false);
+      polygon.perPositionHeight = true;
+      polygon.height = undefined;
+      polygon.extrudedHeight = undefined;
+      polygon.heightReference = undefined;
+      options.polygon = polygon;
+    }
+    if (entity.polyline) {
+      const polyline = entity.polyline.clone();
+      polyline.positions = new CallbackProperty(() => {
+        const { type, coordinates = [] } = partOf() || {};
+        const line = type === 'Polygon' ? coordinates[0] || [] : coordinates;
+        return line.map(toCartesian);
+      }, false);
+      polyline.clampToGround = false;
+      options.polyline = polyline;
+    }
+    if (partOf()?.type === 'Point') {
+      ['point', 'billboard', 'label'].filter((name) => entity[name]).forEach((name) => {
+        const graphics = entity[name].clone();
+        graphics.heightReference = undefined;
+        options[name] = graphics;
+      });
+      options.position = new CallbackPositionProperty(() => {
+        const coordinates = partOf()?.coordinates;
+        return coordinates ? toCartesian(coordinates) : undefined;
+      }, false);
+    }
+    return this.interaction_.sketch.add(options);
+  }
+}
 
 /**
  * @classdesc
  * Modificación de los vértices de los objetos seleccionados, como ol.interaction.Modify:
  * se arrastra un vértice para moverlo, el punto medio de un lado para insertar uno nuevo
- * y Alt+clic sobre un vértice lo borra. Los cambios se aplican al soltar.
+ * y Alt+clic sobre un vértice lo borra. El objeto se deforma en vivo y los cambios se
+ * aplican al soltar.
  */
 class ModifyInteraction extends Interaction {
   /**
@@ -201,7 +416,8 @@ class ModifyInteraction extends Interaction {
     this.onModify_ = onModify;
     this.handles_ = new Map();
     this.drag_ = null;
-    this.preview_ = [];
+    this.preview_ = new FeaturePreview(this);
+    this.marker_ = null;
   }
 
   /**
@@ -223,9 +439,10 @@ class ModifyInteraction extends Interaction {
    * @function
    */
   onDeactivate() {
+    this.preview_.stop();
     this.handles_.clear();
     this.drag_ = null;
-    this.preview_ = [];
+    this.marker_ = null;
   }
 
   /**
@@ -251,8 +468,9 @@ class ModifyInteraction extends Interaction {
       this.getFeatures_().forEach((feature) => {
         const geometry = feature.getGeometry();
         if (geometry) {
+          const placed = withTerrainHeights(this.viewer, geometry);
           editableLines(geometry).forEach((line) => {
-            const vertices = verticesOf(geometry, line);
+            const vertices = verticesOf(placed, line);
             vertices.forEach((vertex, index) => this.addHandle_(vertex, {
               feature, line, index, kind: 'vertex',
             }));
@@ -333,6 +551,34 @@ class ModifyInteraction extends Interaction {
   }
 
   /**
+   * Empieza la vista previa del arrastre: oculta los tiradores y deja uno en el vértice.
+   * @private
+   * @function
+   */
+  startPreview_() {
+    this.handles_.forEach((meta, entity) => {
+      // eslint-disable-next-line no-param-reassign
+      entity.show = false;
+    });
+    this.marker_ = this.sketch.add({
+      position: new CallbackPositionProperty(() => {
+        const drag = this.drag_;
+        const vertex = drag?.working ? verticesOf(drag.working, drag.line)[drag.index] : null;
+        return vertex ? toCartesian(vertex) : undefined;
+      }, false),
+      point: {
+        pixelSize: 10,
+        color: Color.WHITE,
+        outlineColor: SKETCH_COLOR,
+        outlineWidth: 2,
+        disableDepthTestDistance: Number.POSITIVE_INFINITY,
+      },
+    });
+    const { feature, geometry } = this.drag_;
+    this.preview_.start([feature], [withTerrainHeights(this.viewer, geometry)]);
+  }
+
+  /**
    * @private
    * @function
    */
@@ -343,10 +589,9 @@ class ModifyInteraction extends Interaction {
       const snapped = this.snap_(pixel, coordinate, { exclude: [feature] });
       const vertices = verticesOf(this.drag_.geometry, line);
       vertices[index] = snapped;
+      if (!this.drag_.working) this.startPreview_();
       this.drag_.working = withVertices(this.drag_.geometry, line, vertices);
-      this.preview_.forEach((entity) => this.sketch.remove(entity));
-      this.preview_ = addOutline(this.sketch, this.drag_.working);
-      this.requestRender();
+      this.preview_.update([withTerrainHeights(this.viewer, this.drag_.working)]);
     }
   }
 
@@ -359,9 +604,11 @@ class ModifyInteraction extends Interaction {
       const { feature, working } = this.drag_;
       this.drag_ = null;
       this.setCameraEnabled(true);
-      this.preview_.forEach((entity) => this.sketch.remove(entity));
-      this.preview_ = [];
-      if (working) this.apply_(feature, working);
+      if (this.marker_) {
+        this.sketch.remove(this.marker_);
+        this.marker_ = null;
+      }
+      if (working) this.preview_.finish(() => this.apply_(feature, working));
     }
   }
 
@@ -394,11 +641,64 @@ class ModifyInteraction extends Interaction {
 }
 
 /**
+ * Radio de la esfera del plano local de las transformaciones (el de EPSG:3857), en metros.
+ * @const
+ * @type {Number}
+ */
+const PLANAR_RADIUS = 6378137;
+
+/**
+ * Plano local equirrectangular centrado en un punto: [este, norte] en metros, con los
+ * meridianos y paralelos como ejes, como el plano de EPSG:3857 en que transforma OpenLayers.
+ * El recuadro de la selección, alineado con la retícula, conserva sus lados al escalar.
+ * @param {Array<Number>} origin Coordenada del origen [lon, lat].
+ * @returns {{toLocal: function(Array<Number>): Array<Number>,
+ * toCoordinate: function(Array<Number>): Array<Number>}} Conversión entre coordenadas
+ * [lon, lat, altura] y [este, norte, altura]; la altura no cambia.
+ */
+const planarFrame = ([lon0, lat0]) => {
+  const ky = (Math.PI / 180) * PLANAR_RADIUS;
+  const kx = ky * Math.cos((lat0 * Math.PI) / 180);
+  return {
+    toLocal: ([lon, lat, height]) => [(lon - lon0) * kx, (lat - lat0) * ky, height],
+    toCoordinate: ([x, y, height]) => {
+      const coordinate = [lon0 + x / kx, lat0 + y / ky];
+      return height === undefined ? coordinate : [...coordinate, height];
+    },
+  };
+};
+
+/**
+ * Cursores de los tiradores, los mismos que la interacción Transform de ol-ext.
+ * @const
+ * @type {Object<String, String>}
+ */
+const TRANSFORM_CURSORS = Object.freeze({
+  translate: 'move',
+  rotate: 'move',
+  scale0: 'nesw-resize',
+  scale1: 'nwse-resize',
+  scale2: 'nesw-resize',
+  scale3: 'nwse-resize',
+});
+
+/**
+ * Esquinas de una extensión en el orden de ol.geom.Polygon.fromExtent.
+ * @param {Array<Number>} box Extensión [minX, minY, maxX, maxY].
+ * @returns {Array<Array<Number>>} Esquinas.
+ */
+const cornersOf = ([minX, minY, maxX, maxY]) => [
+  [minX, minY], [minX, maxY], [maxX, maxY], [maxX, minY],
+];
+
+/**
  * @classdesc
- * Mover, girar o escalar los objetos seleccionados arrastrando sobre ellos, como la
- * interacción Transform de ol-ext. El giro y la escala se calculan respecto al centro de
- * la extensión de la selección, que se dibuja con su recuadro como guía. Al soltar, cada
- * vértice vuelve a apoyarse en el terreno.
+ * Mover, girar o escalar los objetos seleccionados con los gestos de la interacción
+ * Transform de ol-ext: se mueve arrastrando un objeto seleccionado, se gira con el tirador
+ * de la esquina del recuadro de la selección y se escala con los tiradores de sus cuatro
+ * esquinas (Mayús mantiene la proporción y Ctrl escala desde la esquina opuesta). El giro y
+ * la escala se calculan respecto al centro del recuadro. Los objetos se transforman en
+ * vivo y, al soltar, cada vértice vuelve a apoyarse en el terreno.
  */
 class TransformInteraction extends Interaction {
   /**
@@ -419,7 +719,12 @@ class TransformInteraction extends Interaction {
     this.features_ = features.slice();
     this.onModify_ = onModify;
     this.guides_ = [];
+    this.handles_ = new Map();
+    this.box_ = null;
+    this.centerMarker_ = null;
+    this.guideShape_ = null;
     this.drag_ = null;
+    this.preview_ = new FeaturePreview(this);
   }
 
   /**
@@ -439,8 +744,8 @@ class TransformInteraction extends Interaction {
    */
   onActivate() {
     this.drawGuides_();
-    this.on(EVENTS.LEFT_DOWN, (event) => this.down_(event.position));
-    this.on(EVENTS.MOUSE_MOVE, (event) => this.move_(event.endPosition));
+    this.on(EVENTS.LEFT_DOWN, (event, keys) => this.down_(event.position, keys));
+    this.on(EVENTS.MOUSE_MOVE, (event, keys) => this.move_(event.endPosition, keys));
     this.on(EVENTS.LEFT_UP, () => this.up_());
   }
 
@@ -449,16 +754,21 @@ class TransformInteraction extends Interaction {
    * @function
    */
   onDeactivate() {
+    this.preview_.stop();
     this.guides_ = [];
+    this.handles_.clear();
+    this.box_ = null;
+    this.centerMarker_ = null;
+    this.guideShape_ = null;
     this.drag_ = null;
   }
 
   /**
-   * Centro de la extensión de los objetos, con la altura media de sus vértices.
+   * Recuadro de los objetos y su centro, con la altura media de sus vértices.
    * @private
    * @function
    */
-  center_(geometries) {
+  bounds_(geometries) {
     const coordinates = geometries.flatMap((geometry) => flatCoordinates(geometry.coordinates));
     let bounds = null;
     if (coordinates.length > 0) {
@@ -473,44 +783,191 @@ class TransformInteraction extends Interaction {
   }
 
   /**
-   * Dibuja el recuadro y el centro de la selección.
+   * Indica si la selección es un único punto, que no tiene recuadro ni tiradores.
    * @private
    * @function
    */
-  drawGuides_(geometries = this.features_.map((f) => f.getGeometry()).filter(Boolean)) {
+  isSinglePoint_() {
+    return this.features_.length === 1 && this.features_[0].getGeometry()?.type === 'Point';
+  }
+
+  /**
+   * Dibuja el recuadro de la selección y los tiradores de la herramienta.
+   * @private
+   * @function
+   */
+  drawGuides_() {
     if (this.isActive()) {
       this.guides_.forEach((entity) => this.sketch.remove(entity));
       this.guides_ = [];
-      const bounds = this.center_(geometries);
-      if (bounds) {
-        const [minX, minY, maxX, maxY] = bounds.box;
-        this.guides_.push(this.sketch.add({
+      this.handles_.forEach((meta, entity) => this.sketch.remove(entity));
+      this.handles_.clear();
+      this.box_ = null;
+      this.centerMarker_ = null;
+      const geometries = this.features_.map((f) => f.getGeometry()).filter(Boolean);
+      if (geometries.length > 0 && !this.isSinglePoint_()) {
+        this.box_ = this.sketch.add({
           polyline: {
-            positions: [[minX, minY], [maxX, minY], [maxX, maxY], [minX, maxY], [minX, minY]]
-              .map(toCartesian),
             width: 1.5,
-            clampToGround: true,
             material: SKETCH_COLOR,
           },
-        }));
-        this.guides_.push(this.sketch.add({
-          position: toCartesian(bounds.center),
-          point: {
-            pixelSize: 9,
-            color: SKETCH_COLOR,
-            outlineColor: Color.WHITE,
-            outlineWidth: 1,
-            disableDepthTestDistance: Number.POSITIVE_INFINITY,
-          },
-        }));
-        if (this.drag_?.working) {
-          this.drag_.working.forEach((geometry) => {
-            this.guides_.push(...addOutline(this.sketch, geometry));
+        });
+        this.guides_.push(this.box_);
+        if (this.mode_ === 'scale') {
+          [0, 1, 2, 3].forEach((option) => this.addHandle_({ handle: 'scale', option }));
+        } else if (this.mode_ === 'rotate') {
+          this.addHandle_({ handle: 'rotate', option: 3 });
+          this.centerMarker_ = this.sketch.add({
+            show: false,
+            point: {
+              pixelSize: 9,
+              color: SKETCH_COLOR,
+              outlineColor: Color.WHITE,
+              outlineWidth: 1,
+              disableDepthTestDistance: Number.POSITIVE_INFINITY,
+            },
           });
+          this.guides_.push(this.centerMarker_);
         }
       }
-      this.requestRender();
+      this.setGuideGeometries_(geometries);
     }
+  }
+
+  /**
+   * Esquinas y contorno del recuadro de unas geometrías, sobre el terreno.
+   * @private
+   * @function
+   * @param {Array<Object>} geometries Geometrías.
+   * @returns {{corners: Array<Array<Number>>, ring: Array<Array<Number>>}|null} Esquinas
+   * (en el orden de los tiradores) y anillo del contorno.
+   */
+  guideShapeOf_(geometries) {
+    const bounds = this.bounds_(geometries);
+    return bounds ? {
+      corners: cornersOf(bounds.box).map((corner) => this.onGround_(corner)),
+      ring: extentRing(bounds.box).map((coordinate) => this.onGround_(coordinate)),
+    } : null;
+  }
+
+  /**
+   * Coloca el recuadro y los tiradores sobre el recuadro de unas geometrías con valores
+   * constantes: el visor solo vuelve a generar sus gráficos cuando cambian.
+   * @private
+   * @function
+   * @param {Array<Object>} geometries Geometrías.
+   */
+  setGuideGeometries_(geometries) {
+    const guides = this.guideShapeOf_(geometries);
+    this.guideShape_ = guides;
+    if (guides && this.box_) {
+      this.box_.polyline.positions = guides.ring.map(toCartesian);
+      this.handles_.forEach(({ option }, entity) => {
+        // eslint-disable-next-line no-param-reassign
+        entity.position = toCartesian(guides.corners[option]);
+      });
+    }
+    if (this.centerMarker_) this.centerMarker_.show = false;
+    this.requestRender();
+  }
+
+  /**
+   * Hace que el recuadro y los tiradores sigan a las esquinas de trabajo mientras dura el
+   * arrastre, sin regenerar sus gráficos en cada movimiento.
+   * @private
+   * @function
+   */
+  followGuides_() {
+    if (this.box_) {
+      this.box_.polyline.positions = new CallbackProperty(() => (
+        this.guideShape_ ? this.guideShape_.ring.map(toCartesian) : []
+      ), false);
+      this.handles_.forEach(({ option }, entity) => {
+        // eslint-disable-next-line no-param-reassign
+        entity.position = new CallbackPositionProperty(() => {
+          const corner = this.guideShape_?.corners[option];
+          return corner ? toCartesian(corner) : undefined;
+        }, false);
+      });
+    }
+    if (this.centerMarker_ && this.drag_?.mode === 'rotate') {
+      this.centerMarker_.position = toCartesian(this.onGround_(this.drag_.centerCoordinate));
+      this.centerMarker_.show = true;
+    }
+  }
+
+  /**
+   * Coordenada [lon, lat] con la altura del terreno.
+   * @private
+   * @function
+   */
+  onGround_([x, y]) {
+    return [x, y, terrainHeight(this.viewer, x, y)];
+  }
+
+  /**
+   * @private
+   * @function
+   * @param {Object} meta Tirador ({ handle, option }, con option la esquina).
+   */
+  addHandle_(meta) {
+    const entity = this.sketch.add({
+      point: {
+        pixelSize: 11,
+        color: Color.WHITE,
+        outlineColor: SKETCH_COLOR,
+        outlineWidth: 2,
+        disableDepthTestDistance: Number.POSITIVE_INFINITY,
+      },
+    });
+    this.handles_.set(entity, meta);
+  }
+
+  /**
+   * @private
+   * @function
+   */
+  handleAt_(pixel) {
+    const picked = this.viewer?.scene.pick(pixel);
+    return picked?.id ? this.handles_.get(picked.id) || null : null;
+  }
+
+  /**
+   * Indica si un píxel está sobre un objeto seleccionado. La búsqueda exhaustiva recorre
+   * todas las entidades bajo el píxel; la rápida, solo la de encima (para el cursor).
+   * @private
+   * @function
+   */
+  isOverSelection_(pixel, exhaustive) {
+    const layer = this.getLayer_();
+    let over = false;
+    if (layer && this.features_.length > 0) {
+      if (exhaustive) {
+        over = featuresAtPixel(this.viewer, layer, pixel)
+          .some((feature) => this.features_.includes(feature));
+      } else {
+        const entity = this.viewer.scene.pick(pixel)?.id;
+        over = Boolean(entity) && this.features_.some((feature) => entitiesOf(feature)
+          .includes(entity));
+      }
+    }
+    return over;
+  }
+
+  /**
+   * Cursor del tirador u objeto bajo un píxel.
+   * @private
+   * @function
+   */
+  cursorAt_(pixel) {
+    const meta = this.handleAt_(pixel);
+    let cursor = '';
+    if (meta) {
+      cursor = TRANSFORM_CURSORS[meta.handle === 'scale' ? `scale${meta.option}` : meta.handle];
+    } else if (this.mode_ === 'translate' && this.isOverSelection_(pixel, false)) {
+      cursor = TRANSFORM_CURSORS.translate;
+    }
+    return cursor;
   }
 
   /**
@@ -518,19 +975,30 @@ class TransformInteraction extends Interaction {
    * @function
    */
   down_(pixel) {
-    const layer = this.getLayer_();
-    const hit = Boolean(layer) && this.features_.length > 0
-      && featuresAtPixel(this.viewer, layer, pixel)
-        .some((feature) => this.features_.includes(feature));
-    const start = hit ? pickCoordinate(this.viewer, pixel) : null;
-    if (start) {
+    const meta = this.handleAt_(pixel);
+    let mode = meta ? meta.handle : null;
+    if (!mode && this.mode_ === 'translate' && this.isOverSelection_(pixel, true)) {
+      mode = 'translate';
+    }
+    const picked = mode ? pickCoordinate(this.viewer, pixel) : null;
+    if (picked) {
       const originals = this.features_.map((feature) => cloneGeometry(feature.getGeometry()));
-      const { center } = this.center_(originals);
-      const frame = localFrame(center);
+      const { center, box } = this.bounds_(originals);
+      const frame = planarFrame(center);
+      const corners = cornersOf(box).map(([x, y]) => frame.toLocal([x, y, center[2]]));
+      const option = meta?.option;
       this.drag_ = {
-        originals, frame, start: frame.toLocal(start), working: null,
+        mode,
+        option,
+        originals,
+        frame,
+        corners,
+        centerCoordinate: center,
+        start: mode === 'scale' ? corners[option] : frame.toLocal(picked),
+        working: null,
       };
       this.setCameraEnabled(false);
+      this.setCursor(TRANSFORM_CURSORS[mode === 'scale' ? `scale${option}` : mode]);
     }
   }
 
@@ -538,13 +1006,16 @@ class TransformInteraction extends Interaction {
    * @private
    * @function
    */
-  move_(pixel) {
-    const coordinate = this.drag_ ? pickCoordinate(this.viewer, pixel) : undefined;
-    if (coordinate) {
-      const { frame, start, originals } = this.drag_;
-      const transform = this.transform_(start, frame.toLocal(coordinate));
+  move_(pixel, keys) {
+    if (!this.drag_) {
+      this.setCursor(this.cursorAt_(pixel));
+    } else {
+      const coordinate = pickCoordinate(this.viewer, pixel);
+      const transform = coordinate
+        ? this.transform_(this.drag_, this.drag_.frame.toLocal(coordinate), keys) : null;
       if (transform) {
-        this.drag_.working = originals.map((geometry) => ({
+        const { frame, originals } = this.drag_;
+        const working = originals.map((geometry) => onTerrain(this.viewer, {
           type: geometry.type,
           coordinates: mapCoordinates(geometry.coordinates, (c) => {
             const [x, y, z] = frame.toLocal(c);
@@ -552,29 +1023,49 @@ class TransformInteraction extends Interaction {
             return frame.toCoordinate([tx, ty, z]);
           }),
         }));
-        this.drawGuides_(this.drag_.working);
+        if (!this.drag_.working) {
+          this.preview_.start(this.features_, originals.map((g) => onTerrain(this.viewer, g)));
+          this.followGuides_();
+        }
+        this.drag_.working = working;
+        this.preview_.update(working);
+        this.guideShape_ = this.guideShapeOf_(working);
+        this.requestRender();
       }
     }
   }
 
   /**
-   * Transformación local del arrastre entre dos puntos.
+   * Transformación del arrastre en el plano local, en metros respecto al centro del
+   * recuadro.
    * @private
    * @function
+   * @param {Object} drag Arrastre.
+   * @param {Array<Number>} current Posición local del cursor.
+   * @param {Object} keys Teclas pulsadas.
    * @returns {function(Number, Number): Array<Number>|null} Transformación de (x, y).
    */
-  transform_([sx, sy], [cx, cy]) {
+  transform_({
+    mode, option, start, corners,
+  }, [cx, cy], keys = {}) {
+    const [sx, sy] = start;
     let transform = null;
-    if (this.mode_ === 'translate') {
+    if (mode === 'translate') {
       transform = (x, y) => [x + cx - sx, y + cy - sy];
-    } else if (this.mode_ === 'rotate') {
+    } else if (mode === 'rotate') {
       const angle = Math.atan2(cy, cx) - Math.atan2(sy, sx);
       const cos = Math.cos(angle);
       const sin = Math.sin(angle);
       transform = (x, y) => [x * cos - y * sin, x * sin + y * cos];
-    } else if (Math.hypot(sx, sy) > 0) {
-      const factor = Math.hypot(cx, cy) / Math.hypot(sx, sy);
-      transform = (x, y) => [x * factor, y * factor];
+    } else if (mode === 'scale') {
+      const [ox, oy] = keys.ctrl ? corners[(option + 2) % 4] : [0, 0];
+      let scx = sx !== ox ? (cx - ox) / (sx - ox) : 1;
+      let scy = sy !== oy ? (cy - oy) / (sy - oy) : 1;
+      if (keys.shift) {
+        scx = Math.min(scx, scy);
+        scy = scx;
+      }
+      transform = (x, y) => [ox + (x - ox) * scx, oy + (y - oy) * scy];
     }
     return transform;
   }
@@ -588,13 +1079,15 @@ class TransformInteraction extends Interaction {
       const { working } = this.drag_;
       this.drag_ = null;
       this.setCameraEnabled(true);
+      this.setCursor();
+      const features = this.features_.slice();
       if (working) {
-        this.features_.forEach((feature, i) => {
-          feature.setGeometry(onTerrain(this.viewer, working[i]));
+        this.preview_.finish(() => {
+          features.forEach((feature, i) => feature.setGeometry(working[i]));
+          this.onModify_(features);
         });
-        this.onModify_(this.features_.slice());
+        this.setGuideGeometries_(features.map((feature) => feature.getGeometry()).filter(Boolean));
       }
-      this.drawGuides_();
     }
   }
 }

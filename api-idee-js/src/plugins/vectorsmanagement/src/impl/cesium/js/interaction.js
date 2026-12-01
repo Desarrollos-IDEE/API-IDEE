@@ -73,6 +73,7 @@ export default class Interaction {
     this.overlay_ = null;
     this.doubleClickAction_ = null;
     this.cameraInputs_ = true;
+    this.cursor_ = '';
   }
 
   /**
@@ -130,6 +131,7 @@ export default class Interaction {
     if (this.viewer_) {
       this.onDeactivate();
       this.setCameraEnabled(true);
+      this.setCursor();
       this.handler_.destroy();
       this.handler_ = null;
       if (this.doubleClickAction_) {
@@ -170,6 +172,19 @@ export default class Interaction {
     if (this.viewer_ && this.cameraInputs_ !== enabled) {
       this.viewer_.scene.screenSpaceCameraController.enableInputs = enabled;
       this.cameraInputs_ = enabled;
+    }
+  }
+
+  /**
+   * Cambia el cursor del visor; sin valor, recupera el del visor.
+   * @protected
+   * @function
+   * @param {String} [cursor] Cursor CSS.
+   */
+  setCursor(cursor = '') {
+    if (this.viewer_ && this.cursor_ !== cursor) {
+      this.viewer_.canvas.style.cursor = cursor;
+      this.cursor_ = cursor;
     }
   }
 
