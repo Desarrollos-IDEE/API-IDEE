@@ -1,0 +1,48 @@
+.m-select-editable {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+}
+
+.m-select-editable .m-select-editable-input[readonly] {
+    cursor: pointer;
+}
+
+.m-select-editable .m-select-editable-list {
+    display: none;
+    position: absolute;
+    overflow-y: auto;
+    list-style: none;
+    cursor: pointer;
+    width: 100%;
+    max-height: 140px;
+    margin: 0;
+    padding: 0;
+    top: 100%;
+    left: 0;
+    background: var(--idee-color-white);
+    border: 1px solid var(--idee-color-neutral-40);
+    border-top: none;
+    box-shadow: var(--idee-shape-box-shadow);
+    font-size: var(--idee-font-size-caption);
+    z-index: 1001;
+}
+
+.m-select-editable.m-select-editable-open .m-select-editable-list {
+    display: block;
+}
+
+.m-select-editable .m-select-editable-option {
+    display: block;
+    text-align: left;
+    color: var(--idee-color-neutral-60);
+    font-size: var(--idee-font-size-caption);
+    line-height: 1.8;
+    padding: 4px 8px;
+    white-space: nowrap;
+}
+
+.m-select-editable .m-select-editable-option:hover,
+.m-select-editable .m-select-editable-option.m-select-editable-active {
+    background: var(--idee-color-neutral-20);
+}
