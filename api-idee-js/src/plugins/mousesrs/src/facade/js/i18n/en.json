@@ -11,14 +11,17 @@
     "help5": "More information about reference systems in:",
     "help6": "Depending on the chosen coordinate system, we will display geographic coordinates in degrees with decimal format or projected in meters. The approximate height above sea level in Alicante is also shown.",
     "help7": "The information relevant to the extension and its possible parameterization is documented in",
-    "help8": "The example of use of its parameters can be checked in"
+    "help8": "The example of use of its parameters can be checked in",
+    "help9": "In the 3D view the terrain altitude of the viewer is always queried, even if displaying the Z value has not been enabled. As in 2D, it is not shown where there is no altitude data.",
+    "utm_zone": "zone"
   },
   "tooltip": "Coordinates",
   "select_srs": "Select a reference system",
-  "choose_create_epsg": "Add EPSG",
-  "placeholder_custom_epsg": "Enter your EPSG",
+  "help_epsg": "EPSG help",
   "close": "Close",
   "accessibility": {
-    "src": "Click or Enter to modify the EPSG"
+    "src": "Click or Enter to modify the EPSG",
+    "plugin": "MouseSRS plugin",
+    "srs_menu": "EPSG menu"
   }
 }

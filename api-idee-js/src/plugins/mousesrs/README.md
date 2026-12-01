@@ -59,9 +59,9 @@ El constructor se inicializa con un JSON con los siguientes atributos:
 - **precision**. Precisión de las coordenadas. Por defecto: 4
 - **geoDecimalDigits**. Cifras decimales para proyecciones geográficas.
 - **utmDecimalDigits**. Cifras decimales para proyecciones UTM.
-- **activeZ**. Activar visualización valor z. Por defecto: false
+- **activeZ**. Activar visualización valor z. Por defecto: false. En la implementación Cesium se ignora: la Z se consulta siempre.
 - **helpUrl**. URL a la ayuda para el icono.
-- **mode**. Tipo de servicio para la obtención de valor z. Posibles valores: wcs, ogcapicoverage. Por defecto: wcs
+- **mode**. Tipo de servicio para la obtención de valor z. Posibles valores: wcs, ogcapicoverage. Por defecto: wcs. Solo se usa en la implementación OpenLayers.
 - **coveragePrecissions**. Lista de JSON con las urls de los coverage junto con los niveles de zoom en los que se utilizan (sólo válido con mode ogcapicoverage).
   - **url**. Url blob del coverage.
   - **minzoom**. Zoom mínimo al que se va a utilizar el coverage (Inclusive).
@@ -82,6 +82,13 @@ El constructor se inicializa con un JSON con los siguientes atributos:
   },
 ]
 ```
+
+# Implementación Cesium (3D)
+
+- Las coordenadas son las del punto del terreno bajo el puntero, expresadas en el sistema de referencia elegido. Sobre el cielo solo se muestra la etiqueta del sistema de referencia.
+- La Z se consulta siempre, sea cual sea el valor de **activeZ**. Es la altura del terreno del visor a su máxima resolución y sin la exageración vertical de la escena. **mode** y **coveragePrecissions** no se usan en 3D.
+- La Z se muestra con la misma regla que en 2D: solo cuando hay un valor mayor que 0 m. No se muestra mientras se consulta (al detener el ratón), si el mapa no tiene terreno ni donde no hay datos de altura (por ejemplo, en el mar o fuera de la zona cubierta).
+
 # API-REST
 
 ```javascript
