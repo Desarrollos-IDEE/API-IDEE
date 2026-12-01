@@ -68,8 +68,11 @@ const registerPanzoomTests = (impl, url) => {
       message: 'Al pulsar alejar el zoom del mapa debe reducirse',
     }).toBeLessThan(zoomAcercado);
 
-    // Elimina el control del mapa
-    await page.evaluate(() => window.mapjs.removeControls(window.mc));
+    // Elimina el control del mapa. Las llaves evitan devolver el mapa que retorna
+    // removeControls: Playwright intentaría serializarlo y en Cesium es demasiado grande
+    await page.evaluate(() => {
+      window.mapjs.removeControls(window.mc);
+    });
 
     const infoTrasEliminar = await getPanzoomInfo(page);
     expect(infoTrasEliminar.found, 'Tras eliminarlo, el mapa no debe tener el control Panzoom').toBe(false);
