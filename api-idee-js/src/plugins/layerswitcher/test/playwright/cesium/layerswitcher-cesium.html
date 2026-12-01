@@ -24,13 +24,20 @@
     <script type="text/javascript" src="/dist/js/apiidee.cesium.min.js"></script>
     <script type="text/javascript" src="/test/configuration_filtered.js"></script>
     <script type="text/javascript">
-      // Sin GPU, Cesium pinta por software a la frecuencia de la pantalla y, en máquinas con
-      // pocas CPU (el agente de Jenkins tiene 2), deja al navegador sin tiempo para lo demás.
-      // Las pruebas no necesitan esa frecuencia: se limita en todos los mapas de la página.
+      /*
+       * Sin GPU, Cesium pinta por software y, en máquinas con pocas CPU (el agente de Jenkins
+       * tiene 4), cada fotograma tarda alrededor de un segundo aunque se limite la frecuencia:
+       * el navegador se queda sin tiempo para el panel y cada acción de Playwright espera.
+       * Las pruebas no necesitan pintar con la escena quieta: el visor solo pinta cuando cambia
+       * algo (cámara, teselas, capas o entidades), como en una aplicación con requestRenderMode.
+       */
       (() => {
         const createMap = IDEE.map;
         IDEE.map = (parameters, options, viewOptions) => createMap(parameters, options, {
-          targetFrameRate: 15, ...viewOptions,
+          targetFrameRate: 15,
+          requestRenderMode: true,
+          maximumRenderTimeChange: Infinity,
+          ...viewOptions,
         });
       })();
     </script>
