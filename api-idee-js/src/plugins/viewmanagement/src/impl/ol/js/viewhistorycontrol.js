@@ -2,142 +2,90 @@
  * @module IDEE/impl/control/ViewHistoryControl
  */
 
-/**
- * @class Properties
- */
-class Properties {
-  constructor(center, resolution) {
-    this.center = center;
-    this.resolution = resolution;
-  }
-
-  equals(properties) {
-    let equals = false;
-    if (properties instanceof Properties) {
-      equals = properties.center[0] === this.center[0]
-        && properties.center[1] === this.center[1]
-        && properties.resolution === this.resolution;
-    }
-    return equals;
-  }
-}
 export default class ViewHistoryControl extends IDEE.impl.Control {
-  constructor(map) {
+  constructor() {
     super();
 
-    this.facadeMap_ = map;
     /**
-     * List of navigated views. { center: [lng, lat], resolution: x }
+     * Manejador de moveend registrado por onViewChange.
      * @private
+     * @type {function|null}
      */
-    this.history_ = [];
-
-    /**
-     * Counter for current view index on this.history_.
-     * @private
-     */
-    this.historyNow_ = -1;
-
-    /**
-     * Checks if next view is already saved.
-     * @private
-     */
-    this.clickBtn_ = false;
+    this.onMoveEnd_ = null;
   }
 
   /**
-   * This function call registerZoom_ function
-   * to be able to removeEventListener
+   * Este método devuelve la vista actual: centro y resolución.
    *
+   * @public
    * @function
-   * @private
+   * @returns {Object} Vista { center, resolution }.
    * @api
    */
-  registerZoomEvent_() {
-    this.registerZoom_();
+  captureView() {
+    const view = this.facadeMap_.getMapImpl().getView();
+    const center = view.getCenter();
+    return {
+      center: Array.isArray(center) ? center.slice() : [],
+      resolution: view.getResolution(),
+    };
   }
 
   /**
-   * This function registers view events on map.
+   * Este método restaura una vista devuelta por captureView.
    *
-   * @function
    * @public
+   * @function
+   * @param {Object} view Vista.
    * @api
    */
-  registerViewEvents() {
-    this.regZoom = this.registerZoomEvent_.bind(this);
-    this.facadeMap_.getMapImpl().on('moveend', this.regZoom);
+  restoreView(view) {
+    const olView = this.facadeMap_.getMapImpl().getView();
+    olView.setCenter(view.center);
+    olView.setResolution(view.resolution);
   }
 
   /**
-   * This function registers zoom on history.
-   *
-   * @function
-   * @private
-   */
-  registerZoom_() {
-    if (this.clickBtn_) {
-      this.clickBtn_ = false;
-      return;
-    }
-    const properties = new Properties(
-      this.facadeMap_.getMapImpl().getView().getCenter(),
-      this.facadeMap_.getMapImpl().getView().getResolution(),
-    );
-    const previousProperties = this.history_[this.historyNow_];
-    if (!properties.equals(previousProperties)) {
-      this.history_ = this.history_.slice(0, this.historyNow_ + 1)
-        .concat(properties)
-        .concat(this.history_.slice(this.historyNow_ + 1));
-      this.historyNow_ += 1;
-    }
-    this.clickBtn_ = false;
-  }
-
-  /**
-   * This function shows the previous zoom change to the map.
+   * Este método indica si dos vistas son iguales: mismo centro y misma resolución.
    *
    * @public
    * @function
-   * @api stable
+   * @param {Object} view Vista.
+   * @param {Object} other Otra vista.
+   * @returns {Boolean} Verdadero si son iguales.
+   * @api
    */
-  previousStep() {
-    if (this.historyNow_ > 0) {
-      const previousCenter = this.history_[this.historyNow_ - 1].center;
-      const previousResolution = this.history_[this.historyNow_ - 1].resolution;
-      this.clickBtn_ = true;
-      this.historyNow_ -= 1;
-      this.facadeMap_.getMapImpl().getView().setCenter(previousCenter);
-      this.facadeMap_.getMapImpl().getView().setResolution(previousResolution);
-    }
+  isSameView(view, other) {
+    return view.center[0] === other.center[0]
+      && view.center[1] === other.center[1]
+      && view.resolution === other.resolution;
   }
 
   /**
-   * This function shows the next zoom change to the map
+   * Este método se suscribe al fin de cada cambio de vista.
    *
    * @public
    * @function
-   * @api stable
+   * @param {function} callback Función que se llama al cambiar la vista.
+   * @api
    */
-  nextStep() {
-    if (this.historyNow_ < this.history_.length - 1) {
-      const nextCenter = this.history_[this.historyNow_ + 1].center;
-      const nextResolution = this.history_[this.historyNow_ + 1].resolution;
-      this.clickBtn_ = true;
-      this.historyNow_ += 1;
-      this.facadeMap_.getMapImpl().getView().setCenter(nextCenter);
-      this.facadeMap_.getMapImpl().getView().setResolution(nextResolution);
-    }
+  onViewChange(callback) {
+    this.offViewChange();
+    this.onMoveEnd_ = callback;
+    this.facadeMap_.getMapImpl().on('moveend', this.onMoveEnd_);
   }
 
   /**
-   * This functions cancels the moveend event for this control
+   * Este método cancela la suscripción de onViewChange.
    *
    * @public
    * @function
    * @api
    */
-  unRegisterViewEvents() {
-    this.facadeMap_.getMapImpl().un('moveend', this.regZoom);
+  offViewChange() {
+    if (this.onMoveEnd_ !== null) {
+      this.facadeMap_.getMapImpl().un('moveend', this.onMoveEnd_);
+      this.onMoveEnd_ = null;
+    }
   }
 }
