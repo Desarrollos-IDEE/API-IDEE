@@ -89,6 +89,7 @@
     "impl_analysiscontrol": "The implementation used cannot create Analysis controls.",
     "impl_stylecontrol": "The implementation used cannot create Style controls.",
     "impl_turfcontrol": "The implementation used cannot create Turf controls.",
+    "impl": "The implementation used cannot create VectorsManagement controls.",
     "emptylayer": "The drawing layer is empty.",
     "geometrianoencontrar": "Unrecognized geometry.",
     "formatocoord": "The entered coordinates are not in the correct format.",
@@ -167,6 +168,7 @@
     "help6": "add holes to polygon geometries:",
     "help7": "rotate geometries:",
     "help8": "scale geometries. There are some keyboard shortcuts for this action. The control key can be kept pressed to fix a scaling point, the Shift key can be used to scale keeping the shape and if both are pressed simultaneously, the shape from a certain point is kept:",
+    "help8_3d": "In the 3D view (Cesium), rotating, scaling and moving are done by dragging over the selected elements: rotation and scaling are applied around the centre of their extent, which is marked with its bounding box, and scaling keeps the shape.",
     "help9": "move geometries:",
     "help10": "add attributes table:",
     "help11": "and delete geometries from a layer:",
@@ -182,6 +184,7 @@
   "tooltip": "Vector Management",
   "editing_edit": "Server layer editing",
   "editing_preparing": "Preparing the editing area…",
+  "editing_no_session": "The selected layer did not provide an editing session.",
   "editing_checking": "Checking the editing permissions…",
   "editing_not_allowed": "The collection does not allow this operation.",
   "editing_save": "Save",
@@ -207,6 +210,7 @@
   "help": "Help",
   "style": "Style",
   "selectLayerDefault": "Select layer",
+  "unavailable_tool": "Not available in the current map implementation",
   "selectionLayer": "Layer",
   "selectionFeature": "Feature",
   "creationLayer": "Layer",
@@ -286,6 +290,18 @@
   "triangulo": "Triangle",
   "pentagono": "Pentagon",
   "hexagono": "Hexagon",
+  "irregular": "Irregular",
+  "srs": {
+    "geographic": "Geographic",
+    "utmZone": "UTM zone"
+  },
+  "infoanalysis": {
+    "coordinates": "Coordinates",
+    "distance": "Distance",
+    "calculating": "Calculating...",
+    "area": "Area",
+    "surface": "Surface"
+  },
   "close": "Close",
   "fill": "Fill",
   "stroke": "Stroke",
@@ -918,7 +934,8 @@
       "radiusZero": "The distance cannot be 0.",
       "negativeRadius": "A negative distance is only accepted when every feature is a polygon.",
       "geometry": "The geometry of feature {feature} of \"{layer}\" could not be computed: {msg}",
-      "featureNotSelected": "The chosen feature of \"{layer}\" is no longer in its saved selection. Choose another one."
+      "featureNotSelected": "The chosen feature of \"{layer}\" is no longer in its saved selection. Choose another one.",
+      "fieldCombine": "Several values of the field \"{field}\" cannot be combined."
     },
     "fieldPolicies": {
       "distinct": "Distinct values (list)",

@@ -32,6 +32,13 @@ import { iconDisplayOptions, labelMarkerBuilder } from '../scene/markers';
 const baselineInCesium = [Baseline.TOP, Baseline.BOTTOM, Baseline.BASELINE, Baseline.CENTER];
 const alignInCesium = [Align.LEFT, Align.CENTER, Align.RIGHT];
 
+const toNumber = (value) => (isString(value) && value.trim() !== '' && Number.isFinite(Number(value))
+  ? Number(value) : value);
+
+const numberValue = (attr, featureVariable, layer) => toNumber(
+  Simple.getValue(attr, featureVariable, layer),
+);
+
 /**
  * Esta función devuelve el relleno.
  * @public
@@ -48,7 +55,7 @@ export const getFill = (options, featureVariable, layer) => {
   let fill = { fill: false };
   if (!isNullOrEmpty(options.fill)) {
     const fillColorValue = Simple.getValue(options.fill.color, featureVariable, layer);
-    let fillOpacityValue = Simple.getValue(options.fill.opacity, featureVariable, layer);
+    let fillOpacityValue = numberValue(options.fill.opacity, featureVariable, layer);
     if (!fillOpacityValue && fillOpacityValue !== 0) {
       fillOpacityValue = 1;
     }
@@ -78,11 +85,11 @@ export const getLineFill = (options, featureVariable, layer, stroke) => {
   let fill;
   if (!isNullOrEmpty(options.fill)) {
     const fillColorValue = Simple.getValue(options.fill.color, featureVariable, layer);
-    let fillOpacityValue = Simple.getValue(options.fill.opacity, featureVariable, layer);
+    let fillOpacityValue = numberValue(options.fill.opacity, featureVariable, layer);
     if (!fillOpacityValue && fillOpacityValue !== 0) {
       fillOpacityValue = 1;
     }
-    const widthValue = Simple.getValue(options.fill.width, featureVariable, layer);
+    const widthValue = numberValue(options.fill.width, featureVariable, layer);
 
     if (!isNullOrEmpty(fillColorValue)) {
       let material = Color.fromCssColorString(fillColorValue).withAlpha(fillOpacityValue);
@@ -94,7 +101,7 @@ export const getLineFill = (options, featureVariable, layer, stroke) => {
       }
       fill = {
         material,
-        width: widthValue,
+        width: isNullOrEmpty(widthValue) && !isNullOrEmpty(stroke) ? stroke.width : widthValue,
       };
     }
   }
@@ -119,14 +126,15 @@ export const getStroke = (options, featureVariable, layer) => {
   let stroke = { outlineColor: Color.TRANSPARENT, outlineWidth: undefined };
   if (!isNullOrEmpty(options.stroke)) {
     const strokeColorValue = Simple.getValue(options.stroke.color, featureVariable, layer);
-    let strokeOpacityValue = Simple.getValue(options.stroke.opacity, featureVariable, layer);
+    let strokeOpacityValue = numberValue(options.stroke.opacity, featureVariable, layer);
     if (!strokeOpacityValue && strokeOpacityValue !== 0) {
       strokeOpacityValue = 1;
     }
     if (!isNullOrEmpty(strokeColorValue)) {
+      const widthValue = numberValue(options.stroke.width, featureVariable, layer);
       stroke = {
         outlineColor: Color.fromCssColorString(strokeColorValue).withAlpha(strokeOpacityValue),
-        outlineWidth: Simple.getValue(options.stroke.width, featureVariable, layer) || 1,
+        outlineWidth: isNullOrEmpty(widthValue) ? 1 : widthValue,
       };
       if (!isUndefined(featureVariable.polygon)) {
         stroke.outline = true;
@@ -487,11 +495,11 @@ export const getLineStroke = (options, featureVariable, layer) => {
   let lineStroke;
   if (!isNullOrEmpty(options.stroke)) {
     const strokeColorValue = Simple.getValue(options.stroke.color, featureVariable, layer);
-    let strokeOpacityValue = Simple.getValue(options.stroke.opacity, featureVariable, layer);
+    let strokeOpacityValue = numberValue(options.stroke.opacity, featureVariable, layer);
     if (!strokeOpacityValue && strokeOpacityValue !== 0) {
       strokeOpacityValue = 1;
     }
-    const widthValue = Simple.getValue(options.stroke.width, featureVariable, layer);
+    const widthValue = numberValue(options.stroke.width, featureVariable, layer);
     if (!isNullOrEmpty(strokeColorValue)) {
       lineStroke = {
         material: new PolylineOutlineMaterialProperty({
@@ -630,7 +638,7 @@ export const getPointStyle = (options, featureVariable, layer) => {
   let fill = { color: Color.TRANSPARENT };
   if (!isNullOrEmpty(options.fill)) {
     const fillColorValue = Simple.getValue(options.fill.color, featureVariable, layer);
-    let fillOpacityValue = Simple.getValue(options.fill.opacity, featureVariable, layer);
+    let fillOpacityValue = numberValue(options.fill.opacity, featureVariable, layer);
     if (!fillOpacityValue && fillOpacityValue !== 0) {
       fillOpacityValue = 1;
     }
@@ -644,7 +652,7 @@ export const getPointStyle = (options, featureVariable, layer) => {
   const label = getLabel(optionsVar, featureVariable, layer);
   const pointStyle = {
     type: 'point',
-    pixelSize: (Simple.getValue(optionsVar.radius, featureVariable, layer) * 2) || 5,
+    pixelSize: (numberValue(optionsVar.radius, featureVariable, layer) * 2) || 5,
   };
 
   if (!isNullOrEmpty(optionsVar.icon)) {

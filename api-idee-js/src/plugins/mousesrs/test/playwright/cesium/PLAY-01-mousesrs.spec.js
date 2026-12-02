@@ -26,6 +26,8 @@ const openMap = async (page) => {
       container: 'mapjs', controls: [], layers: [], center: [-0.8, 40.9], zoom: 8,
     });
   });
+  const globeLoaded = () => page.evaluate(() => window.mapjs.getMapImpl().scene.globe.tilesLoaded);
+  await expect.poll(globeLoaded, WAIT).toBe(true);
 };
 
 const mockEPSG = (page) => page.route('https://epsg.io/**', (route) => {
@@ -40,16 +42,19 @@ const mockEPSG = (page) => page.route('https://epsg.io/**', (route) => {
   });
 });
 
+const TERRAIN_SAMPLES = 33;
+
 const useTerrain = (page, { west, east, slowWest = false }) => page.evaluate((values) => {
   window.westPending = [];
   window.releaseWest = () => window.westPending.splice(0).forEach((resolve) => resolve());
   const provider = new Cesium.CustomHeightmapTerrainProvider({
-    width: 2,
-    height: 2,
+    width: values.samples,
+    height: values.samples,
     callback: (x, y, level) => {
       const rectangle = provider.tilingScheme.tileXYToRectangle(x, y, level);
       const isWest = rectangle.east <= 0;
-      const heights = new Float32Array(4).fill(isWest ? values.west : values.east);
+      const heights = new Float32Array(values.samples ** 2)
+        .fill(isWest ? values.west : values.east);
       let result = heights;
       if (values.slowWest && isWest && level === 1) {
         result = new Promise((resolve) => {
@@ -63,7 +68,9 @@ const useTerrain = (page, { west, east, slowWest = false }) => page.evaluate((va
     value: { computeMaximumLevelAtPosition: () => 1 },
   });
   window.mapjs.getMapImpl().terrainProvider = provider;
-}, { west, east, slowWest });
+}, {
+  west, east, slowWest, samples: TERRAIN_SAMPLES,
+});
 
 const addPlugin = async (page, options) => {
   await page.evaluate((pluginOptions) => {
@@ -73,7 +80,9 @@ const addPlugin = async (page, options) => {
   await page.waitForSelector(READOUT, { state: 'attached' });
 };
 
-const removePlugin = (page) => page.evaluate(() => window.mapjs.removePlugins(window.mp));
+const removePlugin = (page) => page.evaluate(() => {
+  window.mapjs.removePlugins(window.mp);
+});
 
 const moveTo = async (page, [lon, lat]) => {
   const pixel = await page.evaluate(([x, y]) => {

@@ -271,6 +271,21 @@ export default class VectorsManagement extends IDEE.Plugin {
   }
 
   /**
+   * Called by IDEE.control.ImplementationSwitcher before changing the implementation. With
+   * unsaved changes in an editing session (DataIDEE) it asks the user to save them, discard
+   * them or cancel the change.
+   *
+   * @public
+   * @function
+   * @returns {Promise<Boolean>} true if the implementation can be changed
+   * @api
+   */
+  beforeImplementationChange() {
+    const control = this.controls[0];
+    return control ? control.requestEndEditing() : Promise.resolve(true);
+  }
+
+  /**
    * This function destroys this plugin
    *
    * @public
@@ -321,6 +336,7 @@ export default class VectorsManagement extends IDEE.Plugin {
               help6: getValue('textHelp.help6'),
               help7: getValue('textHelp.help7'),
               help8: getValue('textHelp.help8'),
+              help8_3d: getValue('textHelp.help8_3d'),
               help9: getValue('textHelp.help9'),
               help10: getValue('textHelp.help10'),
               help11: getValue('textHelp.help11'),

@@ -2,7 +2,7 @@
  * @module IDEE/control/VectorsManagementControl
  */
 
-import implementationFactory from 'impl/implementationfactory';
+import VectorsManagementImplControl from 'impl/vectorsmanagementcontrol';
 import template from '../../templates/vectorsmanagement';
 import editingSessionTemplate from '../../templates/editingsession';
 import { getValue } from './i18n/language';
@@ -18,7 +18,7 @@ import TurfControl from './turfcontrol';
 import { getSnapOptions } from './snapoptions';
 import { formatSaveValidationError } from './dataideeformmessages';
 import askChoice from './choicedialog';
-import { EDITING_AREA, implementsContracts } from './contracts';
+import { EDITING_AREA, createImplementation, implementsContracts } from './contracts';
 
 /**
  * Toolbar buttons whose panels show the editing session of the layer.
@@ -26,6 +26,20 @@ import { EDITING_AREA, implementsContracts } from './contracts';
  * @type {Array<String>}
  */
 const EDITING_TOOLS = ['m-vectorsmanagement-creation', 'm-vectorsmanagement-edition'];
+
+/**
+ * Tools whose facade needs an implementation of the map platform, by option name.
+ * The rest of tools (addlayer, download, help and style) only use the facade.
+ * @const
+ * @type {Object<String, Function>}
+ */
+const PLATFORM_TOOLS = {
+  selection: SelectionControl,
+  creation: CreationControl,
+  edition: EditionControl,
+  analysis: AnalysisControl,
+  turf: TurfControl,
+};
 
 /**
  * @classdesc
@@ -75,14 +89,13 @@ export default class VectorsManagementControl extends IDEE.Control {
     profileGraphs,
     order,
   }) {
-    const impl = typeof implementationFactory.vectorsManagement === 'function'
-      ? implementationFactory.vectorsManagement()
-      : new IDEE.impl.Control();
+    const impl = createImplementation(VectorsManagementImplControl, [], 'exception.impl');
     super('VectorsManagement', impl, {});
+    impl.facadeControl = this;
 
     const allLayers = map
       .getLayers()
-      .concat(map.getImpl().getAllLayerInGroup());
+      .concat(map.getAllLayerInGroup());
     this.selection_ = selection;
     this.addlayer_ = addlayer;
     this.analysis_ = analysis;
@@ -130,19 +143,6 @@ export default class VectorsManagementControl extends IDEE.Control {
   }
 
   /**
-   * Creates the platform implementation of a control.
-   *
-   * @private
-   * @function
-   * @param {String} capability factory entry
-   * @returns {Object|undefined} implementation, undefined if the platform does not provide it
-   */
-  createImplementation_(capability) {
-    const create = implementationFactory[capability];
-    return typeof create === 'function' ? create(this.map_) : undefined;
-  }
-
-  /**
    * This function creates the view
    *
    * @public
@@ -175,6 +175,7 @@ export default class VectorsManagementControl extends IDEE.Control {
             selection: getValue('selection'),
             style: getValue('style'),
             turf: getValue('turf.title'),
+            addlayer: getValue('title_new_layer'),
             selectLayerDefault: getValue('selectLayerDefault'),
           },
         },
@@ -182,12 +183,12 @@ export default class VectorsManagementControl extends IDEE.Control {
       this.html = html;
       this.featureSelection_ = new FeatureSelection(
         this.map_,
-        this.createImplementation_('selection'),
+        this.getImpl(),
         () => this.refreshSelection(),
       );
 
       if (this.selection_) {
-        this.addSelectionControl(html);
+        this.addPlatformTool_(html, 'selection', () => this.addSelectionControl(html));
       }
 
       if (this.addlayer_) {
@@ -195,11 +196,11 @@ export default class VectorsManagementControl extends IDEE.Control {
       }
 
       if (this.analysis_) {
-        this.addAnalysisControl(html);
+        this.addPlatformTool_(html, 'analysis', () => this.addAnalysisControl(html));
       }
 
       if (this.creation_) {
-        this.addCreationControl(html);
+        this.addPlatformTool_(html, 'creation', () => this.addCreationControl(html));
       }
 
       if (this.download_) {
@@ -207,7 +208,7 @@ export default class VectorsManagementControl extends IDEE.Control {
       }
 
       if (this.edition_) {
-        this.addEditionControl(html);
+        this.addPlatformTool_(html, 'edition', () => this.addEditionControl(html));
       }
 
       if (this.help_) {
@@ -219,7 +220,7 @@ export default class VectorsManagementControl extends IDEE.Control {
       }
 
       if (this.turf_) {
-        this.addTurfControl(html);
+        this.addPlatformTool_(html, 'turf', () => this.addTurfControl(html));
       }
 
       this.initLayerSelect();
@@ -232,10 +233,32 @@ export default class VectorsManagementControl extends IDEE.Control {
     });
   }
 
+  /**
+   * Adds a tool that needs an implementation of the map platform. If the platform of the
+   * build does not provide it, its button stays visible but disabled, with a tooltip that
+   * explains it, and its control is not created.
+   *
+   * @private
+   * @function
+   * @param {HTMLElement} html plugin template
+   * @param {String} tool option name of the tool (key of PLATFORM_TOOLS)
+   * @param {function()} add adds the control of the tool
+   */
+  addPlatformTool_(html, tool, add) {
+    if (PLATFORM_TOOLS[tool].isSupported()) {
+      add();
+    } else {
+      const button = html.querySelector(`#m-vectorsmanagement-${tool}`);
+      button.disabled = true;
+      button.classList.add('m-vectorsmanagement-unavailable');
+      button.title = getValue('unavailable_tool');
+    }
+  }
+
   getAllLayers() {
     return this.map_
       .getLayers()
-      .concat(this.map_.getImpl().getAllLayerInGroup());
+      .concat(this.map_.getAllLayerInGroup());
   }
 
   initLayerSelect() {
@@ -372,7 +395,7 @@ export default class VectorsManagementControl extends IDEE.Control {
 
     const allLayers = this.map_
       .getLayers()
-      .concat(this.map_.getImpl().getAllLayerInGroup());
+      .concat(this.map_.getAllLayerInGroup());
     this.selectedLayer = allLayers.filter(
       (l) => l.idLayer === selectedLayerId,
     )[0];
@@ -385,25 +408,25 @@ export default class VectorsManagementControl extends IDEE.Control {
       IDEE.toast.warning(getValue('exception.typeLayer'), null, 6000);
     }
 
-    if (this.selection_) {
+    if (this.selectionControl) {
       this.selectionControl.setLayer(this.selectedLayer);
     }
-    if (this.creation_) {
+    if (this.creationControl) {
       this.creationControl.setLayer(this.selectedLayer);
     }
-    if (this.edition_) {
+    if (this.editionControl) {
       this.editionControl.setLayer(this.selectedLayer);
     }
-    if (this.style_) {
+    if (this.styleControl) {
       this.styleControl.setLayer(this.selectedLayer);
     }
-    if (this.analysis_) {
+    if (this.analysisControl) {
       this.analysisControl.setLayer(this.selectedLayer);
     }
-    if (this.download_) {
+    if (this.downloadControl) {
       this.downloadControl.setLayer(this.selectedLayer);
     }
-    if (this.turf_) {
+    if (this.turfControl) {
       this.turfControl.setLayer(this.selectedLayer);
     }
     // Permissions and messages belong to the previous layer. An open Creation panel was built
@@ -601,9 +624,10 @@ export default class VectorsManagementControl extends IDEE.Control {
       edition: this.editingCapabilities_?.update || this.editingCapabilities_?.delete
         || (readOnly && attributeFormAvailable),
     };
+    const controls = { creation: this.creationControl, edition: this.editionControl };
     Object.entries(permissions).forEach(([id, allowed]) => {
       const button = this.html.querySelector(`#m-vectorsmanagement-${id}`);
-      if (!button) return;
+      if (!button || !controls[id]) return;
       const blocked = isEditing && !allowed;
       button.disabled = blocked;
       button.title = blocked ? this.getEditingBlockedReason_() : getValue(id);
@@ -734,9 +758,7 @@ export default class VectorsManagementControl extends IDEE.Control {
       this.featureSelection_.clear();
       this.editingSession_ = prepared.session || targetLayer.getEditingSession();
       if (!this.editingSession_) {
-        throw new Error(
-          'The selected layer did not provide an editing session.',
-        );
+        throw new Error(getValue('editing_no_session'));
       }
       this.editingCapabilities_ = prepared.capabilities;
       this.editingUnsubscribe_ = this.editingSession_.subscribe((state) => {
@@ -841,7 +863,7 @@ export default class VectorsManagementControl extends IDEE.Control {
    * @api stable
    */
   addSelectionControl(html) {
-    this.selectionControl = new SelectionControl(this.map_, this, this.createImplementation_('selection'));
+    this.selectionControl = new SelectionControl(this.map_, this);
     html
       .querySelector('#m-vectorsmanagement-selection')
       .addEventListener('click', (event) => {
@@ -849,10 +871,12 @@ export default class VectorsManagementControl extends IDEE.Control {
         if (!clickActivate) {
           this.selectionControl.active(html);
           event.target.classList.add('activated');
-          this.creationControl.deactivate();
-          document
-            .querySelector('#m-vectorsmanagement-creation')
-            .classList.remove('activated');
+          if (this.creationControl) {
+            this.creationControl.deactivate();
+            document
+              .querySelector('#m-vectorsmanagement-creation')
+              .classList.remove('activated');
+          }
         } else {
           this.selectionControl.deactivate();
           event.target.classList.remove('activated');
@@ -888,7 +912,7 @@ export default class VectorsManagementControl extends IDEE.Control {
    * @api stable
    */
   addAnalysisControl(html) {
-    this.analysisControl = new AnalysisControl(this.map_, this, this.createImplementation_('analysis'));
+    this.analysisControl = new AnalysisControl(this.map_, this);
     html
       .querySelector('#m-vectorsmanagement-analysis')
       .addEventListener('click', (event) => {
@@ -909,7 +933,7 @@ export default class VectorsManagementControl extends IDEE.Control {
    * @api stable
    */
   addCreationControl(html) {
-    this.creationControl = new CreationControl(this.map_, this, this.createImplementation_('creation'));
+    this.creationControl = new CreationControl(this.map_, this);
     html
       .querySelector('#m-vectorsmanagement-creation')
       .addEventListener('click', (event) => {
@@ -961,7 +985,7 @@ export default class VectorsManagementControl extends IDEE.Control {
    * @api stable
    */
   addEditionControl(html) {
-    this.editionControl = new EditionControl(this.map_, this, this.createImplementation_('edition'));
+    this.editionControl = new EditionControl(this.map_, this);
     html
       .querySelector('#m-vectorsmanagement-edition')
       .addEventListener('click', (event) => {
@@ -1041,7 +1065,7 @@ export default class VectorsManagementControl extends IDEE.Control {
    * @api stable
    */
   addTurfControl(html) {
-    this.turfControl = new TurfControl(this.map_, this, this.createImplementation_('turf'));
+    this.turfControl = new TurfControl(this.map_, this);
     html
       .querySelector('#m-vectorsmanagement-turf')
       .addEventListener('click', (event) => {
@@ -1162,12 +1186,14 @@ export default class VectorsManagementControl extends IDEE.Control {
   }
 
   /**
-   * This function gets the selected openlayers features of selectionControl.
+   * Este método devuelve los objetos nativos de la implementación del mapa (objetos de
+   * OpenLayers o entidades de Cesium) de los objetos geográficos seleccionados.
    *
    * @public
    * @function
+   * @deprecated Usar getSelectedFeatures(), que devuelve los objetos geográficos de la API.
    * @api stable
-   * @returns {Array} features
+   * @returns {Array} Objetos nativos seleccionados.
    */
   getSelectedOLFeatures() {
     let olFeatures = [];
@@ -1317,7 +1343,7 @@ export default class VectorsManagementControl extends IDEE.Control {
    * @api stable
    */
   refreshSelection() {
-    if (this.turf_) this.turfControl.onSelectionChange();
+    if (this.turfControl) this.turfControl.onSelectionChange();
     const active = this.getControlActive(this.html);
     if (active) {
       if (active.id === 'm-vectorsmanagement-edition') {

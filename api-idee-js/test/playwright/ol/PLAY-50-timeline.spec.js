@@ -2075,7 +2075,7 @@ test.describe('IDEE.control.Timeline (OpenLayers)', () => {
     });
     expect(await page.evaluate(() => {
       // eslint-disable-next-line no-underscore-dangle
-      const { tab_: points } = window.timeline.getImpl().profile_;
+      const { tab_: points } = window.timeline.getImpl().profile_.chart_;
       return [...new Set(points.map((point) => point[5]))];
     })).toEqual([0, 1, 2]);
     expect((await trackDom(page)).profile).toBe('true');

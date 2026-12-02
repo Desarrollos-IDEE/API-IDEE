@@ -440,7 +440,7 @@ export const registerStylesTests = (impl) => {
         const provider = layer.getImpl().getLayer()?.imageryProvider;
         // eslint-disable-next-line no-underscore-dangle
         if (!provider?.renderer_) return null;
-        const position = window.Cesium.Cartographic.fromDegrees(0.1, 0.1);
+        const position = Cesium.Cartographic.fromDegrees(0.1, 0.1);
         const { x, y } = provider.tilingScheme.positionToTileXY(position, 6);
         const rect = provider.tilingScheme.tileXYToRectangle(x, y, 6);
         const canvas = await provider.requestImage(x, y, 6);

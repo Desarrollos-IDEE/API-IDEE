@@ -109,9 +109,14 @@ test.describe('ViewManagement en OpenLayers', () => {
 
   test('el zoom al recuadro activa DragZoom y Escape lo desactiva', async ({ page }) => {
     await openMap(page);
+    await page.evaluate(() => {
+      window.mapDragZooms = window.mapjs.getMapImpl().getInteractions().getArray()
+        .filter((interaction) => interaction instanceof ol.interaction.DragZoom);
+    });
     await addPlugin(page);
     const dragZoomActive = () => page.evaluate(() => window.mapjs.getMapImpl().getInteractions()
-      .getArray().filter((interaction) => interaction instanceof ol.interaction.DragZoom)
+      .getArray().filter((interaction) => interaction instanceof ol.interaction.DragZoom
+        && !window.mapDragZooms.includes(interaction))
       .map((interaction) => interaction.getActive()));
 
     await page.locator('#m-viewmanagement-zoomextent').click();
