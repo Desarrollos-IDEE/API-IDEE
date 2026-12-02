@@ -131,9 +131,10 @@ export const getStroke = (options, featureVariable, layer) => {
       strokeOpacityValue = 1;
     }
     if (!isNullOrEmpty(strokeColorValue)) {
+      const widthValue = numberValue(options.stroke.width, featureVariable, layer);
       stroke = {
         outlineColor: Color.fromCssColorString(strokeColorValue).withAlpha(strokeOpacityValue),
-        outlineWidth: numberValue(options.stroke.width, featureVariable, layer) || 1,
+        outlineWidth: isNullOrEmpty(widthValue) ? 1 : widthValue,
       };
       if (!isUndefined(featureVariable.polygon)) {
         stroke.outline = true;

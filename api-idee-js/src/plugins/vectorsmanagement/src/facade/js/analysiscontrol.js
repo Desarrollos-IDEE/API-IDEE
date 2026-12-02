@@ -7,6 +7,7 @@ import infoanalysis from '../../templates/infoanalysis';
 import pointProfileTemplate from '../../templates/pointprofile';
 import { getValue } from './i18n/language';
 import { WGS84, reprojectCoordinate, reprojectGeometry } from './geometryutils';
+import { styleForGeometry } from './featurestyle';
 import {
   BUFFER,
   ELEVATION,
@@ -189,7 +190,7 @@ export default class AnalysisControl extends IDEE.Control {
     /**
      * Style for buffer layer
      */
-    this.bufferLayerStyle = new IDEE.style.Polygon({
+    this.bufferLayerStyle = styleForGeometry('Polygon', {
       stroke: { color: '#71a7d3' },
       fill: { color: '#71a7d3', opacity: 0.6 },
     });

@@ -10,6 +10,7 @@ import {
   implementsContracts,
   supportsContracts,
 } from './contracts';
+import { styleForGeometry } from './featurestyle';
 
 /**
  * Name of the layer where selected features are emphasized.
@@ -200,7 +201,7 @@ export class FeatureSelection {
     let emphasis;
     if (geometryType === 'Point' || geometryType === 'MultiPoint') {
       emphasis = this.impl_.getApiIdeeFeatureClone(feature);
-      emphasis.setStyle(new IDEE.style.Point({
+      emphasis.setStyle(styleForGeometry('Point', {
         radius: 20,
         stroke: {
           color: '#FF0000',
@@ -209,7 +210,7 @@ export class FeatureSelection {
       }));
     } else {
       emphasis = this.impl_.getExtentFeature(feature);
-      emphasis.setStyle(new IDEE.style.Line({
+      emphasis.setStyle(styleForGeometry('LineString', {
         stroke: {
           color: '#FF0000',
           width: 2,

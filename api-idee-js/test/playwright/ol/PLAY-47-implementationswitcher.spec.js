@@ -217,6 +217,22 @@ test.describe('IDEE.control.ImplementationSwitcher', () => {
         check();
       });
       puntos.getFeatureById('a').setStyle(pointStyle('#654321'));
+      const sinId = new IDEE.layer.GeoJSON({
+        name: 'sin_id',
+        legend: 'sin_id',
+        source: {
+          type: 'FeatureCollection',
+          features: [1, 2].map((n) => ({
+            type: 'Feature', geometry: { type: 'Point', coordinates: [-3.5 - n / 10, 40.2] }, properties: { n },
+          })),
+        },
+      });
+      window.map.addLayers(sinId);
+      await new Promise((resolve) => {
+        const check = () => (sinId.getFeatures().length === 2 ? resolve() : setTimeout(check, 100));
+        check();
+      });
+      sinId.getFeatures().find((f) => f.getAttribute('n') === 1).setStyle(pointStyle('#abcdef'));
       const gpkg = new IDEE.layer.GeoPackage({ url: geopackage, name: 'paquete' });
       const loaded = new Promise((resolve) => { gpkg.once(IDEE.evt.LOAD_LAYERS, resolve); });
       window.map.addLayers(gpkg);
@@ -269,6 +285,9 @@ test.describe('IDEE.control.ImplementationSwitcher', () => {
         extent: Array.isArray(extent) ? extent.map((value) => Math.round(value)) : extent,
         featureColors: [['puntos', 'a'], ['trazos', 't1']].map(([name, id]) => find(name)
           ?.getFeatureById(id)?.getStyle()?.getOptions()?.point?.fill?.color),
+        withoutIds: (find('sin_id')?.getFeatures() || [])
+          .map((f) => [f.getAttribute('n'), f.getStyle()?.getOptions()?.point?.fill?.color ?? null])
+          .sort(),
         edits: {
           puntos: contents('puntos', 'nombre'),
           hija: contents('hija_puntos').map(([id]) => id),
@@ -285,6 +304,7 @@ test.describe('IDEE.control.ImplementationSwitcher', () => {
       gpkgOpacity: 0.6,
       extent: [-1113195, 4163881, 556598, 5465442],
       featureColors: ['#654321', '#123456'],
+      withoutIds: [[1, '#abcdef'], [2, null]],
       edits: {
         puntos: [['a', -3.6, 40.5, 'editado'], ['b', -3.8, 40.3, 'nuevo']],
         hija: ['c'],
@@ -295,8 +315,8 @@ test.describe('IDEE.control.ImplementationSwitcher', () => {
     const before = await summary(page);
     expect(before.layers.map((l) => l.name))
       .toEqual([
-        'dataidee', 'gpx_local', 'kmz_local', 'oculta', 'paquete:places', 'puntos', 'recortada', 'trazos',
-        'unidades',
+        'dataidee', 'gpx_local', 'kmz_local', 'oculta', 'paquete:places', 'puntos', 'recortada', 'sin_id',
+        'trazos', 'unidades',
       ]);
     expect(before.groupedLayers).toEqual(['hija_puntos', 'hija_xyz']);
     await expect.poll(() => contextTokens.length, { timeout: CHANGE_TIMEOUT }).toBeGreaterThan(0);

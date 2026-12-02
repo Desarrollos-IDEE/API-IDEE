@@ -6,6 +6,7 @@ import template from '../../templates/creation';
 import { getValue } from './i18n/language';
 import { renderSnapOptions, getToolSnapOptions, getSnapLayers } from './snapoptions';
 import openDataIDEEFormDialog from './dataideeformdialog';
+import { featureStyleValue, setFeatureStyleValue, styleForGeometry } from './featurestyle';
 import {
   DRAWING,
   SNAPPING,
@@ -459,8 +460,8 @@ export default class CreationControl extends IDEE.Control {
         this.getImpl().removeDrawInteraction();
       }
 
-      if ((this.feature !== undefined) && this.feature.getStyle() && this.feature.getStyle().get('label') !== undefined) {
-        this.feature.getStyle().set('fill.opacity', 0);
+      if (this.feature !== undefined && featureStyleValue(this.feature, 'label') !== undefined) {
+        setFeatureStyleValue(this.feature, 'fill.opacity', 0);
       }
 
       this.feature = undefined;
@@ -723,10 +724,9 @@ export default class CreationControl extends IDEE.Control {
    * @api
    */
   hideTextPoint() {
-    if (this.geometry === 'Point'
-      && this.feature && this.feature.getStyle()
-      && this.feature.getStyle().get('label') !== undefined) {
-      this.feature.getStyle().set('fill.opacity', 0);
+    if (this.geometry === 'Point' && this.feature
+      && featureStyleValue(this.feature, 'label') !== undefined) {
+      setFeatureStyleValue(this.feature, 'fill.opacity', 0);
     }
   }
 
@@ -750,14 +750,13 @@ export default class CreationControl extends IDEE.Control {
   setTextStyle() {
     let fontProperties;
 
-    if ((this.feature.getStyle() !== null)
-      && this.feature.getStyle().get('label.font').split(' ')[0] === 'bold') {
+    if (String(featureStyleValue(this.feature, 'label.font') || '').split(' ')[0] === 'bold') {
       fontProperties = `bold ${DEFAULT_SIZE}px ${DEFAULT_FONT_FAMILY}`;
     } else {
       fontProperties = `${DEFAULT_SIZE}px ${DEFAULT_FONT_FAMILY}`;
     }
 
-    this.feature.setStyle(new IDEE.style.Point({
+    this.feature.setStyle(styleForGeometry('Point', {
       radius: 3,
       fill: {
         color: '#ff5733',
@@ -787,7 +786,7 @@ export default class CreationControl extends IDEE.Control {
     switch (geometryType) {
       case 'Point':
       case 'MultiPoint':
-        feature.setStyle(new IDEE.style.Point({
+        feature.setStyle(styleForGeometry(geometryType, {
           radius: DEFAULT_THICKNESS,
           fill: {
             color: DEFAULT_COLOR,
@@ -800,7 +799,7 @@ export default class CreationControl extends IDEE.Control {
         break;
       case 'LineString':
       case 'MultiLineString':
-        feature.setStyle(new IDEE.style.Line({
+        feature.setStyle(styleForGeometry(geometryType, {
           stroke: {
             color: DEFAULT_COLOR,
             width: DEFAULT_THICKNESS,
@@ -809,7 +808,7 @@ export default class CreationControl extends IDEE.Control {
         break;
       case 'Polygon':
       case 'MultiPolygon':
-        feature.setStyle(new IDEE.style.Polygon({
+        feature.setStyle(styleForGeometry(geometryType, {
           fill: {
             color: DEFAULT_COLOR,
             opacity: 0.2,

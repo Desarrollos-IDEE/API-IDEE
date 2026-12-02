@@ -267,47 +267,186 @@ const toMapGeometry = (geometry, mapCode) => (geometry && !DEGREE_CODES.includes
   ? { ...geometry, coordinates: reprojectGeometry(geometry.coordinates, mapCode) }
   : geometry);
 
-const toMapFeature = (feature, mapCode) => new window.IDEE.Feature(
-  feature.id,
-  { ...feature, geometry: toMapGeometry(feature.geometry, mapCode) },
-);
+const hasId = (feature) => feature?.id !== undefined && feature?.id !== null;
 
-/** Lleva a una capa recién cargada de su fuente las ediciones que tenía en el mapa anterior. */
-const applyFeatureEdits = (layer, features, mapCode) => {
-  if (!Array.isArray(features)) return;
-  whenLoaded(layer, () => {
+/**
+ * Objetos geográficos de una capa y sus estilos propios como datos planos (GeoJSON en
+ * EPSG:4326 con el estilo serializado en `style`), para llevarlos de una implementación a
+ * otra. El estilo viaja con su objeto: no depende de que el identificador sobreviva a la
+ * recarga de la capa, que en los objetos sin identificador propio cambia en cada carga.
+ */
+class FeatureSnapshot {
+  /**
+   * Estilo propio serializado de un objeto geográfico.
+   *
+   * @param {IDEE.Feature} feature Objeto geográfico.
+   * @returns {Object|undefined} Estilo serializado; undefined si no tiene estilo propio.
+   */
+  static styleOf(feature) {
+    const style = attempt(() => feature.getStyle());
+    if (!(style instanceof StyleFeature)) return undefined;
+    const plain = attempt(() => toPlain(style), DROP);
+    return plain === DROP ? undefined : plain;
+  }
+
+  /**
+   * Indica si algún objeto de la capa tiene estilo propio.
+   *
+   * @param {IDEE.layer.Vector} layer Capa.
+   * @returns {Boolean} Verdadero si alguno lo tiene.
+   */
+  static hasOwnStyles(layer) {
+    return attempt(() => layer.getFeatures()
+      .some((feature) => attempt(() => feature.getStyle()) instanceof StyleFeature), false);
+  }
+
+  /**
+   * Captura los objetos geográficos de una capa con sus estilos propios.
+   *
+   * @param {IDEE.layer.Vector} layer Capa.
+   * @returns {Array<Object>} Objetos capturados.
+   */
+  static capture(layer) {
     const facades = attempt(() => layer.getFeatures(), []);
-    const loaded = geoJSONFeatures(layer);
-    baselines.set(layer, fingerprint(loaded));
-    const hasId = (feature) => feature.id !== undefined && feature.id !== null;
-    const edited = new Map(features.filter(hasId).map((feature) => [String(feature.id), feature]));
-    const matched = new Set();
-    const removed = [];
-    facades.forEach((facade, index) => {
-      const current = loaded[index] || {};
-      const id = attempt(() => facade.getId());
-      const target = id !== undefined && id !== null ? edited.get(String(id)) : undefined;
-      if (!target) {
-        removed.push(facade);
-        return;
-      }
-      matched.add(String(id));
-      if (geometryKey(current.geometry) !== geometryKey(target.geometry)) {
-        attempt(() => facade.setGeometry(toMapGeometry(target.geometry, mapCode)));
-      }
-      if (propertiesKey(current.properties) !== propertiesKey(target.properties)) {
-        const cleared = Object.keys(current.properties || {})
-          .reduce((attributes, key) => ({ ...attributes, [key]: undefined }), {});
-        attempt(() => facade.setAttributes({ ...cleared, ...target.properties }));
+    return geoJSONFeatures(layer).map((feature, index) => {
+      const style = FeatureSnapshot.styleOf(facades[index]);
+      return style ? { ...feature, style } : feature;
+    });
+  }
+
+  /**
+   * Crea con el núcleo actual el objeto geográfico de un objeto capturado, ya con su estilo
+   * propio, para que la capa no le aplique el suyo al añadirlo.
+   *
+   * @param {Object} item Objeto capturado.
+   * @param {String} mapCode Proyección del mapa.
+   * @returns {IDEE.Feature} Objeto geográfico.
+   */
+  static toFeature(item, mapCode) {
+    const { style, ...feature } = item;
+    const facade = new window.IDEE.Feature(
+      feature.id,
+      { ...feature, geometry: toMapGeometry(feature.geometry, mapCode) },
+    );
+    if (style) attempt(() => facade.setStyle(fromPlain(style)));
+    return facade;
+  }
+
+  /**
+   * Añade los objetos capturados a una capa que no tiene fuente propia.
+   *
+   * @param {IDEE.layer.Vector} layer Capa.
+   * @param {Array<Object>} items Objetos capturados.
+   * @param {String} mapCode Proyección del mapa.
+   */
+  static addTo(layer, items, mapCode) {
+    if (!Array.isArray(items) || items.length === 0) return;
+    attempt(() => layer.addFeatures(items.map((item) => FeatureSnapshot.toFeature(item, mapCode))));
+  }
+
+  /**
+   * Lleva los objetos capturados a una capa que vuelve a cargar su fuente: en cuanto carga,
+   * empareja sus objetos con los capturados, cambia en su sitio la geometría, los atributos
+   * y el estilo de los emparejados (así conservan sus estilos de origen, como los del KML),
+   * quita los que ya no estaban y añade los nuevos.
+   *
+   * @param {IDEE.layer.Vector} layer Capa.
+   * @param {Array<Object>} items Objetos capturados.
+   * @param {String} mapCode Proyección del mapa.
+   */
+  static mergeInto(layer, items, mapCode) {
+    if (!Array.isArray(items)) return;
+    whenLoaded(layer, () => {
+      const facades = attempt(() => layer.getFeatures(), []);
+      const geojson = geoJSONFeatures(layer);
+      baselines.set(layer, fingerprint(geojson));
+      const loaded = facades.map((facade, index) => ({
+        facade, id: attempt(() => facade.getId()), feature: geojson[index] || {},
+      }));
+      const { pairs, free } = FeatureSnapshot.match(loaded, items);
+      const removed = [];
+      loaded.forEach(({ facade, feature }, index) => {
+        if (pairs.has(index)) {
+          FeatureSnapshot.update(facade, feature, items[pairs.get(index)], mapCode);
+        } else {
+          removed.push(facade);
+        }
+      });
+      if (removed.length > 0) attempt(() => layer.removeFeatures(removed));
+      FeatureSnapshot.addTo(layer, [...free].map((index) => items[index]), mapCode);
+    });
+  }
+
+  /**
+   * Empareja los objetos cargados con los capturados: primero por identificador, después
+   * por geometría y atributos y, por último, solo por geometría (los atributos que añade
+   * cada implementación al leer un KML no coinciden).
+   *
+   * @param {Array<Object>} loaded Objetos cargados ({ id, feature }).
+   * @param {Array<Object>} items Objetos capturados.
+   * @returns {{pairs: Map<Number, Number>, free: Set<Number>}} Índice capturado de cada
+   * índice cargado e índices capturados sin pareja.
+   */
+  static match(loaded, items) {
+    const pairs = new Map();
+    const free = new Set(items.keys());
+    const byId = new Map(items
+      .flatMap((item, index) => (hasId(item) ? [[String(item.id), index]] : [])));
+    loaded.forEach(({ id }, index) => {
+      const target = hasId({ id }) ? byId.get(String(id)) : undefined;
+      if (target !== undefined && free.has(target)) {
+        pairs.set(index, target);
+        free.delete(target);
       }
     });
-    if (removed.length > 0) attempt(() => layer.removeFeatures(removed));
-    const added = features.filter((feature) => !hasId(feature) || !matched.has(String(feature.id)));
-    if (added.length > 0) {
-      attempt(() => layer.addFeatures(added.map((feature) => toMapFeature(feature, mapCode))));
+    const pairBy = (keyOf) => {
+      const candidates = new Map();
+      free.forEach((target) => {
+        const key = keyOf(items[target]);
+        candidates.set(key, [...(candidates.get(key) || []), target]);
+      });
+      loaded.forEach(({ feature }, index) => {
+        if (pairs.has(index)) return;
+        const target = (candidates.get(keyOf(feature)) || []).find((item) => free.has(item));
+        if (target !== undefined) {
+          pairs.set(index, target);
+          free.delete(target);
+        }
+      });
+    };
+    pairBy((feature) => `${geometryKey(feature.geometry)}|${propertiesKey(feature.properties)}`);
+    pairBy((feature) => geometryKey(feature.geometry));
+    return { pairs, free };
+  }
+
+  /**
+   * Cambia en su sitio un objeto cargado para que quede como el capturado.
+   *
+   * @param {IDEE.Feature} facade Objeto cargado.
+   * @param {Object} current Su GeoJSON en EPSG:4326.
+   * @param {Object} item Objeto capturado.
+   * @param {String} mapCode Proyección del mapa.
+   */
+  static update(facade, current, item, mapCode) {
+    if (geometryKey(current.geometry) !== geometryKey(item.geometry)) {
+      attempt(() => facade.setGeometry(toMapGeometry(item.geometry, mapCode)));
     }
-  });
-};
+    if (propertiesKey(current.properties) !== propertiesKey(item.properties)) {
+      const cleared = Object.keys(current.properties || {})
+        .reduce((attributes, key) => ({ ...attributes, [key]: undefined }), {});
+      attempt(() => facade.setAttributes({ ...cleared, ...item.properties }));
+    }
+    if (item.style) attempt(() => facade.setStyle(fromPlain(item.style)));
+  }
+}
+
+/**
+ * Objetos de una capa cargada desde una fuente que hay que llevar al mapa nuevo: todos si
+ * se ha editado o si alguno tiene estilo propio; ninguno si está como se cargó.
+ */
+const captureSourceFeatures = (layer) => (isEdited(layer) || FeatureSnapshot.hasOwnStyles(layer)
+  ? FeatureSnapshot.capture(layer)
+  : undefined);
 
 const captureLayerState = (layer) => {
   const state = {
@@ -328,8 +467,6 @@ const captureLayerState = (layer) => {
     const predefinedStyles = captureStyleList(layer.predefinedStyles);
     if (predefinedStyles) state.predefinedStyles = predefinedStyles;
   }
-  const featureStyles = captureFeatureStyles(layer);
-  if (featureStyles) state.featureStyles = featureStyles;
   return state;
 };
 
@@ -378,9 +515,13 @@ const captureLayer = (layer) => {
     state: captureLayerState(layer),
   };
   if (key === 'Vector') {
-    entry.features = attempt(() => layer.toGeoJSON().features, []);
-  } else if (isEdited(layer)) {
-    entry.features = geoJSONFeatures(layer);
+    entry.features = FeatureSnapshot.capture(layer);
+  } else if (SOURCE_VECTORS.includes(key)) {
+    const features = captureSourceFeatures(layer);
+    if (features) entry.features = features;
+  } else {
+    const featureStyles = captureFeatureStyles(layer);
+    if (featureStyles) entry.state.featureStyles = featureStyles;
   }
   if (key === 'LayerGroup') {
     entry.children = layer.getLayers().map(captureLayer);
@@ -393,10 +534,11 @@ const captureGeoPackage = (geopackage) => {
   const tables = Object.keys(json.properties?.tables || {}).reduce((states, tableName) => {
     const layer = attempt(() => geopackage.getLayer(tableName), null);
     if (layer) {
+      const features = captureSourceFeatures(layer);
       // eslint-disable-next-line no-param-reassign
-      states[tableName] = captureLayerState(layer);
-      // eslint-disable-next-line no-param-reassign
-      if (isEdited(layer)) states[tableName].features = geoJSONFeatures(layer);
+      states[tableName] = features
+        ? { ...captureLayerState(layer), features }
+        : captureLayerState(layer);
     }
     return states;
   }, {});
@@ -623,8 +765,7 @@ export const restoreState = (state, container) => {
           const layer = geopackage.getLayer(tableName);
           if (!layer) return;
           applyLayerState(layer, tableState, true);
-          applyFeatureEdits(layer, tableState.features, mapCode);
-          applyFeatureStyles(layer, tableState.featureStyles);
+          FeatureSnapshot.mergeInto(layer, tableState.features, mapCode);
           attempt(() => layer.setVisible(tableState.visible !== false));
         });
       });
@@ -637,11 +778,10 @@ export const restoreState = (state, container) => {
   created.forEach(([layer, entry]) => {
     const layerState = entry.state || {};
     applyLayerState(layer, layerState, state.layers.includes(entry));
-    if (entry.key !== 'Vector') {
-      applyFeatureEdits(layer, entry.features, mapCode);
-    } else if (Array.isArray(entry.features) && entry.features.length > 0) {
-      attempt(() => layer.addFeatures(entry.features
-        .map((feature) => toMapFeature(feature, mapCode))));
+    if (entry.key === 'Vector') {
+      FeatureSnapshot.addTo(layer, entry.features, mapCode);
+    } else {
+      FeatureSnapshot.mergeInto(layer, entry.features, mapCode);
     }
     applyFeatureStyles(layer, layerState.featureStyles);
     attempt(() => layer.setVisible(layerState.visible !== false));

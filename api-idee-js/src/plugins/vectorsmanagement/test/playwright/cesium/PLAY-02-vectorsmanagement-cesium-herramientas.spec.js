@@ -207,7 +207,7 @@ const lastFeature = (page) => page.evaluate(() => {
   const feature = features[features.length - 1];
   return {
     geometry: feature.getGeometry(),
-    label: feature.getStyle()?.get('label.text'),
+    label: feature.getStyle()?.get('point.label.text'),
   };
 });
 
@@ -415,6 +415,10 @@ const reopenStyle = async (page) => {
 };
 
 test('Estilo: el de la capa y el de un objeto se aplican y se muestran como en 2D', async ({ page }) => {
+  const warnings = [];
+  page.on('console', (message) => {
+    if (message.type() === 'warning') warnings.push(message.text());
+  });
   const errors = await openCesiumMap(page);
   await chooseFormas(page);
   await page.locator('#m-vectorsmanagement-style').click();
@@ -455,5 +459,8 @@ test('Estilo: el de la capa y el de un objeto se aplican y se muestran como en 2
   await clickAt(page, [-3.7, 40.4]);
   await expect.poll(() => selectedIds(page), WAIT).toEqual(['poligono']);
   await expect(page.locator('#colorSelectorFill')).toHaveValue('#0000ff');
+  expect(await page.evaluate(() => window.formas.getFeatureById('poligono').getStyle()
+    .getOptions().polygon.fill.color)).toBe('#0000ff');
+  expect(warnings.filter((text) => /IDEE\.style\.Point/.test(text))).toEqual([]);
   expect(errors).toEqual([]);
 });

@@ -7,6 +7,7 @@ import togpx from 'togpx';
 import template from '../../templates/download';
 import { getValue } from './i18n/language';
 import { WGS84, reprojectFeatures } from './geometryutils';
+import { featureStyleValue } from './featurestyle';
 
 export default class DownloadControl extends IDEE.Control {
   /**
@@ -90,8 +91,7 @@ export default class DownloadControl extends IDEE.Control {
     const featuresGeoJson = [];
     const textFeatures = [];
     this.layer_.getFeatures().forEach((feature) => {
-      const style = feature.getStyle();
-      if (!style || style.get('label') === undefined) {
+      if (featureStyleValue(feature, 'label') === undefined) {
         featuresGeoJson.push(feature.getGeoJSON());
       } else {
         textFeatures.push(feature);
@@ -124,8 +124,7 @@ export default class DownloadControl extends IDEE.Control {
       const featuresGeoJson = [];
       const textFeatures = [];
       features.forEach((f) => {
-        const style = f.getStyle();
-        if (!style || style.get('label') === undefined) {
+        if (featureStyleValue(f, 'label') === undefined) {
           featuresGeoJson.push(f.getGeoJSON());
         } else {
           textFeatures.push(f);
@@ -155,11 +154,10 @@ export default class DownloadControl extends IDEE.Control {
   getTextFeaturesGeoJSON(features) {
     const textFeaturesGeoJson = features.map((feature) => {
       const featureGeoJson = feature.getGeoJSON();
-      const style = feature.getStyle();
       featureGeoJson.properties = featureGeoJson.properties || {};
-      featureGeoJson.properties.lbl_txt = style.get('label.text') || '';
-      featureGeoJson.properties.lbl_font = style.get('label.font') || '';
-      featureGeoJson.properties.lbl_clr = style.get('label.color') || '';
+      featureGeoJson.properties.lbl_txt = featureStyleValue(feature, 'label.text') || '';
+      featureGeoJson.properties.lbl_font = featureStyleValue(feature, 'label.font') || '';
+      featureGeoJson.properties.lbl_clr = featureStyleValue(feature, 'label.color') || '';
       return featureGeoJson;
     });
     return reprojectFeatures(textFeaturesGeoJson, this.map_.getProjection().code, WGS84);
