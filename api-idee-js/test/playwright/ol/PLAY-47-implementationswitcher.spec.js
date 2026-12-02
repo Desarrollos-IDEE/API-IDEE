@@ -228,11 +228,37 @@ test.describe('IDEE.control.ImplementationSwitcher', () => {
         },
       }));
       places.setOpacity(0.6);
+      await new Promise((resolve) => {
+        const check = () => (places.getFeatures().length > 0 ? resolve() : setTimeout(check, 100));
+        check();
+      });
+      const toMap = (coordinates) => IDEE.utils.reproject(coordinates, 'EPSG:4326', 'EPSG:3857');
+      const a = puntos.getFeatureById('a');
+      a.setGeometry({ type: 'Point', coordinates: toMap([-3.6, 40.5]) });
+      a.setAttributes({ nombre: 'editado' });
+      puntos.addFeatures([new IDEE.Feature('b', {
+        type: 'Feature', geometry: { type: 'Point', coordinates: toMap([-3.8, 40.3]) }, properties: { nombre: 'nuevo' },
+      })]);
+      const hija = window.map.getAllLayerInGroup().find((l) => l.name === 'hija_puntos');
+      hija.removeFeatures([hija.getFeatureById('a')]);
+      hija.addFeatures([new IDEE.Feature('c', {
+        type: 'Feature', geometry: { type: 'Point', coordinates: toMap([-3.5, 40.6]) }, properties: {},
+      })]);
+      places.getFeatures()[0].setAttributes({ title: 'Editado' });
+      places.addFeatures([new IDEE.Feature('p2', {
+        type: 'Feature', geometry: { type: 'Point', coordinates: toMap([1, 1]) }, properties: { title: 'Nuevo' },
+      })]);
     }, { tiles: TILES, dataidee: DATAIDEE, geopackage: GEOPACKAGE });
     const localLayers = () => page.evaluate(() => {
-      const find = (name) => window.map.getLayers().find((l) => l.name === name);
+      const find = (name) => window.map.getLayers().concat(window.map.getAllLayerInGroup())
+        .find((l) => l.name === name);
       const extent = find('recortada').getMaxExtent();
       const places = find('paquete:places');
+      const round = (value) => Math.round(value * 1000) / 1000;
+      const contents = (name, attribute) => (find(name)?.toGeoJSON().features || [])
+        .map((f) => [String(f.id), ...f.geometry.coordinates.slice(0, 2).map(round),
+          f.properties?.[attribute] ?? null])
+        .sort((x, y) => x[0].localeCompare(y[0]));
       return {
         kmz: find('kmz_local').getFeatures().length > 0,
         gpx: find('gpx_local').getFeatures().length > 0,
@@ -243,6 +269,11 @@ test.describe('IDEE.control.ImplementationSwitcher', () => {
         extent: Array.isArray(extent) ? extent.map((value) => Math.round(value)) : extent,
         featureColors: [['puntos', 'a'], ['trazos', 't1']].map(([name, id]) => find(name)
           ?.getFeatureById(id)?.getStyle()?.getOptions()?.point?.fill?.color),
+        edits: {
+          puntos: contents('puntos', 'nombre'),
+          hija: contents('hija_puntos').map(([id]) => id),
+          places: contents('paquete:places', 'title').map((feature) => feature[3]).sort(),
+        },
       };
     });
     const metres = {
@@ -254,6 +285,11 @@ test.describe('IDEE.control.ImplementationSwitcher', () => {
       gpkgOpacity: 0.6,
       extent: [-1113195, 4163881, 556598, 5465442],
       featureColors: ['#654321', '#123456'],
+      edits: {
+        puntos: [['a', -3.6, 40.5, 'editado'], ['b', -3.8, 40.3, 'nuevo']],
+        hija: ['c'],
+        places: ['Editado', 'Nuevo'],
+      },
     };
     await expect.poll(localLayers, { timeout: CHANGE_TIMEOUT }).toEqual(metres);
     const before = await summary(page);
@@ -266,7 +302,29 @@ test.describe('IDEE.control.ImplementationSwitcher', () => {
     await expect.poll(() => contextTokens.length, { timeout: CHANGE_TIMEOUT }).toBeGreaterThan(0);
     let previousRequests = contextTokens.length;
 
+    await page.evaluate(() => {
+      window.guard = { allow: false, asked: 0 };
+      window.map.addPlugin({
+        name: 'guardia',
+        options: {},
+        addTo() {},
+        destroy() {},
+        beforeImplementationChange: () => {
+          window.guard.asked += 1;
+          return Promise.resolve(window.guard.allow);
+        },
+      });
+    });
+    await page.locator('select#m-implementationswitcher-select').selectOption({ index: 1 });
+    await expect.poll(() => page.evaluate(() => window.guard.asked)).toBe(1);
+    await expect(page.locator('select#m-implementationswitcher-select'))
+      .toHaveJSProperty('selectedIndex', 0);
+    expect(await page.evaluate(() => [window.changes.length, window.map.getImplementation()]))
+      .toEqual([0, 'ol']);
+    await page.evaluate(() => { window.guard.allow = true; });
+
     await switchTo(page, 1, 1);
+    expect(await page.evaluate(() => window.guard.asked)).toBe(2);
     await expect.poll(() => contextTokens.length, { timeout: CHANGE_TIMEOUT })
       .toBeGreaterThan(previousRequests);
     previousRequests = contextTokens.length;

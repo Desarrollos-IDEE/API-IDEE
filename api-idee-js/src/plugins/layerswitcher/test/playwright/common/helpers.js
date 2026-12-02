@@ -33,13 +33,21 @@ const DIAGNOSIS_TIMEOUT = 5000;
 
 const readCesiumState = (page) => page.evaluate(() => new Promise((resolve) => {
   const scene = window.mapjs?.getMapImpl()?.scene;
+  const start = performance.now();
   let frames = 0;
-  const countFrame = () => { frames += 1; };
+  let firstFrame;
+  const countFrame = () => {
+    frames += 1;
+    if (firstFrame === undefined) firstFrame = Math.round(performance.now() - start);
+  };
   scene?.postRender.addEventListener(countFrame);
+  scene?.requestRender();
   setTimeout(() => {
     scene?.postRender.removeEventListener(countFrame);
     const requests = typeof Cesium === 'undefined' ? undefined : Cesium.RequestScheduler.statistics;
     resolve({
+      pintaBajoDemanda: scene?.requestRenderMode,
+      msHastaFotogramaPedido: scene ? (firstFrame ?? 'ninguno en 2 s') : 'sin mapa',
       fotogramasEn2s: scene ? frames : 'sin mapa',
       teselasCargadas: scene?.globe?.tilesLoaded,
       peticionesCesiumActivas: requests?.numberOfActiveRequests,

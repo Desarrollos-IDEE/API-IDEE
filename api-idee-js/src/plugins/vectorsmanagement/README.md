@@ -344,6 +344,11 @@ implementación no ofrece una herramienta, su botón se muestra deshabilitado co
 - **DataIDEE**: la zona fija de la sesión es la vista de la cámara. La Z que añaden las
   herramientas 3D solo se envía si la colección ya tiene geometrías 3D; en una colección
   2D se quita antes de guardar.
+- **Cambio de implementación**: las ediciones de las capas cargadas desde una fuente
+  (GeoJSON, KML, GPX, WFS, OGC API y tablas de GeoPackage) se conservan. Si hay una sesión
+  de DataIDEE con cambios sin guardar, el plugin pregunta antes de cambiar si se guardan,
+  se descartan o se cancela el cambio (método `beforeImplementationChange()`, al que llama
+  el control `implementationswitcher`).
 
 Limitaciones:
 

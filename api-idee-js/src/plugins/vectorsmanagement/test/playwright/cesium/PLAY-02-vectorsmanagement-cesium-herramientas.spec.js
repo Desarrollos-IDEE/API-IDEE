@@ -34,9 +34,22 @@ test('Selección con clic y Ctrl para añadir objetos', async ({ page }) => {
   await chooseFormas(page);
   await page.locator('#m-vectorsmanagement-selection').click();
   await settle(page);
+  await page.evaluate(() => {
+    window.selectedEvents = [];
+    window.formas.on(IDEE.evt.SELECT_FEATURES, (features) => {
+      window.selectedEvents.push(features.length);
+    });
+  });
 
   await clickAt(page, [-3.7, 40.4]);
   await expect.poll(() => selectedIds(page), WAIT).toEqual(['poligono']);
+  for (let i = 0; i < 4; i += 1) {
+    // eslint-disable-next-line no-await-in-loop
+    await clickAt(page, [-3.7, 40.4]);
+  }
+  await expect.poll(() => page.evaluate(() => window.selectedEvents), WAIT)
+    .toEqual([1, 1, 1, 1, 1]);
+  expect(await selectedIds(page)).toEqual(['poligono']);
 
   await page.keyboard.down('Control');
   await clickAt(page, [-3.74, 40.4]);

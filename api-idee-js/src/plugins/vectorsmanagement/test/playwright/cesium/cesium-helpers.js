@@ -89,6 +89,8 @@ export const settle = (page) => page.evaluate(() => new Promise((resolve) => {
     if (frames > 3) {
       remove();
       resolve();
+    } else {
+      scene.requestRender();
     }
   });
   scene.requestRender();

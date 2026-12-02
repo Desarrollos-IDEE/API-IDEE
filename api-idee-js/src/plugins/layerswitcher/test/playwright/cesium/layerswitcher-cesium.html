@@ -26,11 +26,15 @@
     <script type="text/javascript">
       // Sin GPU, Cesium pinta por software a la frecuencia de la pantalla y, en máquinas con
       // pocas CPU (el agente de Jenkins tiene 2), deja al navegador sin tiempo para lo demás.
-      // Las pruebas no necesitan esa frecuencia: se limita en todos los mapas de la página.
+      // Las pruebas no necesitan esa frecuencia: en todos los mapas de la página se limita y
+      // el visor solo pinta cuando algo cambia.
       (() => {
         const createMap = IDEE.map;
         IDEE.map = (parameters, options, viewOptions) => createMap(parameters, options, {
-          targetFrameRate: 15, ...viewOptions,
+          targetFrameRate: 15,
+          requestRenderMode: true,
+          maximumRenderTimeChange: Infinity,
+          ...viewOptions,
         });
       })();
     </script>

@@ -27,7 +27,10 @@
       (() => {
         const createMap = IDEE.map;
         IDEE.map = (parameters, options, viewOptions) => createMap(parameters, options, {
-          targetFrameRate: 15, ...viewOptions,
+          targetFrameRate: 15,
+          requestRenderMode: true,
+          maximumRenderTimeChange: Infinity,
+          ...viewOptions,
         });
       })();
     </script>
