@@ -1,11 +1,13 @@
-<div aria-label="Plugin Selection Zoom" role="menuitem"  id="div-contenedor" class="m-plugin-panel-content m-selectionzoom">
+<div aria-label="{{translations.plugin}}" role="menuitem"  id="div-contenedor" class="m-plugin-panel-content m-selectionzoom">
     <div id="m-selectionzoom-previews">
-        {{#each layers}}
-            <div aria-label="{{this.title}}" tabindex="0" role="tab" id="m-selectionzoom-lyr-{{this.id}}" title="{{this.title}}">
+        {{#each views}}
+            <div aria-label="{{this.label}}" tabindex="0" role="tab" id="m-selectionzoom-lyr-{{this.id}}" title="{{this.label}}"{{#unless this.preview}} class="m-selectionzoom-no-preview"{{/unless}}>
+                {{#if this.preview}}
                 <div class="lyr-img-frame">
-                    <img aria-hidden="true" src="{{this.preview}}" alt="{{this.title}}"/>
+                    <img aria-hidden="true" src="{{this.preview}}" alt="{{this.label}}"/>
                 </div>
-                <span aria-hidden="true" title="{{this.title}}">{{this.title}}</span>
+                {{/if}}
+                <span aria-hidden="true" title="{{this.label}}">{{this.label}}</span>
             </div>
         {{/each}}
     </div>

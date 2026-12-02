@@ -42,7 +42,9 @@ export const getRegistry = () => {
       namespaces: {},
       styles: {},
       scripts: [],
-      parked: { layers: [], controls: [], plugins: [] },
+      parked: {
+        layers: [], controls: [], plugins: [], sections: [], geopackages: [],
+      },
       views: {},
     };
   }
@@ -134,33 +136,78 @@ const isInternalLayer = (layer) => INTERNAL_LAYERS.includes(layer.name)
   || (isString(layer.name) && layer.name.endsWith('_attributions'))
   || (layer.displayInLayerSwitcher === false && layer.isBase !== true);
 
-const captureLayer = (layer) => {
-  const key = getClassKey(window.IDEE.layer, layer) || layer.type;
-  const args = Object.values(layer.constructorParameters || {}).slice(0, 3)
-    .map((arg, index) => {
-      const plain = toPlain(arg, index < 2);
-      return plain === DROP ? undefined : plain;
-    });
-  const entry = {
-    key,
-    params: args,
-    state: {
-      visible: attempt(() => layer.isVisible(), true),
-      opacity: attempt(() => layer.getOpacity()),
-      zIndex: attempt(() => layer.getZIndex()),
-      legend: layer.legend,
-      isBase: layer.isBase,
-      displayInLayerSwitcher: layer.displayInLayerSwitcher,
-    },
+const captureStyleList = (styles) => {
+  if (!Array.isArray(styles)) return undefined;
+  const plain = attempt(() => toPlain(styles));
+  return Array.isArray(plain) && plain.length === styles.length ? plain : undefined;
+};
+
+const captureLayerState = (layer) => {
+  const state = {
+    visible: attempt(() => layer.isVisible(), true),
+    opacity: attempt(() => layer.getOpacity()),
+    zIndex: attempt(() => layer.getZIndex()),
+    legend: layer.legend,
+    isBase: layer.isBase,
+    displayInLayerSwitcher: layer.displayInLayerSwitcher,
   };
   if (typeof layer.getStyles === 'function') {
-    entry.state.styles = attempt(() => toPlain(layer.getStyles()));
+    state.styles = attempt(() => toPlain(layer.getStyles()));
   }
   // Los KML y KMZ traen sus propios estilos: no se pisan con el que tengan aplicado
   if (typeof layer.getStyle === 'function' && !['KML', 'KMZ'].includes(layer.type)) {
     const style = attempt(() => layer.getStyle());
-    if (style instanceof Style) entry.state.style = toPlain(style);
+    if (style instanceof Style) state.style = toPlain(style);
+    const predefinedStyles = captureStyleList(layer.predefinedStyles);
+    if (predefinedStyles) state.predefinedStyles = predefinedStyles;
   }
+  return state;
+};
+
+const applyLayerState = (target, layerState, withZIndex) => {
+  const layer = target;
+  attempt(() => {
+    if (layerState.legend !== undefined) layer.legend = layerState.legend;
+  });
+  attempt(() => {
+    if (layerState.displayInLayerSwitcher !== undefined) {
+      layer.displayInLayerSwitcher = layerState.displayInLayerSwitcher;
+    }
+  });
+  if (withZIndex && !layerState.isBase && typeof layerState.zIndex === 'number') {
+    attempt(() => layer.setZIndex(layerState.zIndex));
+  }
+  // La opacidad se aplica después de crear: Cesium toma `opacity: 0` como 1
+  if (typeof layerState.opacity === 'number') attempt(() => layer.setOpacity(layerState.opacity));
+  if (layerState.styles && typeof layer.setStyles === 'function') {
+    attempt(() => layer.setStyles(fromPlain(layerState.styles)));
+  }
+  if (layerState.style && typeof layer.setStyle === 'function') {
+    attempt(() => layer.setStyle(fromPlain(layerState.style)));
+  }
+  if (Array.isArray(layerState.predefinedStyles) && Array.isArray(layer.predefinedStyles)) {
+    attempt(() => {
+      layer.predefinedStyles = fromPlain(layerState.predefinedStyles);
+    });
+  }
+};
+
+const captureLayer = (layer) => {
+  const key = getClassKey(window.IDEE.layer, layer) || layer.type;
+  const parameters = Object.values(layer.constructorParameters || {}).slice(0, 3);
+  const args = parameters.map((arg, index) => {
+    const plain = toPlain(arg, index < 2);
+    return plain === DROP ? undefined : plain;
+  });
+  const contextToken = parameters[2]?.contextToken;
+  if (key === 'DataIDEE' && typeof contextToken === 'function') {
+    args[2] = { ...args[2], contextToken };
+  }
+  const entry = {
+    key,
+    params: args,
+    state: captureLayerState(layer),
+  };
   if (key === 'Vector') {
     entry.features = attempt(() => layer.toGeoJSON().features, []);
   }
@@ -168,6 +215,17 @@ const captureLayer = (layer) => {
     entry.children = layer.getLayers().map(captureLayer);
   }
   return entry;
+};
+
+const captureGeoPackage = (geopackage) => {
+  const json = toPlain(geopackage.toJSON());
+  const tables = Object.keys(json.properties?.tables || {}).reduce((states, tableName) => {
+    const layer = attempt(() => geopackage.getLayer(tableName), null);
+    // eslint-disable-next-line no-param-reassign
+    if (layer) states[tableName] = captureLayerState(layer);
+    return states;
+  }, {});
+  return { json, tables };
 };
 
 const captureSection = (section) => ({
@@ -216,8 +274,10 @@ export const captureState = (map) => {
   const coreControls = Object.values(window.IDEE.control || {})
     .filter((value) => typeof value === 'function' && value.NAME)
     .map((value) => value.NAME);
+  const pluginControls = map.getPlugins().flatMap((plugin) => plugin.controls || []);
   const controls = map.getControls()
-    .filter((control) => !control.parentPlugin && coreControls.includes(control.name))
+    .filter((control) => !control.parentPlugin && !pluginControls.includes(control)
+      && coreControls.includes(control.name))
     .map((control) => ({ name: control.name, options: toPlain(control.options || {}) }));
   const plugins = map.getPlugins().map((plugin) => ({
     key: getClassKey(window.IDEE.plugin, plugin)
@@ -233,14 +293,27 @@ export const captureState = (map) => {
   };
   const layerIds = layers.map(layerId);
   const parkedLayers = registry.parked.layers.filter((entry) => !layerIds.includes(layerId(entry)));
+  const sections = map.getSections().map(captureSection);
+  const packages = geopackages.map(captureGeoPackage);
   return {
     implementation,
     view: getViewState(map),
     bgColorContainer: attempt(() => map.getBGColorContainer()),
     layers: [...layers, ...parkedLayers]
       .sort((a, b) => (a.state.zIndex || 0) - (b.state.zIndex || 0)),
-    sections: map.getSections().map(captureSection),
-    geopackages: geopackages.map((geopackage) => toPlain(geopackage.toJSON())),
+    projection: projection.code,
+    sections: [
+      ...sections,
+      ...(registry.parked.sections || [])
+        .filter((entry) => !sections
+          .some((section) => section.section.title === entry.section.title)),
+    ],
+    geopackages: [
+      ...packages,
+      ...(registry.parked.geopackages || [])
+        .filter((entry) => !packages
+          .some((geopackage) => geopackage.json.name === entry.json.name)),
+    ],
     controls: [
       ...controls,
       ...registry.parked.controls
@@ -252,6 +325,33 @@ export const captureState = (map) => {
         .filter((entry) => !plugins.some((plugin) => plugin.name === entry.name)),
     ],
   };
+};
+
+const DEGREE_CODES = ['EPSG:4326', 'EPSG:4979'];
+const sameUnits = (from, to) => from === to
+  || (DEGREE_CODES.includes(from) && DEGREE_CODES.includes(to));
+
+/** Pasa una extensión [minX, minY, maxX, maxY] de una proyección a otra. */
+const reprojectExtent = (extent, from, to) => {
+  const [minX, minY] = reproject([extent[0], extent[1]], from, to);
+  const [maxX, maxY] = reproject([extent[2], extent[3]], from, to);
+  return [minX, minY, maxX, maxY];
+};
+
+/**
+ * Copia de unos parámetros de capa con su maxExtent en las unidades del mapa nuevo
+ * (OpenLayers suele trabajar en metros y Cesium en grados).
+ */
+const withMapExtent = (params, from, to) => {
+  if (!isObject(params) || !from || sameUnits(from, to)) return params;
+  const { maxExtent } = params;
+  if (!Array.isArray(maxExtent) || maxExtent.length !== 4
+    || !maxExtent.every((value) => Number.isFinite(Number(value)))) {
+    return params;
+  }
+  const source = DEGREE_CODES.includes(from) ? 'EPSG:4326' : from;
+  const target = DEGREE_CODES.includes(to) ? 'EPSG:4326' : to;
+  return { ...params, maxExtent: reprojectExtent(maxExtent.map(Number), source, target) };
 };
 
 /** Pasa los objetos guardados en EPSG:4326 a la proyección del mapa nuevo. */
@@ -278,7 +378,9 @@ export const restoreState = (state, container) => {
   const registry = getRegistry();
   const implementation = getNamespaceImplementation(IDEE);
   const own = registry.views[implementation] || {};
-  const parked = { layers: [], controls: [], plugins: [] };
+  const parked = {
+    layers: [], controls: [], plugins: [], sections: [], geopackages: [],
+  };
   const created = [];
 
   const params = { container: container.id, layers: [], controls: [] };
@@ -299,7 +401,8 @@ export const restoreState = (state, container) => {
   const buildLayer = (entry) => {
     const LayerClass = IDEE.layer[entry.key];
     if (typeof LayerClass !== 'function') throw new Error(`${entry.key} no disponible`);
-    const [userParameters, options, vendorOptions] = fromPlain(entry.params);
+    const [userParameters, options, vendorOptions] = fromPlain(entry.params)
+      .map((values) => withMapExtent(values, state.projection, mapCode));
     let layer;
     if (entry.key === 'LayerGroup' && !isString(userParameters)) {
       const layers = (entry.children || []).map((child) => {
@@ -346,42 +449,29 @@ export const restoreState = (state, container) => {
     try {
       map.addSections(buildSection(entry));
     } catch (error) {
-      // eslint-disable-next-line no-console
-      console.warn('No se pudo recrear la sección', entry.section.title, error);
+      parked.sections.push(entry);
     }
   });
-  state.geopackages.forEach((json) => {
+  (state.geopackages || []).forEach((entry) => {
     try {
-      map.addLayers(fromPlain(json));
+      const geopackage = new IDEE.layer.GeoPackage(fromPlain(entry.json));
+      geopackage.once(IDEE.evt.LOAD_LAYERS, () => {
+        Object.entries(entry.tables || {}).forEach(([tableName, tableState]) => {
+          const layer = geopackage.getLayer(tableName);
+          if (!layer) return;
+          applyLayerState(layer, tableState, true);
+          attempt(() => layer.setVisible(tableState.visible !== false));
+        });
+      });
+      map.addLayers(geopackage);
     } catch (error) {
-      // eslint-disable-next-line no-console
-      console.warn('No se pudo recrear el GeoPackage', json.name, error);
+      parked.geopackages.push(entry);
     }
   });
 
-  created.forEach(([createdLayer, entry]) => {
-    const layer = createdLayer;
+  created.forEach(([layer, entry]) => {
     const layerState = entry.state || {};
-    const isTopLevel = state.layers.includes(entry);
-    attempt(() => {
-      if (layerState.legend !== undefined) layer.legend = layerState.legend;
-    });
-    attempt(() => {
-      if (layerState.displayInLayerSwitcher !== undefined) {
-        layer.displayInLayerSwitcher = layerState.displayInLayerSwitcher;
-      }
-    });
-    if (isTopLevel && !layerState.isBase && typeof layerState.zIndex === 'number') {
-      attempt(() => layer.setZIndex(layerState.zIndex));
-    }
-    // La opacidad se aplica después de crear: Cesium toma `opacity: 0` como 1
-    if (typeof layerState.opacity === 'number') attempt(() => layer.setOpacity(layerState.opacity));
-    if (layerState.styles && typeof layer.setStyles === 'function') {
-      attempt(() => layer.setStyles(fromPlain(layerState.styles)));
-    }
-    if (layerState.style && typeof layer.setStyle === 'function') {
-      attempt(() => layer.setStyle(fromPlain(layerState.style)));
-    }
+    applyLayerState(layer, layerState, state.layers.includes(entry));
     if (Array.isArray(entry.features) && entry.features.length > 0) {
       const inDegrees = mapCode === 'EPSG:4326' || mapCode === 'EPSG:4979';
       const toMapGeometry = (geometry) => (geometry && !inDegrees

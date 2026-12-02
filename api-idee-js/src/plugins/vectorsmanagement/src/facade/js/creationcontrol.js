@@ -4,6 +4,7 @@
 import template from '../../templates/creation';
 import { getValue } from './i18n/language';
 import { renderSnapOptions, getToolSnapOptions } from './snapoptions';
+import openDataIDEEFormDialog from './dataideeformdialog';
 import {
   DRAWING,
   SNAPPING,
@@ -58,6 +59,7 @@ export default class CreationControl extends IDEE.Control {
      * Selected layer
      */
     this.layer_ = null;
+    this.dataideePreviewLayer_ = null;
 
     /**
      * Checks if point drawing tool is active.
@@ -127,7 +129,9 @@ export default class CreationControl extends IDEE.Control {
   active(html) {
     this.template = IDEE.template.compileSync(template, {
       vars: {
+        editingSession: this.managementControl_.isEditingLayer(),
         translations: {
+          editing_edit: getValue('editing_edit'),
           creationLayer: getValue('creationLayer'),
           creationPoint: getValue('creationPoint'),
           creationCoordPoint: getValue('creationCoordPoint'),
@@ -143,10 +147,6 @@ export default class CreationControl extends IDEE.Control {
           triangulo: getValue('triangulo'),
           pentagono: getValue('pentagono'),
           hexagono: getValue('hexagono'),
-          multiplePoint: getValue('multiplePoint'),
-          multipleLine: getValue('multipleLine'),
-          multiplePolygon: getValue('multiplePolygon'),
-          finishMultiple: getValue('finishMultiple'),
         },
       },
     });
@@ -154,11 +154,8 @@ export default class CreationControl extends IDEE.Control {
     this.initializeLayers();
     this.addEvents();
     this.managementControl_.accessibilityTab(this.template);
+    this.managementControl_.mountEditingSection(this.template);
     this.managementControl_.updateEditingAvailability();
-    this.template.querySelector('#multipointdrawing').addEventListener('click', this.onMultiPointSelected.bind(this));
-    this.template.querySelector('#multilinedrawing').addEventListener('click', this.onMultiLineSelected.bind(this));
-    this.template.querySelector('#multipolygondrawing').addEventListener('click', this.onMultiPolygonSelected.bind(this));
-    this.template.querySelector('#finishmultipledrawing').addEventListener('click', this.onFinishMultipleSelected.bind(this));
   }
 
   /**
@@ -198,51 +195,77 @@ export default class CreationControl extends IDEE.Control {
     this.template.querySelector('#figuresSelector').addEventListener('change', (e) => this.getImpl().changeFigure(e));
   }
 
-  startMultipleGeometry(multipleType, drawType) {
-    this.deactivateDrawing();
-    this.multipleGeometryType_ = multipleType;
-    this.multipleCoordinates_ = [];
-    this.template.querySelector('#multiple-drawing-status').textContent = getValue('multiple_start_status');
-    this.template.querySelector('#finishmultipledrawing').hidden = false;
-    const drawing = {
-      Point: { flag: 'isPointActive', button: 'multipointdrawing' },
-      LineString: { flag: 'isLineActive', button: 'multilinedrawing' },
-      Polygon: { flag: 'isPolygonActive', button: 'multipolygondrawing' },
-    }[drawType];
-    this[drawing.flag] = true;
-    this.geometry = drawType;
-    this.template.querySelector(`#${drawing.button}`).classList.add('activated');
-    this.getImpl().addDrawInteraction(
-      this.geometry,
-      getToolSnapOptions(this.geometry, this.managementControl_.snapOptions),
-    );
+  suspendDrawingForAttributeForm_() {
+    if (this.isFigureActive) this.getImpl().removeFigureDrawInteraction();
+    else this.getImpl().removeDrawInteraction();
+    this.template.querySelectorAll('.activated').forEach((button) => button.classList.remove('activated'));
+    this.managementControl_.removeSelectedFeatures();
+    this.isPointActive = false;
+    this.isLocatedPointActive = false;
+    this.isLineActive = false;
+    this.isPolygonActive = false;
+    this.isTextActive = false;
+    this.isFigureActive = false;
   }
 
-  onMultiPointSelected() { this.startMultipleGeometry('MultiPoint', 'Point'); }
-
-  onMultiLineSelected() { this.startMultipleGeometry('MultiLineString', 'LineString'); }
-
-  onMultiPolygonSelected() { this.startMultipleGeometry('MultiPolygon', 'Polygon'); }
-
-  onFinishMultipleSelected() { this.finishMultipleGeometry(); }
-
-  finishMultipleGeometry() {
-    if (!this.multipleCoordinates_?.length) {
-      this.template.querySelector('#multiple-drawing-status').textContent = getValue('multiple_no_parts');
+  setDrawingSourceForCurrentMode_() {
+    if (!this.managementControl_.hasActiveEditingSession()) {
+      this.getImpl().setLayer(this.layer_);
       return;
     }
-    this.feature = this.getImpl()
-      .createMultiGeometryFeature(this.multipleGeometryType_, this.multipleCoordinates_);
-    this.geometry = this.multipleGeometryType_;
-    this.addAttributesToFeature();
-    if (!this.validateNewFeature_(this.feature)) return;
-    const isAddedAndSelected = this.addAndSelectFeature(this.feature);
-    this.getImpl().clearVectorSource();
-    this.multipleGeometryType_ = null;
-    this.multipleCoordinates_ = [];
-    this.template.querySelector('#multiple-drawing-status').textContent = isAddedAndSelected ? getValue('multiple_done') : '';
-    this.template.querySelector('#finishmultipledrawing').hidden = true;
-    this.deactivateDrawing();
+    if (!this.dataideePreviewLayer_) {
+      this.dataideePreviewLayer_ = new IDEE.layer.Vector({
+        extract: false,
+        name: 'dataidee-creation-preview',
+      }, { displayInLayerSwitcher: false });
+      this.map_.addLayers(this.dataideePreviewLayer_);
+      this.dataideePreviewLayer_.setZIndex(1044);
+    }
+    this.getImpl().setLayer(this.dataideePreviewLayer_);
+  }
+
+  clearDataIDEEPreview_() {
+    if (this.dataideePreviewLayer_) {
+      this.dataideePreviewLayer_.getImpl().getLayer().getSource().clear(true);
+    }
+    this.setDrawingSourceForCurrentMode_();
+  }
+
+  openDataIDEECreationForm_(drawn) {
+    const feature = this.toEditingGeometry_(drawn);
+    this.suspendDrawingForAttributeForm_();
+    const opened = openDataIDEEFormDialog({
+      session: this.managementControl_.getActiveEditingSession(),
+      unavailableReason: this.managementControl_.getEditingCapabilities()?.form?.reason,
+      feature,
+      mode: 'create',
+      onApplied: (applied) => {
+        this.clearDataIDEEPreview_();
+        this.layer_.addFeatures(applied);
+      },
+      onCancelled: () => this.clearDataIDEEPreview_(),
+    });
+    if (!opened) this.clearDataIDEEPreview_();
+  }
+
+  /**
+   * Feature with the geometry type that the layer of the session stores: a drawn point, line
+   * or polygon becomes a single-part multipoint, multiline or multipolygon when its
+   * collection only accepts the multipart type. The preview keeps the drawn feature, which
+   * has the same shape, until the form is applied or cancelled.
+   * @private
+   * @function
+   * @param {IDEE.Feature} feature Drawn feature
+   * @returns {IDEE.Feature} Feature to create
+   */
+  toEditingGeometry_(feature) {
+    const type = feature.getGeometry().type;
+    const editingType = this.managementControl_.getEditingGeometryType(type);
+    if (!editingType || editingType === type) return feature;
+    return this.getImpl().createMultiGeometryFeature(
+      editingType,
+      [this.getImpl().getFeatureCoordinates(feature)],
+    );
   }
 
   /**
@@ -301,7 +324,14 @@ export default class CreationControl extends IDEE.Control {
       if (!Number.isNaN(parsedX) && !Number.isNaN(parsedY)) {
         const coordinates = [parsedX, parsedY];
         this.feature = this.getImpl().createPointFeature(coordinates, srs);
-        this.addAndSelectFeature(this.feature);
+        if (this.managementControl_.hasActiveEditingSession()) {
+          this.setDrawingSourceForCurrentMode_();
+          this.getImpl().addFeatureToVectorSource(this.feature);
+          this.geometry = 'Point';
+          this.openDataIDEECreationForm_(this.feature);
+        } else {
+          this.addAndSelectFeature(this.feature);
+        }
         this.map_.setCenter(this.getImpl().getFeatureCoordinates(this.feature));
         // this.setFeatureStyle(this.feature, 'Point');
       } else {
@@ -370,13 +400,6 @@ export default class CreationControl extends IDEE.Control {
    * @api
    */
   deactivateDrawing() {
-    if (this.multipleGeometryType_) {
-      this.multipleGeometryType_ = null;
-      this.multipleCoordinates_ = [];
-      this.getImpl().clearVectorSource();
-      this.template.querySelector('#finishmultipledrawing').hidden = true;
-      this.template.querySelector('#multiple-drawing-status').textContent = '';
-    }
     if (this.isPointActive || this.isLocatedPointActive || this.isLineActive
       || this.isPolygonActive || this.isTextActive || this.isFigureActive) {
       if (this.isLocatedPointActive) {
@@ -442,6 +465,16 @@ export default class CreationControl extends IDEE.Control {
    * @param {String} geometry - clicked button geometry type
    */
   geometryBtnClick(geometry) {
+    const buttonId = {
+      Point: 'pointdrawing',
+      LocatedPoint: 'pointlocateddrawing',
+      LineString: 'linedrawing',
+      Polygon: 'polygondrawing',
+      Figure: 'figuredrawing',
+      Text: 'textdrawing',
+    }[geometry];
+    const button = this.template.querySelector(`#${buttonId}`);
+    if (!button || button.hidden || button.disabled) return;
     switch (geometry) {
       case 'Point':
         this.activationManager('isPointActive', 'pointdrawing', geometry);
@@ -462,6 +495,11 @@ export default class CreationControl extends IDEE.Control {
         this.activationManager('isTextActive', 'textdrawing', 'Point');
         break;
       default:
+    }
+
+    if (this.isPointActive || this.isLocatedPointActive || this.isLineActive
+      || this.isPolygonActive || this.isFigureActive || this.isTextActive) {
+      this.setDrawingSourceForCurrentMode_();
     }
 
     const tool = this.isFigureActive ? 'Figure' : this.geometry;
@@ -519,7 +557,7 @@ export default class CreationControl extends IDEE.Control {
    */
   setLayer(layer) {
     this.layer_ = layer;
-    this.getImpl().setLayer(layer);
+    this.clearDataIDEEPreview_();
   }
 
   /**
@@ -543,15 +581,6 @@ export default class CreationControl extends IDEE.Control {
    * @param {{feature: IDEE.Feature}} event - feature drawn by the implementation
    */
   onDraw(event) {
-    if (this.multipleGeometryType_) {
-      const coordinates = this.getImpl().getFeatureCoordinates(event.feature);
-      if (this.multipleGeometryType_ === 'MultiPoint') {
-        this.multipleCoordinates_.push(coordinates);
-      } else this.multipleCoordinates_.push(coordinates);
-      this.template.querySelector('#multiple-drawing-status').textContent = getValue('multiple_part_count')
-        .replace('{count}', String(this.multipleCoordinates_.length));
-      return;
-    }
     // const lastFeature = this.feature;
     this.hideTextPoint();
     this.feature = event.feature;
@@ -569,29 +598,12 @@ export default class CreationControl extends IDEE.Control {
     } /* else {
       this.setFeatureStyle(this.feature, this.geometry);
     } */
-    this.addAttributesToFeature();
-    if (!this.validateNewFeature_(this.feature)) {
-      this.deactivateDrawing();
+    if (this.managementControl_.hasActiveEditingSession()) {
+      this.openDataIDEECreationForm_(this.feature);
       return;
     }
+    this.addAttributesToFeature();
     this.addAndSelectFeature(this.feature);
-  }
-
-  /**
-   * Validates a new feature against the active editing session, if any.
-   * @private
-   * @function
-   * @param {IDEE.Feature} feature
-   * @returns {Boolean} true if there is no session or the feature is valid
-   */
-  validateNewFeature_(feature) {
-    if (!this.managementControl_.hasActiveEditingSession()) return true;
-    const values = {};
-    this.managementControl_.getEditingFields()
-      .querySelectorAll('#m-vectorsmanagement-editing-fields input').forEach((input) => {
-        values[input.name] = input.value;
-      });
-    return this.managementControl_.prepareNewFeature(feature, values);
   }
 
   /**
@@ -639,6 +651,10 @@ export default class CreationControl extends IDEE.Control {
   onDrawFigure(event) {
     this.feature = event.feature;
     this.geometry = this.feature.getGeometry().type;
+    if (this.managementControl_.hasActiveEditingSession()) {
+      this.openDataIDEECreationForm_(this.feature);
+      return;
+    }
     this.addAttributesToFeature();
     this.addAndSelectFeature(this.feature);
   }
@@ -769,7 +785,13 @@ export default class CreationControl extends IDEE.Control {
    * @function
    * @api stable
    */
-  destroy() {}
+  destroy() {
+    if (this.dataideePreviewLayer_) {
+      this.dataideePreviewLayer_.getImpl().getLayer().getSource().clear(true);
+      this.map_.getMapImpl().removeLayer(this.dataideePreviewLayer_.getImpl().getLayer());
+      this.dataideePreviewLayer_ = null;
+    }
+  }
 
   /**
    * This function is called on the control activation

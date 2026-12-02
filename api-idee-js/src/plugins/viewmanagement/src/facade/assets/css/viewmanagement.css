@@ -46,3 +46,17 @@
 #m-predefinedzoom-panel>.m-predefinedzoom-button-container>span:hover {
     color: var(--idee-color-links);
 }
+
+.m-viewmanagement-dragbox {
+    position: absolute;
+    pointer-events: none;
+    border: 2px dashed var(--idee-color-primary);
+    background-color: rgba(255, 255, 255, 0.3);
+    box-sizing: border-box;
+}
+
+.m-viewmanagement-errors {
+    margin: 0;
+    padding-left: 1.25rem;
+    text-align: left;
+}

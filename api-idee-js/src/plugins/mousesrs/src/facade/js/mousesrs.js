@@ -114,7 +114,7 @@ export default class MouseSRS extends IDEE.Plugin {
     this.utmDecimalDigits = options.utmDecimalDigits;
 
     /**
-     * Activate viewing z value
+     * Activate viewing z value. In 3D (Cesium) the Z value is always shown.
      * @private
      * @type {boolean}
      * @default false
@@ -223,7 +223,7 @@ export default class MouseSRS extends IDEE.Plugin {
    * @api
    */
   getAPIRest() {
-    return `${this.name}=${this.position}*${this.order}*${this.tooltip}*${this.srs}*${this.label}*${this.precision}*${this.geoDecimalDigits}*${this.utmDecimalDigits}*${this.activeZ}*${this.helpUrl}*${this.epsgFormat}*${this.mode}*${this.coveragePrecissions}`;
+    return `${this.name}=${IDEE.utils.serializeUrlParams(this.options)}`;
   }
 
   /**
@@ -260,6 +260,8 @@ export default class MouseSRS extends IDEE.Plugin {
               help6: getValue('textHelp.help6'),
               help7: getValue('textHelp.help7'),
               help8: getValue('textHelp.help8'),
+              help9: getValue('textHelp.help9'),
+              utmZone: getValue('textHelp.utm_zone'),
             },
           },
         });

@@ -4,11 +4,12 @@ window.IDEE.plugin.MouseSRS = MouseSRS;
 
 IDEE.language.setLang('es');
 
-const map = IDEE.map({
+const is3D = IDEE.impl.Map.prototype.getImplementation() === 'cesium';
+
+let map = IDEE.map({
   container: 'mapjs',
-  projection: 'EPSG:3857',
-  center: [-443729, 4860856],
-  controls: ['scale', "rotate*position='left'"],
+  ...(is3D ? { center: [-3.9862, 40.0004] } : { projection: 'EPSG:3857', center: [-443729, 4860856] }),
+  controls: ['scale', "rotate*position='left'", 'implementationswitcher'],
   zoom: 8,
 });
 window.map = map;
@@ -16,7 +17,7 @@ window.map = map;
 let mp = null;
 
 const createPlugin = (options) => {
-  mp = new MouseSRS(options);
+  mp = new IDEE.plugin.MouseSRS(options);
   window.mp = mp;
   map.addPlugin(mp);
 };
@@ -24,6 +25,13 @@ const createPlugin = (options) => {
 const removePlugin = () => {
   if (mp) map.removePlugins(mp);
 };
+
+window.addEventListener('idee:implementationchange', ({ detail }) => {
+  map = detail.map;
+  window.map = map;
+  mp = map.getPlugins().find((plugin) => plugin.name === 'mousesrs') || null;
+  window.mp = mp;
+});
 
 const removeButton = document.getElementById('removeButton');
 removeButton.addEventListener('click', () => { removePlugin(); });

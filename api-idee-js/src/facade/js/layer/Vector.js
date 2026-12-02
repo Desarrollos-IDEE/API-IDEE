@@ -5,7 +5,7 @@ import VectorImpl from 'impl/layer/Vector';
 import { geojsonTo4326 } from 'impl/util/Utils';
 import projAPI from 'impl/projections';
 import {
-  isUndefined, isArray, isNullOrEmpty, isString, normalize, modifySVG, isObject,
+  isUndefined, isArray, isNullOrEmpty, isString, normalize, modifySVG, isObject, isBoolean,
 } from '../util/Utils';
 import Exception from '../exception/exception';
 import LayerBase from './Layer';
@@ -17,6 +17,7 @@ import StyleCluster from '../style/Cluster';
 import * as EventType from '../event/eventtype';
 import { getValue } from '../i18n/language';
 import Generic from '../style/Generic';
+import { normalizeElevation } from '../scene/options';
 
 // Conserva el contenido editable, sin estilos ni filtros de representación.
 const autoRefreshSnapshots = new WeakMap();
@@ -82,6 +83,18 @@ class Vector extends LayerBase {
    * - height: Define la altura del objeto geográfico. Puede ser un número o una propiedad.
    *   Si se define la altura será constante para todos los puntos del objeto geográfico.
    *   Solo disponible para Cesium.
+   * - elevation: Colocación en altura de los objetos geográficos en 3D (Cesium). Objeto
+   *   { mode, offset, heightSystem } o solo el nombre del modo. También se puede definir en
+   *   el estilo (point, line o polygon), que prevalece, y en cada tabla de un GeoPackage.
+   *   OpenLayers lo ignora al dibujar y la Z de los datos se conserva.
+   *   - mode: "auto" (por defecto: las geometrías 2D se pegan al terreno y las 3D usan su
+   *     cota), "clamp" (todo pegado al terreno), "absolute" (cota sobre el elipsoide) o
+   *     "relative" (cota sobre el terreno; las líneas, que Cesium no puede colocar sobre el
+   *     terreno, usan la cota como absoluta).
+   *   - offset: Desplazamiento vertical en metros. Por defecto 0. No se aplica con "clamp".
+   *   - heightSystem: "ellipsoid" (por defecto) o "geoid" (la cota es ortométrica y se
+   *     convierte con la rejilla de IDEE.config.GEOID_GRID_URL; sin rejilla, avisa y se usa
+   *     el elipsoide).
    * @param {Object} implParam Valores de la implementación por defecto.
    * @param {Object} vendorOptions Opciones para la biblioteca base. Ejemplo vendorOptions:
    * <pre><code>
@@ -107,6 +120,12 @@ class Vector extends LayerBase {
 
     const optionsVars = options;
 
+    const elevation = !isUndefined(optionsVars.elevation) ? optionsVars.elevation
+      : (isObject(parameters) && parameters.elevation) || undefined;
+    if (!isUndefined(elevation)) {
+      normalizeElevation(elevation);
+    }
+
     if (typeof parameters !== 'string') {
       optionsVars.maxExtent = (parameters.maxExtent) ? parameters.maxExtent : options.maxExtent;
       optns.maxExtent = optionsVars.maxExtent;
@@ -118,8 +137,16 @@ class Vector extends LayerBase {
       Exception(getValue('exception').vectorlayer_method);
     }
     const impl = implParam || new VectorImpl(optionsVars, vendorOptions);
+    if (!isUndefined(elevation)) impl.elevation = elevation;
     // calls the super constructor
     super(optns, impl);
+
+    /**
+     * Colocación en altura de los objetos geográficos en 3D.
+     * @private
+     * @type {Object|String|undefined}
+     */
+    this.elevation_ = elevation;
     this.constructorParameters = {
       parameters, options, vendorOptions, implParam,
     };
@@ -541,10 +568,31 @@ class Vector extends LayerBase {
         }
         style.apply(this, applyToFeature);
         this.style_ = style;
+        this.warnUnsupportedStyleProperties_(style);
         this.fire(EventType.CHANGE_STYLE, [style, this]);
       }
     }
     this.fire(EventType.CHANGE_STYLE, [style, this]);
+  }
+
+  /**
+   * Avisa una sola vez por capa y propiedad de las propiedades del estilo que la
+   * implementación no puede representar.
+   *
+   * @function
+   * @private
+   * @param {IDEE.Style} style Estilo aplicado.
+   */
+  warnUnsupportedStyleProperties_(style) {
+    this.warnedStyleProperties_ = this.warnedStyleProperties_ || new Set();
+    const properties = this.getUnsupportedStyleProperties(style)
+      .filter((property) => !this.warnedStyleProperties_.has(property));
+    if (properties.length === 0) return;
+    properties.forEach((property) => this.warnedStyleProperties_.add(property));
+    // eslint-disable-next-line no-console
+    console.warn(getValue('exception').unsupported_style_properties
+      .replace('{layer}', this.name)
+      .replace('{properties}', properties.join(', ')));
   }
 
   /**
@@ -569,6 +617,27 @@ class Vector extends LayerBase {
   clearStyle() {
     this.setStyle(null);
     this.getFeatures().forEach((feature) => feature?.clearStyle?.());
+  }
+
+  /**
+   * Este método devuelve las propiedades de un estilo que la implementación
+   * actual no puede representar en esta capa (p. ej., el trazo discontinuo en
+   * Cesium). El estilo se puede aplicar igualmente: esas propiedades se omiten.
+   *
+   * @function
+   * @public
+   * @param {IDEE.Style} style Estilo que se quiere comprobar.
+   * @returns {Array<String>} Propiedades no representables
+   * ("geometría.propiedad", p. ej. "line.stroke.linedash"). Vacío si todas
+   * se pueden representar.
+   * @api
+   */
+  getUnsupportedStyleProperties(style) {
+    const impl = this.getImpl();
+    if (isNullOrEmpty(style) || typeof impl.getUnsupportedStyleProperties !== 'function') {
+      return [];
+    }
+    return impl.getUnsupportedStyleProperties(style) || [];
   }
 
   /**
@@ -704,6 +773,62 @@ class Vector extends LayerBase {
         },
       },
       features: geojsonTo4326(featuresAsJSON, code),
+    };
+  }
+
+  /**
+   * Este método devuelve la cadena de carga REST de la capa. Las capas vectoriales
+   * sin origen remoto se comparten como una capa GeoJSON con sus objetos geográficos.
+   *
+   * @function
+   * @returns {String|null} Cadena REST; null si la capa no está en un mapa.
+   * @api
+   */
+  getRestLayer() {
+    const containerRestLayer = this.getContainerRestLayer_();
+    if (!isNullOrEmpty(containerRestLayer)) {
+      return containerRestLayer;
+    }
+    if (isNullOrEmpty(this.map_)) {
+      return null;
+    }
+    const source = this.toGeoJSON();
+    source.crs = { type: 'name', properties: { name: 'EPSG:4326' } };
+    return this.formatRestLayer_({
+      ...this.getRestVectorParameters_(null),
+      url: undefined,
+      source,
+    }, LayerType.GeoJSON);
+  }
+
+  /**
+   * Este método devuelve los parámetros REST comunes a las capas vectoriales.
+   * El estilo predeterminado del tipo no se comparte: la capa lo aplica al reconstruirse.
+   * - ⚠️ Advertencia: Este método no debe ser llamado por el usuario.
+   *
+   * @function
+   * @param {Object|null} defaultStyle Estilo predeterminado; null lo comparte siempre.
+   * @returns {Object} Parámetros vectoriales de la capa.
+   * @public
+   */
+  getRestVectorParameters_(
+    defaultStyle = this.constructor.DEFAULT_OPTS_STYLE || this.constructor.DEFAULT_OPTIONS_STYLE,
+  ) {
+    let style;
+    try {
+      style = this.getStyle()?.serialize();
+      if (!isNullOrEmpty(defaultStyle) && style === new Generic(defaultStyle).serialize()) {
+        style = undefined;
+      }
+    } catch (error) {
+      style = undefined;
+    }
+    return {
+      extract: isBoolean(this.extract) ? this.extract : undefined,
+      template: isString(this.template) ? this.template : undefined,
+      infoEventType: this.infoEventType !== 'click' ? this.infoEventType : undefined,
+      style,
+      elevation: this.elevation_,
     };
   }
 }

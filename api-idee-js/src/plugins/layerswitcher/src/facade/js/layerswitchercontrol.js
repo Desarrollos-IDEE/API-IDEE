@@ -28,14 +28,24 @@ import {
 import { getValue } from './i18n/language';
 import ogcModeTemplate from '../../templates/ogcmode';
 import generateSortable from './sortable';
-import { parseOGCAPIUrl, isCollectionsPath, isSameService } from './ogcapi/ogcapiurl';
+import LayerStyles from './layerStyles';
+import SLDFileLoader from './sldFileLoader';
+import StyleDialog from './styleDialog';
+import {
+  parseOGCAPIUrl, isCollectionsPath, isSameService, isDataFileUrl,
+} from './ogcapi/ogcapiurl';
 import detectOGCAPIFeatures from './ogcapi/ogcapidetector';
+import DataIDEEService, {
+  DATAIDEE_FOUND, DATAIDEE_PROTECTED, DATAIDEE_NOT_FOUND, DATAIDEE_UNREACHABLE,
+  DATAIDEE_COLLECTIONS_ERROR, DATAIDEE_URL_BASE, DATAIDEE_URL_OGC, getDataIDEEPathKind,
+} from './ogcapi/dataideeservice';
 import {
   createOGCAPIModes, getModeByLayerType, MODE_STANDARD, MODE_DATAIDEE,
 } from './ogcapi/ogcapimodes';
 import TokenStore from './auth/tokenstore';
 import DataIDEEAuthManager, { AUTH_LOCKED, AUTH_UNLOCKED } from './auth/authmanager';
 import AuthButton from './auth/authbutton';
+import createLayoutManager from './geopackagelayout/createlayoutmanager';
 import {
   TRANSLATIONS_INFO_LAYER,
   TRANSLATIONS_OGCAPIFEATURES_WMS_WMTS,
@@ -155,6 +165,8 @@ export default class LayerswitcherControl extends IDEE.Control {
     // Añadir control de estilos
     this.isStyle = false;
 
+    this.isSLD = false;
+
     // Añadir control eliminar
     this.isDelete = false;
 
@@ -209,14 +221,30 @@ export default class LayerswitcherControl extends IDEE.Control {
     // Botón de sesión del servicio OGC API abierto
     this.authButton_ = undefined;
 
-    // Servicios OGC API cuyas colecciones exigen autenticación
-    this.protectedOGCServices_ = new Set();
+    // Servicios OGC API identificados como DataIDEE al abrirlos: sus colecciones
+    // exigen autenticación o publican la API de autenticación de DataIDEE
+    this.dataIDEEServices_ = new Set();
+    // Colecciones leídas al detectar el último servicio OGC API: { root, json }
+    this.ogcPrefetch_ = null;
 
     // Capas DataIDEE con aviso de no autorizado registrado
     this.watchedDataIDEELayers_ = new WeakSet();
 
     // Identificador de la última petición de colecciones
     this.ogcRequestId_ = 0;
+
+    this.renderRevision_ = 0;
+
+    this.layerStyles_ = new LayerStyles({
+      getServices: () => this.getPrechargedServices(),
+      matchesUrl: (serviceUrl, layerUrl) => this.checkUrls(serviceUrl, layerUrl),
+      getToolsSupport: (layer) => this.getImpl().getLayerToolsSupport(layer),
+    });
+
+    this.styleDialog_ = new StyleDialog({
+      layerStyles: this.layerStyles_,
+      loader: new SLDFileLoader({ layerStyles: this.layerStyles_ }),
+    });
   }
 
   // Esta función crea la vista
@@ -240,6 +268,9 @@ export default class LayerswitcherControl extends IDEE.Control {
       }
       if (tool === 'style') {
         this.isStyle = true;
+      }
+      if (tool === 'sld') {
+        this.isSLD = true;
       }
       if (tool === 'delete') {
         this.isDelete = true;
@@ -284,6 +315,12 @@ export default class LayerswitcherControl extends IDEE.Control {
     map.on(IDEE.evt.COMPLETED, () => {
       this.refreshPanel_();
     });
+
+    this.geopackageLayout_ = createLayoutManager(map, {
+      onChange: () => this.refreshPanel_(),
+      order: this.order,
+    });
+    this.geopackageLayout_.start();
 
     return new Promise((success) => {
       this.getTemplateVariables(map).then((templateVars) => {
@@ -402,11 +439,17 @@ export default class LayerswitcherControl extends IDEE.Control {
       isZoom: this.isZoom,
       isInformation: this.isInformation,
       isStyle: this.isStyle,
+      isSLD: this.isSLD,
       isDelete: this.isDelete,
       displayLabel: !this.displayLabel,
       isAddLayers: !this.isAddLayers,
       isStatusLayers: !this.isStatusLayers,
     };
+  }
+
+  // Indica si el diálogo de estilos de la capa ofrece la carga de estilos SLD
+  canUploadSLD_(layer) {
+    return this.isSLD && this.layerStyles_.supportsClientStyles(layer);
   }
 
   // Esta función monta objeto con propiedades de la capa para la plantilla
@@ -416,22 +459,10 @@ export default class LayerswitcherControl extends IDEE.Control {
       && !IDEE.utils.isNullOrEmpty(layer.capabilitiesMetadata?.abstract);
 
     return new Promise((success) => {
-      let hasStyles = (Array.isArray(layer.capabilitiesMetadata?.style)
-        && layer.capabilitiesMetadata.style.length > 1)
-        || ((layer instanceof IDEE.layer.Vector || layer instanceof IDEE.layer.GeoTIFF)
-          && !IDEE.utils.isNullOrEmpty(layer.predefinedStyles)
-          && layer.predefinedStyles.length > 1);
-      if (layer.type === 'KML' || layer.type === 'KMZ') {
-        if (layer.options === null) {
-          hasStyles = false;
-        } else if (layer.options.extractStyles
-          || IDEE.utils.isUndefined(layer.options.extractStyles)) {
-          hasStyles = false;
-        }
-      }
+      const styleTool = (this.isStyle && this.layerStyles_.hasAlternatives(layer))
+        || this.canUploadSLD_(layer);
       // Herramientas que la implementación no admite para esta capa
       const toolsSupport = this.getImpl().getLayerToolsSupport(layer) || {};
-      if (toolsSupport.style === false) hasStyles = false;
       const layerVarTemplate = {
         transparencySupported: toolsSupport.transparency !== false,
         zoomSupported: toolsSupport.zoom !== false,
@@ -446,7 +477,7 @@ export default class LayerswitcherControl extends IDEE.Control {
         checkedLayer: layer.checkedLayer || 'false',
         opacity: layer.getOpacity(),
         metadata: hasMetadata,
-        hasStyles,
+        styleTool,
       };
       success(layerVarTemplate);
     });
@@ -471,7 +502,7 @@ export default class LayerswitcherControl extends IDEE.Control {
       checkedLayer: visible ? 'true' : 'false',
       opacity: 1,
       metadata: false,
-      hasStyles: false,
+      styleTool: false,
     });
   }
 
@@ -609,12 +640,16 @@ export default class LayerswitcherControl extends IDEE.Control {
 
   // Esta función renderiza la plantilla
   async render() {
+    this.renderRevision_ += 1;
+    const revision = this.renderRevision_;
+    const isLatest = () => revision === this.renderRevision_;
     const showLayers = this.map_.getLayers().findIndex((layer) => {
       return layer.isBase === false && layer.displayInLayerSwitcher;
     }) > -1 || this.map_.getSections().length > 0;
 
     if (showLayers) {
       const templateVars = await this.getTemplateVariables(this.map_);
+      if (!isLatest()) return;
 
       const html = IDEE.template.compileSync(templateAux, {
         vars: templateVars,
@@ -626,6 +661,7 @@ export default class LayerswitcherControl extends IDEE.Control {
       content.innerHTML = html.innerHTML;
       await this.generateTemplateLayerGroup(content);
       await this.generateTemplateSection(content);
+      if (!isLatest()) return;
       const ulContainer = content.querySelector('.layerswitcher-ul-layers');
       if (ulContainer !== null) this.orderLayers(ulContainer);
 
@@ -703,7 +739,10 @@ export default class LayerswitcherControl extends IDEE.Control {
         // ? Zoom a la capa
         eventIconTarget(layer, this.map_, this.order, evt, this.getImpl());
         // ? Cambiar estilo de la capa
-        styleLayers(layer, this.order, evt);
+        styleLayers(layer, evt, this.styleDialog_, {
+          order: this.order,
+          canUpload: this.canUploadSLD_(layer),
+        });
 
         // ? Información de la capa
         if (evt.target.className.indexOf('g-cartografia-btn-layerswitcher-info') > -1) {
@@ -1288,7 +1327,8 @@ export default class LayerswitcherControl extends IDEE.Control {
             return this.openFileFromUrl(fileUrl, 'gpkg');
           }
           this.showLoading();
-          if (isCollectionsPath(url)) {
+          const dataIDEEKind = this.getDataIDEEUrlKind_(url);
+          if (isCollectionsPath(url) || dataIDEEKind === DATAIDEE_URL_OGC) {
             this.openOGCAPIService_(url).then((isOGC) => {
               if (!isOGC) {
                 IDEE.dialog.error(getValue('exception.ogcfeatures'), undefined, this.order);
@@ -1298,6 +1338,15 @@ export default class LayerswitcherControl extends IDEE.Control {
               // Sin respuesta del servicio (red o CORS)
               IDEE.dialog.error(getValue('exception.unreachable'), undefined, this.order);
               this.removeLoading();
+            });
+            return undefined;
+          }
+          if (dataIDEEKind === DATAIDEE_URL_BASE) {
+            this.openDataIDEEService_(url, { checkConformance: false }).then((isDataIDEE) => {
+              if (!isDataIDEE) {
+                IDEE.dialog.error(getValue('exception.ogcfeatures'), undefined, this.order);
+                this.removeLoading();
+              }
             });
             return undefined;
           }
@@ -1476,7 +1525,10 @@ export default class LayerswitcherControl extends IDEE.Control {
                       this.removeLoading();
                     }
                   } else {
-                    this.openOGCAPIService_(url).catch(() => false).then((isOGC) => {
+                    const ogcProbe = isDataFileUrl(url)
+                      ? Promise.resolve(false)
+                      : this.openOGCAPIService_(url).catch(() => false);
+                    ogcProbe.then((isOGC) => {
                       if (!isOGC) {
                         // IDEE.proxy(this.useProxy);
                         const extension = url.includes('.') ? url.substring(url.lastIndexOf('.') + 1, url.length) : '';
@@ -1597,25 +1649,23 @@ export default class LayerswitcherControl extends IDEE.Control {
     });
     IDEE.dialog.info(addServices, getValue('load_ext_services'), this.order);
 
-    setTimeout(() => {
-      // Se modifica texto bt cerrar modal
-      this.changeClodeButtonModal();
+    // Se modifica texto bt cerrar modal
+    this.changeClodeButtonModal();
 
-      // Eventos lista sugerencias
-      this.addEventSuggestions();
+    // Eventos lista sugerencias
+    this.addEventSuggestions();
 
-      // Eventos Servicios CODSI
-      this.addEventCODSI();
+    // Eventos Servicios CODSI
+    this.addEventCODSI();
 
-      // Eventos Buscador
-      this.addEventSearch();
+    // Eventos Buscador
+    this.addEventSearch();
 
-      // Eventos carga de ficheros
-      this.addEventFileUpload();
+    // Eventos carga de ficheros
+    this.addEventFileUpload();
 
-      // Evento para añadir capas de grupo
-      this.addGroupLayersEvent();
-    }, 10);
+    // Evento para añadir capas de grupo
+    this.addGroupLayersEvent();
 
     focusModal('#m-layerswitcher-addservices-search-input');
   }
@@ -1651,6 +1701,7 @@ export default class LayerswitcherControl extends IDEE.Control {
               url: item.url,
               white_list: item.white_list,
               styles: item.styles,
+              layers: item.layers,
             });
           } else if (item && typeof item === 'object') {
             processNode(item);
@@ -1723,13 +1774,21 @@ export default class LayerswitcherControl extends IDEE.Control {
     /** @type {File} */
     const file = inputFile.files[0];
     if (!file || inputFile.disabled) return;
-    if (/\.gpkg$/i.test(file.name) && file.size <= 20971520) {
-      return this.loadGeoPackage_({ source: file, name: file.name.slice(0, -5) });
+    if (/\.gpkg$/i.test(file.name)) {
+      const maxSize = IDEE.loadFiles.getMaxFileSize?.() ?? Number.POSITIVE_INFINITY;
+      if (file.size <= maxSize) {
+        return this.loadGeoPackage_({ source: file, name: file.name.slice(0, -5) });
+      }
+      inputFile.value = '';
+      IDEE.dialog.info(IDEE.loadFiles.getFileSizeMessage(), undefined, this.order);
+      return undefined;
     }
-    IDEE.loadFiles.addFileToMap(this.map_, file);
+    const added = IDEE.loadFiles.addFileToMap(this.map_, file);
     inputFile.value = '';
-    const buttonClose = IDEE.dialog.getCloseButton(INFO_DIALOG);
-    buttonClose.click();
+    if (added !== false) {
+      const buttonClose = IDEE.dialog.getCloseButton(INFO_DIALOG);
+      buttonClose?.click();
+    }
   }
 
   openFileFromUrl(url, extension) {
@@ -2061,35 +2120,12 @@ export default class LayerswitcherControl extends IDEE.Control {
   }
 
   getPrechargedServices() {
-    const { services = [], groups = [] } = this.precharged || {};
-    return services.concat(...groups.map((group) => group.services || []));
-  }
-
-  getPrechargedService(type, url) {
-    return this.getPrechargedServices().find((s) => s.type === type
-      && !IDEE.utils.isNullOrEmpty(url) && this.checkUrls(s.url, url));
-  }
-
-  applyPrechargedStyles(layer) {
-    const service = this.getPrechargedService(layer.type, layer.url);
-    if (!service || IDEE.utils.isNullOrEmpty(service.styles)) {
-      return;
-    }
-
-    if (layer instanceof IDEE.layer.Vector) {
-      // eslint-disable-next-line no-param-reassign
-      layer.predefinedStyles = service.styles.map((s) => (typeof s === 'string'
-        ? IDEE.Style.deserialize(s) : new IDEE.style.Generic(s)));
-      layer.setStyle(layer.predefinedStyles[0]);
-    } else if (layer instanceof IDEE.layer.WMS) {
-      const metadata = layer.capabilitiesMetadata || {};
-      const capStyles = Array.isArray(metadata.style) ? metadata.style : [];
-      metadata.style = service.styles.map((name) => capStyles.find((s) => s.Name === name)
-        || { Name: name, Title: name });
-      // eslint-disable-next-line no-param-reassign
-      layer.capabilitiesMetadata = metadata;
-      layer.setStyles(service.styles[0]);
-    }
+    const precharged = this.precharged || {};
+    const groupsReady = !precharged.groups || (Array.isArray(precharged.groups)
+      && precharged.groups.every((group) => group && Array.isArray(group.services)));
+    const { services = [], groups = [] } = groupsReady
+      ? precharged : this.normalizePrecharged(precharged);
+    return [].concat(services, ...groups.map((group) => group.services || []));
   }
 
   // Muesta el resueltado de las capas encontradas
@@ -2266,17 +2302,119 @@ export default class LayerswitcherControl extends IDEE.Control {
 
   /**
    * Detecta si la URL es un servicio OGC API Features (raíz, /collections o
-   * /collections/{id}) y, si lo es, muestra el selector de modo y sus capas.
+   * /collections/{id}) y, si lo es, muestra el selector de modo y sus capas. Si no lo es,
+   * la busca como URL base de un servicio DataIDEE (openDataIDEEService_).
    * @param {String} url URL introducida.
-   * @returns {Promise<Boolean>} Verdadero si es un servicio OGC API Features.
+   * @returns {Promise<Boolean>} Verdadero si es un servicio OGC API Features o DataIDEE.
+   * Se rechaza con ServiceUnreachableError si /collections no responde y la URL tampoco
+   * es la base de un servicio DataIDEE.
    */
   openOGCAPIService_(url) {
-    return detectOGCAPIFeatures(url).then((service) => {
-      if (!service) return false;
-      if (service.isProtected) this.protectedOGCServices_.add(service.root);
+    // Si el servicio se abre en modo DataIDEE con una sesión vigente, la detección ya pide
+    // las colecciones con su token: así sirve también como lista del usuario autenticado
+    const { root } = parseOGCAPIUrl(url);
+    const token = this.getKnownOGCMode_(root) === MODE_DATAIDEE
+      ? this.authManager_.getValidToken(root) : undefined;
+    const authorization = token ? `Bearer ${token}` : undefined;
+    const requestOptions = authorization
+      ? { headers: { Authorization: authorization } } : undefined;
+    return detectOGCAPIFeatures(url, requestOptions).then(async (service) => {
+      if (!service) return this.openDataIDEEService_(url);
+      // Detectar el login de DataIDEE solo sirve para elegir el modo inicial: si ya se
+      // conoce, se omite (y con él sus peticiones de prueba)
+      if (service.isProtected || (!this.getKnownOGCMode_(service.root)
+        && await this.authManager_.isDataIDEEService(service.root))) {
+        this.dataIDEEServices_.add(service.root);
+      }
+      // Las colecciones leídas al detectar el servicio evitan pedirlas otra vez, si la
+      // carga las pediría con las mismas credenciales
+      this.ogcPrefetch_ = service.collectionsJson
+        ? { root: service.root, json: service.collectionsJson, authorization } : null;
       this.printOGCModal(url);
       return true;
-    });
+    }, (error) => this.openDataIDEEService_(url).then((isDataIDEE) => {
+      if (!isDataIDEE) throw error;
+      return true;
+    }));
+  }
+
+  /**
+   * Reconoce, sin pedir nada al servicio, una URL de DataIDEE: por su ruta
+   * (getDataIDEEPathKind) o porque ese servicio ya se abrió en modo DataIDEE en esta
+   * sesión, se guardó en ese modo o está precargado como DataIDEE. Así no se prueban con
+   * ella WMTS, WMS ni WFS, ni se lee {base}/collections, que en DataIDEE es su API de
+   * gestión.
+   * @private
+   * @param {String} url URL introducida.
+   * @returns {String|null} DATAIDEE_URL_BASE si es la base del servicio, DATAIDEE_URL_OGC
+   * si es la raíz de su API OGC, o null si no se reconoce.
+   */
+  getDataIDEEUrlKind_(url) {
+    const { root } = parseOGCAPIUrl(url);
+    const isKnown = (candidate) => this.dataIDEEServices_.has(candidate)
+      || this.getKnownOGCMode_(candidate) === MODE_DATAIDEE;
+    let kind = getDataIDEEPathKind(url);
+    if (!kind && isKnown(root)) kind = DATAIDEE_URL_OGC;
+    else if (!kind && isKnown(`${root}/ogc`)) kind = DATAIDEE_URL_BASE;
+    return kind;
+  }
+
+  /**
+   * Busca un servicio DataIDEE a partir de su URL base (DataIDEEService: su API OGC en
+   * {base}/ogc). Si lo encuentra, abre sus capas en modo DataIDEE con el listado ya leído
+   * e informa al usuario de las colecciones encontradas; si el listado exige sesión, lo
+   * avisa la carga del servicio (auth_required); si no se puede leer, muestra el error.
+   * @private
+   * @param {String} url URL introducida.
+   * @param {Object} [discoverOptions] Opciones de DataIDEEService#discover
+   * (checkConformance).
+   * @returns {Promise<Boolean>} Verdadero si la URL es la base de un servicio DataIDEE,
+   * aunque no se hayan podido leer sus colecciones.
+   */
+  async openDataIDEEService_(url, discoverOptions = {}) {
+    const service = new DataIDEEService(url);
+    const { root } = service;
+    const knownMode = this.getKnownOGCMode_(root);
+    const token = !knownMode || knownMode === MODE_DATAIDEE
+      ? this.authManager_.getValidToken(root) : undefined;
+    const authorization = token ? `Bearer ${token}` : undefined;
+    const result = await service.discover(authorization
+      ? { headers: { Authorization: authorization } } : undefined, discoverOptions);
+    if (result.status === DATAIDEE_NOT_FOUND) return false;
+    if ([DATAIDEE_COLLECTIONS_ERROR, DATAIDEE_UNREACHABLE].includes(result.status)) {
+      const message = result.status === DATAIDEE_UNREACHABLE
+        ? getValue('exception.unreachable')
+        : getValue('exception.dataidee_collections').replace('{root}', () => IDEE.utils.escapeXSS(root));
+      IDEE.dialog.error(message, undefined, this.order);
+      this.removeLoading();
+      return true;
+    }
+    this.dataIDEEServices_.add(root);
+    this.ogcPrefetch_ = result.collectionsJson
+      ? { root, json: result.collectionsJson, authorization } : null;
+    this.printOGCModal(root);
+    if (result.status !== DATAIDEE_PROTECTED) {
+      IDEE.toast.info(await this.getDataIDEEMessage_(result), this.order, 6000);
+    }
+    return true;
+  }
+
+  /**
+   * Mensaje con las colecciones que se han encontrado en un servicio DataIDEE: cuántas o,
+   * si no hay ninguna visible, que se inicie sesión (o que no publica colecciones si el
+   * servicio no tiene login).
+   * @private
+   * @param {Object} result Resultado de DataIDEEService#discover (DATAIDEE_FOUND o
+   * DATAIDEE_EMPTY).
+   * @returns {Promise<String>} Mensaje.
+   */
+  async getDataIDEEMessage_({ status, root, count }) {
+    if (status === DATAIDEE_FOUND) {
+      return count === 1 ? getValue('dataidee_collection_found')
+        : getValue('dataidee_collections_found').replace('{count}', String(count));
+    }
+    return getValue(await this.authManager_.isLoginAvailable(root)
+      ? 'dataidee_collections_login' : 'dataidee_no_collections');
   }
 
   // Registra los checks de las capas
@@ -2491,14 +2629,9 @@ export default class LayerswitcherControl extends IDEE.Control {
 
   loadSuggestion(evt) {
     const url = evt.target.getAttribute('data-link');
-    try {
-      const group = evt.target.parentElement.parentElement.parentElement;
-      const nameGroup = group.querySelector('.m-layerswitcher-suggestion-caret').innerText;
-      this.filterName = nameGroup;
-      if (group.localName === 'tbody') {
-        this.filterName = 'none';
-      }
-    } catch (err) { /* Continue */ }
+    const groupList = evt.target.closest('.m-layerswitcher-suggestion-group');
+    const caret = groupList?.parentElement?.querySelector('.m-layerswitcher-suggestion-caret');
+    this.filterName = caret ? caret.innerText : 'none';
     document.querySelector(SEARCH_INPUT).value = url;
 
     this.readCapabilities(evt);
@@ -2669,8 +2802,8 @@ export default class LayerswitcherControl extends IDEE.Control {
         obj.layers = layersSelected;
       }
       // Si el servicio precargado define estilos, no se usan los propios del KML/KMZ
-      const prechargedStyles = this.getPrechargedService(type.toUpperCase(), url)?.styles;
-      const kmlOptions = IDEE.utils.isNullOrEmpty(prechargedStyles) ? {} : { extractStyles: false };
+      const kmlOptions = this.layerStyles_.hasConfiguredStyles(type, url)
+        ? { extractStyles: false } : {};
       layer = type === 'kmz' ? new IDEE.layer.KMZ(obj, kmlOptions) : new IDEE.layer.KML(obj, kmlOptions);
     } else if (type === 'geotiff') {
       layer = new IDEE.layer.GeoTIFF({
@@ -2724,7 +2857,7 @@ export default class LayerswitcherControl extends IDEE.Control {
       layer = existingLayer;
     }
 
-    this.applyPrechargedStyles(layer);
+    this.layerStyles_.applyInitial(layer);
     const inGroup = getLayerSelectGroup(this.map_);
 
     if (inGroup) {
@@ -2767,15 +2900,21 @@ export default class LayerswitcherControl extends IDEE.Control {
   }
 
   // Modo de carga inicial de un servicio OGC API: el último usado con el servicio,
-  // DataIDEE si está precargado así o si sus colecciones exigen autenticación,
+  // DataIDEE si está precargado así o se ha identificado como tal al abrirlo,
   // o el estándar.
   getInitialOGCMode_(root) {
+    return this.getKnownOGCMode_(root)
+      || (this.dataIDEEServices_.has(root) ? MODE_DATAIDEE : MODE_STANDARD);
+  }
+
+  // Modo del servicio que no depende de detectarlo: el último usado o DataIDEE si está
+  // precargado así. Undefined si no se conoce.
+  getKnownOGCMode_(root) {
     const storedMode = this.tokenStore_.getMode(root);
     if (this.ogcModes_[storedMode]) return storedMode;
     const isPrechargedDataIDEE = this.getPrechargedServices()
       .some((service) => service.type === 'DataIDEE' && isSameService(service.url, root));
-    return isPrechargedDataIDEE || this.protectedOGCServices_.has(root)
-      ? MODE_DATAIDEE : MODE_STANDARD;
+    return isPrechargedDataIDEE ? MODE_DATAIDEE : undefined;
   }
 
   // Muestra, debajo del buscador, el selector del modo de carga del servicio OGC API
@@ -2851,21 +2990,106 @@ export default class LayerswitcherControl extends IDEE.Control {
   }
 
   // Pide las colecciones con el modo activo y pinta el formulario de la capa
-  loadOGCCollections_() {
+  // Con keepForm se conserva lo que el usuario tenía en el formulario (colección elegida,
+  // número de elementos, bbox, tipo de filtro, ID y filtros personalizados).
+  // Resuelve verdadero si se ha pintado la lista del servicio.
+  loadOGCCollections_({ keepForm = false } = {}) {
     this.ogcRequestId_ += 1;
     const requestId = this.ogcRequestId_;
     const { root, mode } = this.ogcState_;
+    const form = keepForm ? this.readOGCForm_() : null;
+    // De un solo uso: las colecciones leídas al detectar este servicio
+    const prefetch = this.ogcPrefetch_?.root === root ? this.ogcPrefetch_ : undefined;
+    this.ogcPrefetch_ = null;
     IDEE.dialog.removeActions(INFO_DIALOG);
     this.showOGCLoading_();
-    this.ogcModes_[mode].getCollections(root).then(({ collections, unauthorized }) => {
-      if (requestId !== this.ogcRequestId_) return;
-      this.removeLoading();
-      if (unauthorized) this.onOGCUnauthorized_(root);
-      this.renderOGCCollections_(collections);
+    return this.ogcModes_[mode].getCollections(root, prefetch)
+      .then(({ collections, unauthorized }) => {
+        if (requestId !== this.ogcRequestId_) return false;
+        this.removeLoading();
+        if (unauthorized) this.onOGCUnauthorized_(root);
+        if (form) this.keepOGCForm_(form, collections);
+        this.renderOGCCollections_(collections);
+        const select = document.querySelector('#m-layerswitcher-ogc-vectors-select');
+        if (form && select !== null) {
+          // La plantilla no marca la colección de índice 0: se elige aquí. Si ya no está
+          // en la lista, el selector queda sin elegir.
+          const kept = collections.some((collection) => collection.id === form.collectionId);
+          select.value = kept ? form.collectionId : '';
+        }
+        return !unauthorized;
+      }).catch(() => {
+        if (requestId !== this.ogcRequestId_) return false;
+        this.removeLoading();
+        IDEE.dialog.error(getValue('exception.error_ogc'), undefined, this.order);
+        return false;
+      });
+  }
+
+  // Lo que el usuario tiene en el formulario OGC, para conservarlo al volver a pintarlo
+  // eslint-disable-next-line class-methods-use-this
+  readOGCForm_() {
+    const select = document.querySelector('#m-layerswitcher-ogc-vectors-select');
+    if (select === null) return null;
+    const others = document.querySelector('input[name="m-layerswitcher-ogc-filter"][value="others"]');
+    return {
+      collectionId: select.value,
+      limitVal: document.querySelector('#m-layerswitcher-ogc-limit-items')?.value,
+      onlyBbox: document.querySelector('#m-layerswitcher-ogc-search-bbox')?.checked === true,
+      filterByOtherFilters: others?.checked === true,
+      prevID: document.querySelector('#m-layerswitcher-ogc-search-form-ID')?.value,
+      // Los filtros personalizados se quitan del formulario al cambiar de colección
+      hasSummary: document.querySelector('#m-layerswitcher-ogc-summary') !== null,
+    };
+  }
+
+  // Guarda en el estado del modal el formulario leído, que renderOGCCollections_ vuelve a
+  // pintar con la lista nueva. Los filtros personalizados solo se conservan si la
+  // colección sigue en la lista.
+  keepOGCForm_(form, collections) {
+    const index = collections.findIndex((collection) => collection.id === form.collectionId);
+    Object.assign(this.ogcState_, {
+      selectedLayer: index >= 0 ? index : undefined,
+      limitVal: form.limitVal,
+      onlyBbox: form.onlyBbox,
+      summary: form.hasSummary && index >= 0 ? this.ogcState_.summary : undefined,
+      filterByID: !form.filterByOtherFilters,
+      filterByOtherFilters: form.filterByOtherFilters,
+      prevID: form.prevID,
+    });
+  }
+
+  // Colección elegida en el formulario OGC. Sin colecciones (p. ej. un servicio DataIDEE
+  // sin sesión) o sin elegir ninguna se avisa y devuelve null.
+  getSelectedOGCCollection_() {
+    const select = document.querySelector('#m-layerswitcher-ogc-vectors-select');
+    const hasCollections = Array.from(select.options).some((option) => option.value !== '');
+    if (!hasCollections) {
+      IDEE.dialog.error(getValue('exception.no_results'), undefined, this.order);
+      return null;
+    }
+    if (select.value === '') {
+      IDEE.dialog.error(getValue('select_service'), undefined, this.order);
+      return null;
+    }
+    return select.value;
+  }
+
+  // Cuenta los objetos geográficos de la colección elegida con los filtros del
+  // formulario y muestra el número en el formulario
+  showOGCResultsCount_(summary) {
+    // getProperties lee la colección elegida del selector
+    const properties = this.getProperties(undefined, summary);
+    return this.countOGCAPIFeatures_(properties).then((numberFeatures) => {
+      const singular = numberFeatures === 1;
+      const results1 = getValue(singular ? 'results_1_singular' : 'results_1_plural');
+      const results2 = getValue(singular ? 'results_2_singular' : 'results_2_plural');
+      const result = document.querySelector('#m-layerswitcher-ogc-check-results');
+      result.style.display = 'block';
+      result.innerHTML = `${results1}${numberFeatures}${results2}`;
+      result.focus();
     }).catch(() => {
-      if (requestId !== this.ogcRequestId_) return;
-      this.removeLoading();
-      IDEE.dialog.error(getValue('exception.error_ogc'), undefined, this.order);
+      IDEE.dialog.error(getValue('no_results'), undefined, this.order);
     });
   }
 
@@ -2882,6 +3106,7 @@ export default class LayerswitcherControl extends IDEE.Control {
   renderOGCCollections_(layers) {
     const {
       url, root, collectionId, limitVal, onlyBbox, summary, filterByID, filterByOtherFilters,
+      prevID,
     } = this.ogcState_;
     let { selectedLayer } = this.ogcState_;
     if (IDEE.utils.isNullOrEmpty(selectedLayer) && !IDEE.utils.isNullOrEmpty(collectionId)) {
@@ -2903,7 +3128,7 @@ export default class LayerswitcherControl extends IDEE.Control {
         summary,
         filterByID,
         filterByOtherFilters,
-        prevID: undefined,
+        prevID,
         translations: {
           select_service: getValue('select_service'),
           amount_results: getValue('amount_results'),
@@ -2945,7 +3170,7 @@ export default class LayerswitcherControl extends IDEE.Control {
     if (!state || state.root !== root || state.mode !== MODE_DATAIDEE
       || document.querySelector(OGC_AUTH) === null) return;
     if (this.authButton_) this.authButton_.setState(token ? AUTH_LOCKED : AUTH_UNLOCKED);
-    this.loadOGCCollections_();
+    this.loadOGCCollections_({ keepForm: true });
   }
 
   // Intenta refrescar el token cuando el servicio rechaza una capa DataIDEE
@@ -3041,21 +3266,7 @@ export default class LayerswitcherControl extends IDEE.Control {
     const btnCheck = document.querySelector('#m-layerswitcher-ogcCContainer #m-layerswitcher-ogc-check-button');
     const btnCustomQuery = document.querySelector('#m-layerswitcher-ogc-custom-query-button');
 
-    // La colección elegida se lee al pulsar. Sin colecciones (p. ej. un servicio
-    // DataIDEE sin sesión) o sin elegir ninguna se avisa en lugar de seguir.
-    const getSelectedCollection = () => {
-      const select = document.querySelector('#m-layerswitcher-ogc-vectors-select');
-      const hasCollections = Array.from(select.options).some((option) => option.value !== '');
-      if (!hasCollections) {
-        IDEE.dialog.error(getValue('exception.no_results'), undefined, this.order);
-        return null;
-      }
-      if (select.value === '') {
-        IDEE.dialog.error(getValue('select_service'), undefined, this.order);
-        return null;
-      }
-      return select.value;
-    };
+    const getSelectedCollection = () => this.getSelectedOGCCollection_();
 
     // "Añadir" va en el pie del diálogo, junto a "Cerrar", solo si hay capas que añadir
     if (layers.length > 0) {
@@ -3079,31 +3290,17 @@ export default class LayerswitcherControl extends IDEE.Control {
     }
 
     btnCheck.addEventListener('click', () => {
-      selectValue = getSelectedCollection();
-      if (selectValue !== null) {
-        properties = this.getProperties(selectValue, summary);
-        this.countOGCAPIFeatures_(properties).then((numberFeatures) => {
-          let results1;
-          let results2;
-          if (numberFeatures === 1) {
-            results1 = getValue('results_1_singular');
-            results2 = getValue('results_2_singular');
-          } else {
-            results1 = getValue('results_1_plural');
-            results2 = getValue('results_2_plural');
+      // En DataIDEE se refresca antes el listado con la sesión actual (p. ej. tras iniciarla),
+      // conservando el formulario, y se cuenta sobre el formulario nuevo
+      if (this.ogcState_.mode === MODE_DATAIDEE) {
+        this.loadOGCCollections_({ keepForm: true }).then((loaded) => {
+          if (loaded && this.getSelectedOGCCollection_() !== null) {
+            this.showOGCResultsCount_(this.ogcState_.summary);
           }
-          const result = document.querySelector('#m-layerswitcher-ogc-check-results');
-          result.style.display = 'block';
-          result.innerHTML = `${results1}${numberFeatures}${results2}`;
-        })
-          .then(() => {
-            document.querySelector('#m-layerswitcher-ogc-check-results').focus();
-          })
-          .catch(() => {
-            IDEE.dialog.error(getValue('no_results'), undefined, this.order);
-          });
-        // IDEE.proxy(this.statusProxy);
+        });
+        return;
       }
+      if (getSelectedCollection() !== null) this.showOGCResultsCount_(summary);
     });
 
     btnCustomQuery.addEventListener('click', () => {
@@ -3254,9 +3451,9 @@ export default class LayerswitcherControl extends IDEE.Control {
   getProperties(selectValue, summary) {
     const selectValueText = document.querySelector('#m-layerswitcher-ogc-vectors-select').selectedOptions[0]?.text;
     selectValue = document.querySelector('#m-layerswitcher-ogc-vectors-select').value;
-    const limit = document.querySelector('#m-layerswitcher-ogc-limit-items').value;
+    // Sin valor no se envía "limit": el servicio aplica su tamaño de página por defecto
+    const limit = document.querySelector('#m-layerswitcher-ogc-limit-items').value.trim();
     const checked = document.querySelector('#m-layerswitcher-ogc-search-bbox').checked;
-    const limitValue = limit;
     let bboxString;
     if (checked) {
       const bbox = this.getImpl().getBbox4326(this.map_);
@@ -3265,7 +3462,7 @@ export default class LayerswitcherControl extends IDEE.Control {
     const properties = {};
     properties.name = selectValue;
     properties.legend = selectValueText;
-    properties.limit = limitValue;
+    if (limit) properties.limit = limit;
     properties.extract = true;
 
     if (this.useAttributions_) {
@@ -3356,6 +3553,7 @@ export default class LayerswitcherControl extends IDEE.Control {
 
   destroy() {
     if (this.authManager_) this.authManager_.destroy();
+    if (this.geopackageLayout_) this.geopackageLayout_.destroy();
     this.getImpl().destroy();
   }
 

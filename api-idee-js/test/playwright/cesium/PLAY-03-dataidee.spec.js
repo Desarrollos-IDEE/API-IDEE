@@ -4,6 +4,8 @@ import registerRequestManagerTests from '../common/request-manager.spec';
 import registerDataIDEECacheLayerTests from '../common/dataidee-layer-cache';
 import registerDataIDEEViewportTests from '../common/dataidee-viewport';
 import registerDataIDEEAuthTests from '../common/dataidee-auth';
+import registerDataIDEEOptionsTests from '../common/dataidee-options';
+import registerDataIDEEContextTokenTests from '../common/dataidee-context-token';
 
 // Cesium inserta las entidades cuando el globo ha cargado sus teselas: varios segundos
 test.describe.configure({ timeout: 60000 });
@@ -11,6 +13,8 @@ test.describe.configure({ timeout: 60000 });
 registerDataIDEECacheLayerTests('/test/playwright/cesium/basic-cesium.html');
 registerDataIDEEViewportTests('/test/playwright/cesium/basic-cesium.html');
 registerDataIDEEAuthTests('/test/playwright/cesium/basic-cesium.html');
+registerDataIDEEOptionsTests('/test/playwright/cesium/basic-cesium.html');
+registerDataIDEEContextTokenTests('/test/playwright/cesium/basic-cesium.html');
 
 const geoJSON = {
   type: 'FeatureCollection',
@@ -98,9 +102,12 @@ test('DataIDEE caches an exact request, invalidates it, and refreshes from the n
     await window.dataIdee.getImpl().requestFeatures_();
   });
   expect(requestCount).toBe(2);
-  const refreshRequest = page.waitForRequest((request) => request.url().includes('_ideeRefresh='));
+  // A refresh goes to the network with the same URL: DataIDEE rejects unknown parameters
+  const refreshRequest = page.waitForRequest((request) => request.url().startsWith('https://ogc.test/'));
   await page.evaluate(() => window.dataIdee.refresh());
-  await (await refreshRequest).response();
+  const refreshed = await refreshRequest;
+  await refreshed.response();
+  expect(refreshed.url()).not.toContain('_ideeRefresh');
   expect(requestCount).toBe(3);
 });
 

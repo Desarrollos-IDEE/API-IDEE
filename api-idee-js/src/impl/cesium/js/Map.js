@@ -2340,6 +2340,11 @@ class Map extends MObject {
             if (!isNullOrEmpty(filterLayer.url)) {
               layerMatched = (layerMatched && (filterLayer.url === tiles3DLayer.url));
             }
+            ['ionAssetId', 'ionServer'].forEach((key) => {
+              if (!isNullOrEmpty(filterLayer[key])) {
+                layerMatched = (layerMatched && (filterLayer[key] === tiles3DLayer[key]));
+              }
+            });
             // name
             if (!isNullOrEmpty(filterLayer.name)) {
               layerMatched = (layerMatched && (filterLayer.name === tiles3DLayer.name));
@@ -3299,6 +3304,23 @@ class Map extends MObject {
    */
   getMapImpl() {
     return this.map_;
+  }
+
+  /**
+   * Este método actualiza el visor: recalcula su tamaño y vuelve a pintar la escena, como
+   * hace OpenLayers al actualizar el tamaño del mapa.
+   *
+   * @function
+   * @returns {IDEE.impl.Map} Mapa.
+   * @public
+   * @api
+   */
+  refresh() {
+    if (this.map_ && !this.map_.isDestroyed()) {
+      this.map_.resize();
+      this.map_.scene.requestRender();
+    }
+    return this;
   }
 
   /**

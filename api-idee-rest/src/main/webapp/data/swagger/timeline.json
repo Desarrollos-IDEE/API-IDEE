@@ -5,7 +5,7 @@
     "version": "1.0.0"
   },
   "servers": [
-    { "url": "https://componentes-beta.idee.es/api-idee", "description": "Producción COTESA" },
+    { "url": "https://componentes-beta.idee.es/api-idee", "description": "Beta" },
     { "url": "http://localhost:8080/api-idee", "description": "Local" },
     { "url": "https://componentes-desarrollo.idee.es/api-idee", "description": "Desarrollo" },
     { "url": "https://componentes.idee.es/api-idee", "description": "Producción" }
@@ -252,6 +252,7 @@
           "order":            { "type": "number",  "description": "Accesibilidad: z-index del control.",                                                                   "example": 1                },
           "collapsible":      { "type": "boolean", "description": "Indica si el control puede colapsarse.",                                                                "example": true             },
           "collapsed":        { "type": "boolean", "description": "Indica si el control está colapsado.",                                                                  "example": false            },
+          "hideLayersOnCollapsed": { "type": "boolean", "description": "Oculta las capas del timeline (también las del visualizador que reutiliza) y el recorrido mientras el panel está colapsado, también al añadirlo con `collapsed=true`, y pausa la reproducción. Al desplegarlo vuelven a mostrarse como estaban. Con `false`, colapsar el panel no cambia las capas.", "default": true, "example": true },
           "animation":        { "type": "boolean", "description": "Muestra el botón de play/pausa y el selector de velocidad (todos los `timelineType`). Con `false` solo quedan avance y retroceso.",  "default": true, "example": true },
           "speed":            { "type": "number",  "description": "(**Solo `absoluteSimple` y `track`**) Segundos por paso de la reproducción (en `track`, un paso es una posición o duración/(n−1) del recorrido si tiene fechas). El valor por defecto (1) es ×1 en el selector de velocidad del panel (×0,5, ×1, ×2, ×3, ×5); otro valor preselecciona su multiplicador (1 / speed) y, si no es uno de esos, se añade al selector.", "minimum": 0, "exclusiveMinimum": true, "default": 1, "example": 1 },
           "speedDate":        { "type": "number",  "description": "(**Solo `absolute`/`relative`**) Segundos por paso de la reproducción. El valor por defecto (2) es ×1 en el selector de velocidad del panel (×0,5, ×1, ×2, ×3, ×5); otro valor preselecciona su multiplicador (2 / speedDate) y, si no es uno de esos, se añade al selector, p. ej. `speedDate=3` añade ×0,67.", "minimum": 0, "exclusiveMinimum": true, "default": 2, "example": 1 },

@@ -114,10 +114,10 @@ class OGCAPIFeatures extends Vector {
   addTo(map) {
     this.loaded_ = false;
     this.facadeVector_.resetAutoRefresh();
-    this.facadeVector_.userMaxExtent = null;
     this.map = map;
     this.fireAddedToMap_();
-    map.on(EventType.CHANGE_PROJ, this.setProjection_.bind(this), this);
+    this.projectionListener_ = this.projectionListener_ || this.setProjection_.bind(this);
+    map.on(EventType.CHANGE_PROJ, this.projectionListener_, this);
     this.cesiumLayer = new GeoJsonDataSource(this.name);
     this.updateSource_();
     this.setVisible(this.visibility);
@@ -130,6 +130,7 @@ class OGCAPIFeatures extends Vector {
   /** Retira el escuchador de cambios antes de destruir la capa y detener su intervalo. */
   destroy() {
     this.map?.getImpl().un(EventType.CHANGE, this.refreshOnChange_);
+    this.map?.un(EventType.CHANGE_PROJ, this.projectionListener_, this);
     this.refreshOnChange_ = null;
     super.destroy();
   }
@@ -191,6 +192,7 @@ class OGCAPIFeatures extends Vector {
     this.formater_ = new FormatGeoJSON({
       defaultDataProjection: this.map.getProjection(),
       clampToGround: this.clampToGround,
+      elevation: this.elevation,
     });
     this.loader_ = new JSONPLoader(this.map, this.service_.getFeatureUrl(), this.formater_);
 

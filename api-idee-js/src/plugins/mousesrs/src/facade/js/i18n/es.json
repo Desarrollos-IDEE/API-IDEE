@@ -11,14 +11,17 @@
     "help5": "Más información sobre sistemas de referencia en:",
     "help6": "Según el sistema de coordenadas elegido visualizaremos coordenadas geográficas en grados con formato decimal o proyectadas en metros. También se muestra la altura aproximada sobre el nivel del mar en Alicante.",
     "help7": "La información relevante a la extensión y su posible parametrización está documentada en",
-    "help8": "El ejemplo de uso de sus parámetros puede comprobarse en"
+    "help8": "El ejemplo de uso de sus parámetros puede comprobarse en",
+    "help9": "En la vista 3D la altitud del terreno del visor se consulta siempre, aunque no se haya activado la visualización del valor Z. Como en 2D, no se muestra donde no hay datos de altitud.",
+    "utm_zone": "huso"
   },
   "tooltip": "Coordenadas",
   "select_srs": "Selecciona un sistema de referencia",
-  "choose_create_epsg": "Añadir EPSG",
-  "placeholder_custom_epsg": "Escribe tu EPSG",
+  "help_epsg": "Ayuda EPSG",
   "close": "Cerrar",
   "accessibility": {
-    "src": "Clic o Enter para modificar el EPSG"
+    "src": "Clic o Enter para modificar el EPSG",
+    "plugin": "Plugin MouseSRS",
+    "srs_menu": "Menú EPSG"
   }
 }

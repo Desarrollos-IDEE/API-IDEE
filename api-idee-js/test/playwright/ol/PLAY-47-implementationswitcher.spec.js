@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { CORS, routePng } from '../common/mocks';
+import { createGeoPackage } from './fixtures/geopackage';
 
 /*
  * Control ImplementationSwitcher: cambia el mapa entre OpenLayers y Cesium en la misma
@@ -11,27 +12,62 @@ const PAGE = '/test/playwright/ol/basic-ol.html';
 const TILES = 'https://tiles.switcher.test';
 const WMS = 'https://wms.switcher.test/wms';
 const TILESET = 'https://tiles3d.switcher.test/tileset.json';
+const ION = 'https://ion.switcher.test';
+const ION_ASSETS = 'https://assets.switcher.test';
+const DATAIDEE = 'https://dataidee.switcher.test';
+const GEOPACKAGE = 'https://gpkg.switcher.test/datos.gpkg';
 const CHANGE_TIMEOUT = 60000;
 
 test.describe.configure({ timeout: 180000 });
 
+const TILESET_JSON = JSON.stringify({
+  asset: { version: '1.0' },
+  geometricError: 0,
+  root: {
+    boundingVolume: { region: [-0.07, 0.7, -0.06, 0.71, 0, 10] },
+    geometricError: 0,
+    refine: 'ADD',
+  },
+});
+
+/** Responde a un preflight CORS con las cabeceras que pide el navegador. */
+const preflight = (route) => route.fulfill({
+  status: 204,
+  headers: {
+    ...CORS,
+    'access-control-allow-headers': route.request().headers()['access-control-request-headers'] || '*',
+  },
+});
+
 const mockServices = async (page) => {
+  const requests = { tileset: [], ion: [] };
   await routePng(page, `${TILES}/**`);
   await routePng(page, `${WMS}**`);
-  await page.route(TILESET, (route) => route.fulfill({
-    status: 200,
-    headers: CORS,
-    contentType: 'application/json',
-    body: JSON.stringify({
-      asset: { version: '1.0' },
-      geometricError: 0,
-      root: {
-        boundingVolume: { region: [-0.07, 0.7, -0.06, 0.71, 0, 10] },
-        geometricError: 0,
-        refine: 'ADD',
-      },
-    }),
-  }));
+  await page.route(TILESET, (route) => {
+    if (route.request().method() === 'OPTIONS') return preflight(route);
+    requests.tileset.push(route.request().headers()['x-api-key']);
+    return route.fulfill({
+      status: 200, headers: CORS, contentType: 'application/json', body: TILESET_JSON,
+    });
+  });
+  await page.route(`${ION}/**`, (route) => {
+    if (route.request().method() === 'OPTIONS') return preflight(route);
+    requests.ion.push(new URL(route.request().url()).searchParams.get('access_token'));
+    return route.fulfill({
+      status: 200,
+      headers: CORS,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        type: '3DTILES', url: `${ION_ASSETS}/7/tileset.json`, accessToken: 'asset', attributions: [],
+      }),
+    });
+  });
+  await page.route(`${ION_ASSETS}/**`, (route) => (route.request().method() === 'OPTIONS'
+    ? preflight(route)
+    : route.fulfill({
+      status: 200, headers: CORS, contentType: 'application/json', body: TILESET_JSON,
+    })));
+  return requests;
 };
 
 /** Abre un mapa OL sin capa base ni terreno (sin red) con el control de cambio. */
@@ -120,15 +156,103 @@ test.describe('IDEE.control.ImplementationSwitcher', () => {
       if (match) cores.push(match[1]);
     });
     await mockServices(page);
+    const contextTokens = [];
+    await page.route(`${DATAIDEE}/**`, (route) => {
+      contextTokens.push(new URL(route.request().url()).searchParams.getAll('contextToken'));
+      return route.fulfill({
+        headers: CORS,
+        contentType: 'application/geo+json',
+        body: JSON.stringify({
+          type: 'FeatureCollection',
+          features: [{
+            type: 'Feature', id: 'd', geometry: { type: 'Point', coordinates: [-3.7, 40.4] }, properties: {},
+          }],
+        }),
+      });
+    });
+    await page.route('**/sql-wasm.wasm', (route) => route.fulfill({
+      path: require.resolve('sql.js/dist/sql-wasm.wasm'),
+      contentType: 'application/wasm',
+    }));
+    await page.route(GEOPACKAGE, async (route) => route.fulfill({
+      headers: CORS,
+      contentType: 'application/geopackage+sqlite3',
+      body: await createGeoPackage('vector'),
+    }));
     await openMap(page);
-    await page.evaluate(() => {
+    await page.evaluate(async ({ tiles, dataidee, geopackage }) => {
       IDEE.config('TEST_SWITCHER', 'conservado');
       IDEE.language.setLang('en');
+      const kmz = await (await fetch('/test/playwright/fixtures/kmz/basic.kmz')).arrayBuffer();
+      const gpx = await (await fetch('/test/development/CP-0002-layers/fixtures/CP-035.gpx')).text();
+      window.map.addLayers([
+        new IDEE.layer.KMZ({ name: 'kmz_local', legend: 'kmz_local', source: kmz }),
+        new IDEE.layer.GPX({ name: 'gpx_local', legend: 'gpx_local', source: gpx }, {
+          style: new IDEE.style.Generic({ line: { stroke: { color: '#ff0000', width: 4 } } }),
+        }),
+        new IDEE.layer.XYZ({
+          url: `${tiles}/recortada/{z}/{x}/{y}.png`,
+          name: 'recortada',
+          legend: 'recortada',
+          transparent: true,
+          maxExtent: [-1113194.9, 4163881.1, 556597.5, 5465442.2],
+        }),
+        new IDEE.layer.DataIDEE({ url: `${dataidee}/`, name: 'dataidee', legend: 'dataidee' }, {}, {
+          contextToken: () => 'ctx-switch',
+        }),
+      ]);
+      window.map.getLayers().find((l) => l.name === 'gpx_local').predefinedStyles
+        .push(new IDEE.style.Generic({ line: { stroke: { color: '#00ff00', width: 2 } } }));
+      const gpkg = new IDEE.layer.GeoPackage({ url: geopackage, name: 'paquete' });
+      const loaded = new Promise((resolve) => { gpkg.once(IDEE.evt.LOAD_LAYERS, resolve); });
+      window.map.addLayers(gpkg);
+      await loaded;
+      const places = gpkg.getLayer('places');
+      places.setStyle(new IDEE.style.Generic({
+        point: {
+          radius: 6, fill: { color: '#ffffff', opacity: 0.4 }, stroke: { color: '#000000', width: 2 },
+        },
+      }));
+      places.setOpacity(0.6);
+    }, { tiles: TILES, dataidee: DATAIDEE, geopackage: GEOPACKAGE });
+    const localLayers = () => page.evaluate(() => {
+      const find = (name) => window.map.getLayers().find((l) => l.name === name);
+      const extent = find('recortada').getMaxExtent();
+      const places = find('paquete:places');
+      return {
+        kmz: find('kmz_local').getFeatures().length > 0,
+        gpx: find('gpx_local').getFeatures().length > 0,
+        gpxStroke: find('gpx_local').getStyle()?.getOptions()?.line?.stroke?.color,
+        gpxStyles: find('gpx_local').predefinedStyles.length,
+        gpkgStroke: places?.getStyle()?.getOptions()?.point?.stroke?.color,
+        gpkgOpacity: places ? Math.round(places.getOpacity() * 100) / 100 : undefined,
+        extent: Array.isArray(extent) ? extent.map((value) => Math.round(value)) : extent,
+      };
     });
+    const metres = {
+      kmz: true,
+      gpx: true,
+      gpxStroke: '#ff0000',
+      gpxStyles: 2,
+      gpkgStroke: '#000000',
+      gpkgOpacity: 0.6,
+      extent: [-1113195, 4163881, 556598, 5465442],
+    };
+    await expect.poll(localLayers, { timeout: CHANGE_TIMEOUT }).toEqual(metres);
     const before = await summary(page);
-    expect(before.layers.map((l) => l.name)).toEqual(['oculta', 'puntos', 'unidades']);
+    expect(before.layers.map((l) => l.name))
+      .toEqual([
+        'dataidee', 'gpx_local', 'kmz_local', 'oculta', 'paquete:places', 'puntos', 'recortada', 'unidades',
+      ]);
+    await expect.poll(() => contextTokens.length, { timeout: CHANGE_TIMEOUT }).toBeGreaterThan(0);
+    let previousRequests = contextTokens.length;
 
     await switchTo(page, 1, 1);
+    await expect.poll(() => contextTokens.length, { timeout: CHANGE_TIMEOUT })
+      .toBeGreaterThan(previousRequests);
+    previousRequests = contextTokens.length;
+    await expect.poll(localLayers, { timeout: CHANGE_TIMEOUT })
+      .toEqual({ ...metres, extent: [-10, 35, 5, 44] });
     const in3D = await summary(page);
     expect(in3D.implementation).toBe('cesium');
     expect(await page.evaluate(() => window.changes[0].previous)).toBe('ol');
@@ -138,6 +262,10 @@ test.describe('IDEE.control.ImplementationSwitcher', () => {
     await expect(page.locator('div.m-dialog')).toHaveCount(0);
 
     await switchTo(page, 0, 2);
+    await expect.poll(localLayers, { timeout: CHANGE_TIMEOUT }).toEqual(metres);
+    await expect.poll(() => contextTokens.length, { timeout: CHANGE_TIMEOUT })
+      .toBeGreaterThan(previousRequests);
+    contextTokens.forEach((values) => expect(values).toEqual(['ctx-switch']));
     const back = await summary(page);
     expect(back).toEqual(before);
     // La vista vuelve a la zona de partida
@@ -193,22 +321,69 @@ test.describe('IDEE.control.ImplementationSwitcher', () => {
   });
 
   test('lo que la implementación de destino no admite se conserva y vuelve', async ({ page }) => {
-    await mockServices(page);
+    const requests = await mockServices(page);
     await openMap(page);
+    await page.evaluate(() => {
+      window.olMapPrototype = Object.getPrototypeOf(window.map);
+    });
     await switchTo(page, 1, 1);
-    await page.evaluate((url) => {
-      window.map.addLayers(new IDEE.layer.Tiles3D({ url, name: 'edificios', legend: 'Edificios' }));
-    }, TILESET);
+    await page.evaluate(({ url, ion }) => {
+      const buildings = new IDEE.layer.Tiles3D({ url, name: 'edificios', legend: 'Edificios' }, {
+        headers: { 'X-Api-Key': 'clave' },
+      });
+      window.map.addLayers([buildings, new IDEE.layer.Tiles3D({ ionAssetId: 7, name: 'ion', legend: 'Ion' }, {
+        ionAccessToken: 'token-ion', ionServer: `${ion}/`,
+      })]);
+      buildings.setOpacity(0.5);
+      buildings.setStyle(new IDEE.style.Tiles3D({ color: 'red', labelText: "'Edificio'" }));
+    }, { url: TILESET, ion: ION });
+    const tiles3D = () => page.evaluate(() => window.map.getTiles3D()
+      .map((layer) => {
+        const style = layer.getStyle();
+        const tileset = layer.getImpl().getLayer();
+        return {
+          name: layer.name,
+          loaded: !!tileset && window.map.getMapImpl().scene.primitives.contains(tileset),
+          opacity: layer.getOpacity(),
+          style: style instanceof IDEE.style.Tiles3D ? style.getOptions() : style,
+        };
+      }).sort((a, b) => a.name.localeCompare(b.name)));
+    const expected = [
+      { name: 'edificios', loaded: true, opacity: 0.5, style: { color: 'red', labelText: "'Edificio'" } },
+      {
+        name: 'ion', loaded: true, opacity: 1, style: undefined,
+      },
+    ];
+    await expect.poll(tiles3D, { timeout: CHANGE_TIMEOUT }).toEqual(expected);
 
     await switchTo(page, 0, 2);
-    expect(await page.evaluate(() => window.map.getLayers().some((l) => l.name === 'edificios')))
-      .toBe(false);
+    expect(await page.evaluate(() => window.map.getLayers()
+      .some((l) => ['edificios', 'ion'].includes(l.name)))).toBe(false);
     expect(await page.evaluate(() => window.IDEE_IMPLEMENTATIONS.parked.layers.map((e) => e.key)))
-      .toEqual(['Tiles3D']);
+      .toEqual(['Tiles3D', 'Tiles3D']);
 
     await switchTo(page, 1, 3);
-    expect(await page.evaluate(() => window.map.getLayers()
-      .filter((l) => l.name === 'edificios').map((l) => l.type))).toEqual(['Tiles3D']);
+    await expect.poll(tiles3D, { timeout: CHANGE_TIMEOUT }).toEqual(expected);
     expect(await page.evaluate(() => window.IDEE_IMPLEMENTATIONS.parked.layers)).toEqual([]);
+    expect(requests.tileset).toEqual(['clave', 'clave']);
+    expect(requests.ion).toEqual(['token-ion', 'token-ion']);
+
+    // Una sección que no se puede recrear queda aparcada y vuelve en el cambio siguiente
+    await page.evaluate(() => {
+      window.olAddSections = window.olMapPrototype.addSections;
+      window.olMapPrototype.addSections = () => {
+        throw new Error('sección no admitida');
+      };
+    });
+    await switchTo(page, 0, 4);
+    expect(await page.evaluate(() => [window.map.getSections().length,
+      window.IDEE_IMPLEMENTATIONS.parked.sections.map((entry) => entry.section.title)]))
+      .toEqual([0, ['Sección']]);
+    await page.evaluate(() => {
+      window.olMapPrototype.addSections = window.olAddSections;
+    });
+    await switchTo(page, 1, 5);
+    expect(await page.evaluate(() => [window.map.getSections().map((section) => section.title),
+      window.IDEE_IMPLEMENTATIONS.parked.sections])).toEqual([['Sección'], []]);
   });
 });
