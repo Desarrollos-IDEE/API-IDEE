@@ -132,6 +132,23 @@ export const openPage = async (page, impl) => {
 };
 
 /**
+ * Oculta el globo de Cesium en las pruebas que no lo necesitan (paneles y diálogos que no
+ * comprueban teselas ni lo que se pinta): sin GPU, el globo ocupa la página varios segundos
+ * después de crear el mapa. En OpenLayers no hace nada.
+ *
+ * @param {Page} page Página de Playwright.
+ * @param {String} impl 'ol' o 'cesium'.
+ */
+export const hideGlobe = async (page, impl) => {
+  if (impl !== 'cesium') return;
+  await page.evaluate(() => {
+    const { scene } = window.mapjs.getMapImpl();
+    scene.globe.show = false;
+    scene.requestRender();
+  });
+};
+
+/**
  * Abre la página de la implementación, crea un mapa sin capa base ni terreno
  * (sin red) y añade el plugin abierto.
  *

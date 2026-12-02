@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
-import { openPage, CENTER, configureEngine } from './helpers';
+import {
+  openPage, CENTER, configureEngine, hideGlobe,
+} from './helpers';
 
 const ROOT = 'https://dataidee.test/api';
 const STORAGE_KEY = 'idee.layerswitcher.ogcapi';
@@ -139,6 +141,7 @@ const openMap = async (page, impl, setup = () => {}, arg = undefined) => {
       container: 'mapjs', controls: [], layers: [], center, zoom: 6,
     });
   }, { center: CENTER[impl] });
+  await hideGlobe(page, impl);
   await page.evaluate(setup, arg);
   await page.evaluate(() => {
     window.mp = new IDEE.plugin.Layerswitcher({ collapsed: false, precharged: { services: [] } });
