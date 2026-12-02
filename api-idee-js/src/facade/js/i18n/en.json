@@ -59,7 +59,8 @@
     "textHelp": {
       "text1": "The graphic scale is a line located on the map, often in the margin of the sheet, that has been subdivided into segments to indicate the lengths on the map of terrestrial distance units.",
       "text2": "Thanks to this element it is possible to measure the real distance directly on the map with the help of a ruler or a compass.",
-      "text3": "Source"
+      "text3": "Source",
+      "text4": "In the 3D view, the scale is measured in the central area of the view and is approximate: when the view is tilted, the distance it represents changes from one area to another. If no ground is visible, the scale is hidden."
     }
   },
   "attributions": {
@@ -311,6 +312,7 @@
     "timeline_cesium": "The Timeline temporal functionality is not available in Cesium.",
     "measurebar_method": "The used implementation can not create Measurebar controls",
     "scaleline_method": "The used implementation can not create ScaleLine controls",
+    "scaleline_units": "The scale line units are not valid (degrees, imperial, nautical, metric or us):",
     "wmcselector_method": "The used implementation can not create WMCSelector controls",
     "geojson_method": "The used implementation can not create objects IDEE.impl.format.GeoJSON",
     "wkt_method": "The used implementation can not creat objects IDEE.impl.format.WKT",
