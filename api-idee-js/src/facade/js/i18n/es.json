@@ -271,6 +271,10 @@
       "text2": "En el desplegable se muestran todas las implementaciones disponibles (OpenLayers, Cesium, etc)."
     }
   },
+  "selecteditable": {
+    "add": "Añadir {item}",
+    "placeholder": "Escribe tu {item}"
+  },
   "popup": {
     "msg": "Llévame allí"
   },
@@ -533,6 +537,7 @@
     "geopackage_load_strategy": "Estrategia de carga de GeoPackage no válida. Valores admitidos: full, bbox y range.",
     "geopackage_network": "No se ha podido descargar el GeoPackage: el servidor no responde o no permite el acceso desde este dominio (CORS).",
     "geopackage_not_ready": "El GeoPackage todavía no está preparado. Espere a que la capa esté disponible.",
+    "geopackage_attribute_table": "La tabla no es una tabla de atributos del GeoPackage",
     "elevation_options": "Las opciones de elevación deben ser un objeto ({ mode, offset, heightSystem }) o el nombre de un modo.",
     "elevation_mode": "Modo de elevación no válido. Valores admitidos: auto, clamp, absolute y relative.",
     "elevation_offset": "El desplazamiento vertical de la elevación (offset) debe ser un número en metros.",

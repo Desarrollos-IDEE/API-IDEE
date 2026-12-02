@@ -197,5 +197,12 @@
   "auth_cancel": "Cancelar",
   "auth_unlocked_title": "Sin sesión. Pulse para iniciar sesión en el servicio",
   "auth_locked_title": "Sesión iniciada. Pulse para cerrar la sesión",
-  "auth_pending": "Comprobando la sesión del servicio..."
+  "auth_pending": "Comprobando la sesión del servicio...",
+  "geopackage_layout": {
+    "layout_error": "No se ha podido organizar el GeoPackage «{{package}}».",
+    "layout_problems": "El GeoPackage «{{package}}» tiene tablas de organización con otro esquema o filas no válidas.",
+    "styles_fallback": "No se ha podido descargar el catálogo de estilos de «{{package}}». Se aplican los estilos incluidos en el paquete.",
+    "styles_unavailable": "No se han podido cargar los estilos de «{{package}}». Sus capas mantienen el estilo por defecto.",
+    "unstyled_codes": "Códigos sin estilo en la capa «{{layer}}»; sus entidades mantienen el estilo por defecto."
+  }
 }

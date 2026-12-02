@@ -10,6 +10,7 @@ import GeoPackageDatabase from '../datasource/geopackage/Database';
 import CurveLinearizer from '../datasource/geopackage/CurveLinearizer';
 import GeoPackageProviderFactory from '../datasource/geopackage/ProviderFactory';
 import readMetadata from '../datasource/geopackage/MetadataReader';
+import { assertAttributeTable, readAttributeRows } from '../datasource/geopackage/AttributeReader';
 
 /**
  * @classdesc
@@ -36,7 +37,7 @@ class GeoPackageConnector extends PackageReader {
    * - tile: Opciones especificadas para capas ráster.
    * - vector: Opciones especificadas para capas vectoriales.
    * @param {Object} [dependencies] Colaboradores de lectura, sustituibles en pruebas:
-   * readers, database, linearizer, providerFactory y metadataReader.
+   * readers, database, linearizer, providerFactory, metadataReader y attributeReader.
    *
    * @api
    */
@@ -93,12 +94,14 @@ class GeoPackageConnector extends PackageReader {
         TileProvider: GeoPackageTile,
       }),
       metadataReader = readMetadata,
+      attributeReader = readAttributeRows,
     } = dependencies;
     this.readers_ = readers;
     this.database_ = database;
     this.linearizer_ = linearizer;
     this.providerFactory_ = providerFactory;
     this.metadataReader_ = metadataReader;
+    this.attributeReader_ = attributeReader;
 
     this.init(data);
   }
@@ -187,6 +190,24 @@ class GeoPackageConnector extends PackageReader {
    */
   getMetadata() {
     return this.initPromise_.then(({ metadata }) => metadata);
+  }
+
+  /**
+   * Este método lee las filas de una tabla de atributos del GeoPackage
+   * (data_type 'attributes' en gpkg_contents).
+   *
+   * @function
+   * @public
+   * @param {String} tableName Nombre de la tabla.
+   * @returns {Promise<Array<Object>>} Filas por nombre de columna; los BLOB como Uint8Array.
+   * Rechaza si la tabla no es de atributos o si el paquete ya se ha liberado.
+   * @api
+   */
+  getAttributeRows(tableName) {
+    return this.initPromise_.then(({ metadata }) => {
+      assertAttributeTable(metadata, tableName);
+      return this.attributeReader_(this.gpkg_, tableName);
+    });
   }
 }
 

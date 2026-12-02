@@ -46,6 +46,10 @@ class RangePackageReader extends PackageReader {
     return this.ready_.then((reader) => reader.getMetadata());
   }
 
+  getAttributeRows(tableName) {
+    return this.ready_.then((reader) => reader.getAttributeRows(tableName));
+  }
+
   /**
    * Indica si el paquete se lee por rangos o se ha descargado completo.
    * @returns {Promise<Boolean>} Verdadero si se lee por rangos.

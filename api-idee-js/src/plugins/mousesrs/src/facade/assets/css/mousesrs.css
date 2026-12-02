@@ -37,12 +37,6 @@
     width: 100%;
 }
 
-.m-mousesrs-select-editable {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-}
-
 .g-cartografia-btn-mousesrs-help {
     cursor: pointer;
     color: var(--idee-color-neutral-70);
@@ -51,48 +45,6 @@
 
 .g-cartografia-btn-mousesrs-help:hover {
     color: var(--idee-color-links);
-}
-
-.m-mousesrs-select-editable .m-mousesrs-input-select {
-    cursor: pointer;
-}
-
-.m-mousesrs-srs-container .m-mousesrs-srs-selector {
-    display: none;
-    position: absolute;
-    overflow-y: auto;
-    list-style: none;
-    cursor: pointer;
-    width: 100%;
-    max-height: 140px;
-    margin: 0;
-    padding: 0;
-    top: 100%;
-    left: 0;
-    background: var(--idee-color-white);
-    border: 1px solid var(--idee-color-neutral-40);
-    border-top: none;
-    box-shadow: var(--idee-shape-box-shadow);
-    font-size: var(--idee-font-size-caption);
-    z-index: 1001;
-}
-
-.m-mousesrs-srs-container .m-mousesrs-srs-selector li {
-    text-align: left;
-}
-
-.m-mousesrs-srs-container .m-mousesrs-srs-selector li a {
-    color: var(--idee-color-neutral-60);
-    display: block;
-    font-size: var(--idee-font-size-caption);
-    line-height: 1.8;
-    padding: 4px 8px;
-    text-decoration: none;
-    white-space: nowrap;
-}
-
-.m-mousesrs-srs-container .m-mousesrs-srs-selector li a:hover {
-    background: var(--idee-color-neutral-20);
 }
 
 .m-dialog .m-content .m-message:has(> .m-mousesrs-srs-container) {

@@ -591,8 +591,10 @@ export const captureState = (map) => {
   const coreControls = Object.values(window.IDEE.control || {})
     .filter((value) => typeof value === 'function' && value.NAME)
     .map((value) => value.NAME);
+  const pluginControls = map.getPlugins().flatMap((plugin) => plugin.controls || []);
   const controls = map.getControls()
-    .filter((control) => !control.parentPlugin && coreControls.includes(control.name))
+    .filter((control) => !control.parentPlugin && !pluginControls.includes(control)
+      && coreControls.includes(control.name))
     .map((control) => ({ name: control.name, options: toPlain(control.options || {}) }));
   const plugins = map.getPlugins().map((plugin) => ({
     key: getClassKey(window.IDEE.plugin, plugin)

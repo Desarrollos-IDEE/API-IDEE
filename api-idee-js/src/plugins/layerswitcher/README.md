@@ -186,6 +186,35 @@ Los servicios WMS del IGN y de IDEE publican el SLD de cada capa con la petició
 
 GeoServer sirve estas respuestas con el nombre `geoserver-GetStyles.application` (`Content-Disposition`). El contenido es un SLD válido, pero si se descarga desde la URL hay que renombrar el fichero con la extensión `.sld` para elegirlo con el botón SLD. El selector «Descargar un .sld» del entorno de pruebas ya los descarga con ese nombre.
 
+## GeoPackages de visor (carpetas y estilos)
+
+Los GeoPackages de visor describen en tablas propias cómo se presentan sus capas. Cuando uno de estos paquetes se añade al mapa, el plugin organiza sus capas automáticamente. Da igual por dónde llegue el paquete: el botón de subir fichero, una URL, arrastrarlo al mapa, `IDEE.layer.GeoPackage` o la API-REST. También funciona si el paquete ya estaba en el mapa al añadir el plugin.
+
+| Tabla | Uso |
+|---|---|
+| `visor_Layers` (`id`, `name`, `title`, `layergroup_id`, `order`) | Marca el paquete como de visor. Cada fila da a la capa de la tabla `name` su título y su orden |
+| `visor_Layergroups` (`id`, `title`, `order`) | Una carpeta (`IDEE.layer.Section`) por grupo, con sus capas dentro. Las carpetas y las capas se activan por separado |
+| `visor_Ranges` (`code`, `layer_id`, `title`, `style`, `order`) | Estilo de cada entidad según el valor de su atributo `Layer`. El código se busca en todo el paquete |
+| `visor_Metadata` (`styleURL`) | Catálogo de estilos. Cada estilo se busca como `style` + `_polygons`, `_lines` o `_points` |
+| `rangetypes` (`code`, `polygonstyle`, `linestyle`, `pointstyle`) | Estilos incluidos en el paquete. Se usan si el catálogo no se puede descargar, y se avisa |
+
+- La primera carpeta y la primera capa de cada carpeta quedan arriba. Las capas sin grupo quedan en la raíz.
+- Las capas siguen en el mapa como siempre, así que la selección, el borrado y los demás plugins funcionan igual.
+- La leyenda de cada capa muestra los títulos de `visor_Ranges`.
+- Del catálogo se aplican:
+  - el color y la opacidad del relleno;
+  - las tramas (`hatch`, `forest`…, con su `angle`, `size` y `spacing`);
+  - el color, el grosor y la discontinuidad (`lineDash`) del trazo;
+  - el color y el radio de los puntos.
+- No se aplican:
+  - la letra repetida de `fill.text`, que se queda en su color de relleno;
+  - el `angle` de los trazos;
+  - los iconos de los puntos, que se dibujan como círculos.
+- Los códigos sin rango o sin estilo en el catálogo conservan el estilo por defecto, y se avisa en la consola.
+- Los GeoPackages sin `visor_Layers` se cargan igual que antes.
+- Al quitar el paquete se quitan sus carpetas.
+- Detalles técnicos: `docs/geopackage-visor-layout.md`.
+
 ## Estilos de QGIS (.qml)
 
 No se cargan ficheros `.qml` (formato propio de QGIS). Los estilos de QGIS se pueden usar exportándolos como SLD desde QGIS y cargándolos con la herramienta `sld`. Para admitir `.qml` haría falta un lector de su XML (`renderer-v2` de tipo `singleSymbol`, `categorizedSymbol`, `graduatedSymbol` y `RuleRenderer`, capas de símbolo `SimpleFill`, `SimpleLine`, `SimpleMarker`, `SvgMarker`..., etiquetado y unidades en milímetros) que genere los mismos estilos de IDEE (`Generic`, `Category`, `Choropleth`); se añadiría como otra fuente de estilos de la capa, igual que los SLD, sin cambiar el selector ni la aplicación de los estilos.

@@ -5,7 +5,21 @@
     "impl_viewhistory": "La implementación usada no puede crear controles ViewHistoryControl.",
     "impl_zoompanel": "La implementación usada no puede crear controles ZoomPanelControl.",
     "impl_predefinedzoom": "La implementación usada no puede crear controles PredefinedZoomControl.",
-    "no_controls": "El plugin ViewManagement necesita activar al menos un control."
+    "no_controls": "El plugin ViewManagement necesita activar al menos un control.",
+    "invalid_options_title": "Zoom predefinido no válido",
+    "option": "Vista",
+    "invalid_options": "predefinedZoom debe ser true, false o una lista de vistas.",
+    "no_views": "predefinedZoom no contiene ninguna vista válida; el zoom predefinido no se muestra.",
+    "invalid_option": "La vista debe ser un objeto.",
+    "mixed_modes": "bbox no puede coexistir con center ni con zoom.",
+    "center_without_zoom": "center requiere zoom.",
+    "zoom_without_center": "zoom requiere center.",
+    "invalid_center": "center debe contener dos o tres coordenadas numéricas válidas.",
+    "invalid_bbox": "bbox debe contener cuatro coordenadas numéricas válidas [minX, minY, maxX, maxY], con los mínimos menores que los máximos.",
+    "invalid_zoom": "zoom debe ser un número mayor o igual que 0.",
+    "no_spatial": "La configuración espacial está ausente o no es válida: indique bbox, o center y zoom.",
+    "invalid_name": "name no es un texto y se ignora; se muestra el número de la vista.",
+    "zoomextent_no_surface": "No se puede hacer zoom al recuadro: todas sus esquinas deben quedar sobre el mapa."
   },
   "textHelp": {
     "help1": "La extensión gestión de la vista, permite interactuar mediante un panel con los controles de la vista.",
@@ -19,6 +33,8 @@
     "help9": "El ejemplo de uso de sus parámetros puede comprobarse en"
   },
   "tooltip": "Gestión de la vista",
+  "plugin": "Plugin ViewManagement",
+  "view": "Vista",
   "viewhistory": "Historial",
   "nextView": "Vista siguiente",
   "previousView": "Vista anterior",

@@ -10,6 +10,8 @@ import RTreeIndex from '../sqlite/RTreeIndex';
 import RangeVectorProvider from './RangeVectorProvider';
 import { createRangeTileProvider } from './RangeTileProvider';
 import { RangeUnsupportedError } from './errors';
+import { assertAttributeTable } from './AttributeReader';
+import { registerPackageProjections, resolveApiProjection } from './ProjectionRegistry';
 
 /**
  * Tipos de geometría curva, que necesitan GDAL y el fichero completo.
@@ -70,10 +72,13 @@ class RangeGeoPackage extends PackageReader {
    * @param {Function} [dependencies.transformExtent] Transformación de extensiones.
    * @param {Function} [dependencies.createTileProvider] Crea el proveedor de una tabla de
    * teselas; null hace que las tablas de teselas no se admitan por rangos.
+   * @param {Function} [dependencies.resolveProjection] Definición proj4 de un código que
+   * @ngageoint/geopackage no conoce (por defecto, la de la API).
    */
   constructor(source, { vector = {}, tile = {} } = {}, {
     transformExtent = transformExtentWithGeoPackage,
     createTileProvider = createRangeTileProvider,
+    resolveProjection = resolveApiProjection,
   } = {}) {
     super();
     this.source_ = source;
@@ -82,6 +87,7 @@ class RangeGeoPackage extends PackageReader {
     this.tileOptions_ = tile || {};
     this.transformExtent_ = transformExtent;
     this.createTileProvider_ = createTileProvider;
+    this.resolveProjection_ = resolveProjection;
     this.initPromise_ = this.init_();
     this.initPromise_.catch(() => undefined);
   }
@@ -116,6 +122,7 @@ class RangeGeoPackage extends PackageReader {
     const features = byType('features');
     const tiles = byType('tiles');
     const attributes = byType('attributes');
+    registerPackageProjections(srsRows, this.resolveProjection_);
     const srsById = new Map(srsRows.map((row) => [row.srs_id, row]));
     const geometryByTable = new Map(geometryColumns.map((row) => [row.table_name, row]));
     const curved = features.filter((name) => CURVED_TYPES
@@ -262,6 +269,19 @@ class RangeGeoPackage extends PackageReader {
 
   getMetadata() {
     return this.initPromise_.then(({ metadata }) => metadata);
+  }
+
+  /**
+   * Lee por rangos las filas de una tabla de atributos, siguiendo sus páginas de
+   * desbordamiento.
+   * @param {String} tableName Nombre de la tabla.
+   * @returns {Promise<Array<Object>>} Filas por nombre de columna.
+   */
+  getAttributeRows(tableName) {
+    return this.initPromise_.then(({ metadata }) => {
+      assertAttributeTable(metadata, tableName);
+      return this.reader_.readAll(tableName);
+    });
   }
 
   dispose() {

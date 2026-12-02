@@ -270,6 +270,10 @@
       "text2": "In the dropdown you can see all the available implementations (OpenLayers, Cesium, etc)."
     }
   },
+  "selecteditable": {
+    "add": "Add {item}",
+    "placeholder": "Enter your {item}"
+  },
   "popup": {
     "msg": "Take me there"
   },
@@ -532,6 +536,7 @@
     "geopackage_load_strategy": "Invalid GeoPackage load strategy. Allowed values: full, bbox and range.",
     "geopackage_network": "The GeoPackage could not be downloaded: the server does not respond or does not allow access from this domain (CORS).",
     "geopackage_not_ready": "The GeoPackage is not ready yet. Wait until the layer is available.",
+    "geopackage_attribute_table": "The table is not an attribute table of the GeoPackage",
     "elevation_options": "Elevation options must be an object ({ mode, offset, heightSystem }) or a mode name.",
     "elevation_mode": "Invalid elevation mode. Allowed values: auto, clamp, absolute and relative.",
     "elevation_offset": "The elevation vertical offset must be a number in metres.",
