@@ -174,10 +174,7 @@ export default class Infocoordinates extends IDEE.Plugin {
    * @api stable
    */
   destroy() {
-    this.control_.removeAllDisplaysPoints();
-    this.control_.removeAllPoints();
-    this.control_.removeLayerFeatures();
-    this.control_.deactivate();
+    this.map.removeControls(this.controls);
     this.map.removeButton(this.button);
     this.map.removePanel(this.panel);
     this.control_ = null;
