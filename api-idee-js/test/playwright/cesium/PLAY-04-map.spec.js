@@ -63,7 +63,7 @@ test.describe('IDEE.Map en Cesium', () => {
       window.map.setBbox([-4, 39, -3, 40]);
       const before = window.map.getBbox();
       const { camera } = window.map.getMapImpl();
-      const pitch = window.Cesium.Math.toRadians(30);
+      const pitch = Cesium.Math.toRadians(30);
       camera.setView({ orientation: { heading: 0, pitch, roll: 0 } });
       const visible = camera.computeViewRectangle();
       const after = window.map.getBbox();

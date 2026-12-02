@@ -1230,6 +1230,19 @@ class Map extends Base {
   }
 
   /**
+   * Este método devuelve las capas que contienen los grupos de capas del mapa, a cualquier
+   * nivel de anidamiento. No incluye los propios grupos.
+   *
+   * @function
+   * @public
+   * @returns {Array<IDEE.Layer>} Capas de los grupos.
+   * @api
+   */
+  getAllLayerInGroup() {
+    return this.getImpl().getAllLayerInGroup();
+  }
+
+  /**
    * Añade un grupo de capa al mapa.
    *
    * @function

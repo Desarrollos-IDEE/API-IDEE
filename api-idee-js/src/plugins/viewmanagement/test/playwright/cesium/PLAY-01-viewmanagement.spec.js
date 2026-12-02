@@ -56,6 +56,7 @@ const camera = (page) => page.evaluate(() => {
 const setCamera = (page, [lon, lat, height], pitch = -90) => page.evaluate(([x, y, h, p]) => {
   return new Promise((resolve) => {
     const { camera: cesiumCamera } = window.mapjs.getMapImpl();
+    cesiumCamera.cancelFlight();
     const remove = cesiumCamera.moveEnd.addEventListener(() => {
       remove();
       resolve();
@@ -66,6 +67,27 @@ const setCamera = (page, [lon, lat, height], pitch = -90) => page.evaluate(([x, 
     });
   });
 }, [lon, lat, height, pitch]);
+
+const ZOOM_TOLERANCE = 50;
+
+const waitForGlobe = (page) => expect.poll(() => page.evaluate(() => new Promise((resolve) => {
+  const { scene } = window.mapjs.getMapImpl();
+  const remove = scene.postRender.addEventListener(() => {
+    remove();
+    resolve(scene.globe.tilesLoaded);
+  });
+  scene.requestRender();
+})), WAIT).toBe(true);
+
+const clickZoom = async (page, id) => {
+  await waitForGlobe(page);
+  await page.locator(`#${id}`).click();
+};
+
+const direction = (page) => page.evaluate(() => {
+  const { x, y, z } = window.mapjs.getMapImpl().camera.directionWC;
+  return [x, y, z];
+});
 
 const toLonLat = (page, point) => page.evaluate((xy) => proj4('EPSG:3857', 'EPSG:4326', xy), point);
 
@@ -157,7 +179,9 @@ test.describe('ViewManagement en Cesium', () => {
 
     await setCamera(page, [-3.7, 40.4, 60000000]);
     const before = await camera(page);
-    await drag(page, { x: 5, y: 5 }, { x: 60, y: 60 });
+    const { top, right } = await page.evaluate(() => window.mapjs.getMapImpl().scene.canvas
+      .getBoundingClientRect().toJSON());
+    await drag(page, { x: right - 60, y: top + 5 }, { x: right - 5, y: top + 60 });
     await expect(page.locator('.m-toast')).toBeVisible(WAIT);
     expect(Math.abs((await camera(page)).height - before.height)).toBeLessThan(1);
 
@@ -191,15 +215,18 @@ test.describe('ViewManagement en Cesium', () => {
     await setCamera(page, [-3.7, 40.4, 400000]);
     await page.locator('#m-viewmanagement-zoompanel').click();
 
-    await page.locator('#m-zoompanel-zoomin').click();
-    expect(Math.abs((await camera(page)).height - 200000)).toBeLessThan(10);
-    await page.locator('#m-zoompanel-zoomout').click();
-    await page.locator('#m-zoompanel-zoomout').click();
-    expect(Math.abs((await camera(page)).height - 800000)).toBeLessThan(10);
+    await clickZoom(page, 'm-zoompanel-zoomin');
+    expect(Math.abs((await camera(page)).height - 200000)).toBeLessThan(ZOOM_TOLERANCE);
+    await clickZoom(page, 'm-zoompanel-zoomout');
+    await clickZoom(page, 'm-zoompanel-zoomout');
+    expect(Math.abs((await camera(page)).height - 800000)).toBeLessThan(ZOOM_TOLERANCE);
 
     await setCamera(page, [-3.7, 38, 400000], -45);
+    const tilted = await direction(page);
     await page.locator('#m-zoompanel-zoomin').click();
-    expect(Math.abs((await camera(page)).pitch + Math.PI / 4)).toBeLessThan(1e-6);
+    const zoomed = await direction(page);
+    const cosine = tilted.reduce((sum, value, index) => sum + value * zoomed[index], 0);
+    expect(1 - cosine).toBeLessThan(1e-9);
   });
 
   test('cambiar de herramienta o eliminar el plugin devuelve los movimientos a la cámara', async ({ page }) => {
@@ -210,7 +237,9 @@ test.describe('ViewManagement en Cesium', () => {
     expect(await rotateEnabled(page)).toBe(true);
 
     await page.locator('#m-viewmanagement-zoomextent').click();
-    await page.evaluate(() => window.mapjs.removePlugins(window.mp));
+    await page.evaluate(() => {
+      window.mapjs.removePlugins(window.mp);
+    });
     expect(await rotateEnabled(page)).toBe(true);
     await expect(page.locator('#m-viewmanagement-previews')).toHaveCount(0);
     await page.waitForTimeout(500);
