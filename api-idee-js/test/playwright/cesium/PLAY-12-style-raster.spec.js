@@ -69,6 +69,11 @@ test.describe('IDEE.style.Raster en Cesium', () => {
       window.map = IDEE.map({
         container: 'map', controls: [], layers: [], center: [-3.7, 40.4], zoom: 6,
       });
+      const { scene } = window.map.getMapImpl();
+      scene.requestRenderMode = true;
+      scene.maximumRenderTimeChange = Infinity;
+      scene.globe.show = false;
+      scene.requestRender();
       window.inViewer = (layer) => {
         const native = layer.getImpl().getLayer();
         return !!native && window.map.getMapImpl().imageryLayers.contains(native);
