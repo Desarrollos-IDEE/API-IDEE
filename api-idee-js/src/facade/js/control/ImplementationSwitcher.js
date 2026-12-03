@@ -9,6 +9,7 @@ import ControlBase from './Control';
 import { compileSync as compileTemplate } from '../util/Template';
 import Exception from '../exception/exception';
 import { getValue } from '../i18n/language';
+import { IMPLEMENTATION_CHANGE } from '../event/eventtype';
 import {
   isUndefined, isNullOrEmpty, isObject,
   isBoolean,
@@ -30,7 +31,6 @@ import {
  * @const
  * @type {string}
  */
-const CHANGE_EVENT = 'idee:implementationchange';
 
 /**
  * @typedef {Object} module:IDEE/control/ImplementationSwitcher~Options
@@ -66,13 +66,18 @@ const CHANGE_EVENT = 'idee:implementationchange';
  * elegida) puede definir `getImplementationOptions()`, que devuelve las opciones con las que
  * se recreará; en ese caso, sus capas (instancias de `IDEE.Layer`) también se recrean en el
  * núcleo de destino. Las que este no admite llegan sin crear (ver `isUnavailableLayer`) y se
- * recuperan al volver.
+ * recuperan al volver. Las capas del mapa que un plugin vuelve a crear él mismo (por ejemplo,
+ * las de sus opciones) las devuelve su método `getImplementationLayers()`, y el cambio no las
+ * guarda como capas del mapa.
  *
  * Las capas que se cargan desde una fuente (GeoJSON, KML, GPX, WFS, OGC API y tablas de
  * GeoPackage) conservan sus ediciones: si sus objetos han cambiado desde que se cargaron,
  * se llevan al mapa nuevo.
  *
- * Tras el cambio se lanza en `window` el evento `idee:implementationchange` con el mapa nuevo.
+ * Tras el cambio se lanza en `window` el evento `IDEE.evt.IMPLEMENTATION_CHANGE`
+ * (`'idee:implementationchange'`) con el mapa nuevo. El mapa anterior se destruye: el código
+ * que guarde referencias al mapa o a sus plugins y las use después del cambio debe
+ * actualizarlas al recibir este evento.
  *
  * @property {Boolean} [collapsible=true] Indica si el control es colapsable.
  * @property {Boolean} [collapsed=true] Indica si el control está colapsado.
@@ -247,7 +252,7 @@ class ImplementationSwitcher extends ControlBase {
     }
 
     this.switching_ = false;
-    window.dispatchEvent(new CustomEvent(CHANGE_EVENT, {
+    window.dispatchEvent(new CustomEvent(IMPLEMENTATION_CHANGE, {
       detail: { map: newMap, implementation: newMap.getImplementation(), previous },
     }));
     return newMap;
@@ -371,8 +376,9 @@ ImplementationSwitcher.NAME = 'implementationswitcher';
  * @const
  * @type {string}
  * @public
+ * @deprecated Usar IDEE.evt.IMPLEMENTATION_CHANGE.
  * @api
  */
-ImplementationSwitcher.CHANGE_EVENT = CHANGE_EVENT;
+ImplementationSwitcher.CHANGE_EVENT = IMPLEMENTATION_CHANGE;
 
 export default ImplementationSwitcher;

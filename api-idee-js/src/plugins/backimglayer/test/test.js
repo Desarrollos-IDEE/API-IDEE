@@ -82,7 +82,7 @@ window.map = map;
 
 let mp;
 
-window.addEventListener('idee:implementationchange', ({ detail }) => {
+window.addEventListener(IDEE.evt.IMPLEMENTATION_CHANGE, ({ detail }) => {
   map = detail.map;
   window.map = map;
   mp = map.getPlugins().find((plugin) => plugin.name === 'backimglayer') || null;

@@ -604,8 +604,12 @@ export const captureState = (map) => {
   const geopackages = map.geopackages || [];
   const geopackageLayers = geopackages
     .flatMap((geopackage) => attempt(() => geopackage.getLayers(), []));
+  const pluginLayers = map.getPlugins()
+    .filter((plugin) => typeof plugin.getImplementationLayers === 'function')
+    .flatMap((plugin) => attempt(() => plugin.getImplementationLayers(), []) || []);
   const layers = map.getLayers()
     .filter((layer) => !isInternalLayer(layer)
+      && !pluginLayers.includes(layer)
       && !geopackageLayers.includes(layer)
       && !attempt(() => layer.getSection(), null)
       && !(typeof layer.getWMCParent === 'function' && attempt(() => layer.getWMCParent(), null)))

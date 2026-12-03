@@ -234,6 +234,20 @@ export default class BackImgLayer extends IDEE.Plugin {
     return options;
   }
 
+  /**
+   * Gets the map layers that the plugin creates again itself when the map implementation
+   * changes (IDEE.control.ImplementationSwitcher): the layers of every background option.
+   *
+   * @function
+   * @public
+   * @returns {Array<IDEE.Layer>} Layers of the options.
+   * @api
+   */
+  getImplementationLayers() {
+    const control = this.controls[0];
+    return control === undefined ? [] : control.flattedLayers;
+  }
+
   getSelectedLayerId_() {
     const control = this.controls[0];
     if (control === undefined || control.activeLayer < 0) return undefined;

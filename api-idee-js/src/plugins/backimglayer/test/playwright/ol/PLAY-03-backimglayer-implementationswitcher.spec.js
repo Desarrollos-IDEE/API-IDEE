@@ -63,7 +63,7 @@ test('BackImgLayer: conserva layerOpts y la opción elegida al pasar a 3D y volv
     window.mapjs.addPlugin(window.mp);
     IDEE.config('implementationswitcher', implementations);
     window.changes = 0;
-    window.addEventListener('idee:implementationchange', ({ detail }) => {
+    window.addEventListener(IDEE.evt.IMPLEMENTATION_CHANGE, ({ detail }) => {
       window.mapjs = detail.map;
       window.mp = detail.map.getPlugins().find((plugin) => plugin.name === 'backimglayer');
       window.changes += 1;

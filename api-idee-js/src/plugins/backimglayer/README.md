@@ -187,8 +187,16 @@ Con el núcleo de Cesium (por ejemplo, al cambiar de implementación con el cont
 - **Orden de las capas**: las capas de la opción elegida quedan siempre por debajo de las capas del usuario; la primera capa de la opción es la base y las demás se apilan encima.
 - **Terreno**: cambiar la capa de fondo no quita el terreno.
 - **Opciones no disponibles**: si la implementación no puede cargar alguna capa de una opción (por ejemplo, la capa rápida `QUICK*BTN_Completa_MapLibre` en Cesium), la opción se muestra deshabilitada con el aviso «No disponible en la implementación actual del mapa». Si es la opción inicial, se muestra la primera disponible.
-- **Cambio de implementación**: se conservan la opción elegida, su visibilidad y las capas de `layerOpts` (método `getImplementationOptions()`, al que llama el control `implementationswitcher`). Las capas que la implementación de destino no admite se conservan y vuelven a estar disponibles al volver.
+- **Cambio de implementación**: se conservan la opción elegida, su visibilidad y las capas de `layerOpts` (métodos `getImplementationOptions()` y `getImplementationLayers()`, a los que llama el control `implementationswitcher`). El plugin vuelve a crear las capas de sus opciones, así que no se duplican. Las capas que la implementación de destino no admite se conservan y vuelven a estar disponibles al volver.
 - **API-REST**: `getAPIRest()` incluye como `layerId` la opción elegida en ese momento.
+- **Referencias al mapa**: al cambiar de implementación se crea un mapa nuevo con un plugin nuevo y el anterior se destruye. Si el código de la página guarda referencias al mapa o al plugin y las usa después del cambio, debe actualizarlas con el evento `IDEE.evt.IMPLEMENTATION_CHANGE` de `window`:
+
+```javascript
+window.addEventListener(IDEE.evt.IMPLEMENTATION_CHANGE, ({ detail }) => {
+  map = detail.map;
+  mp = map.getPlugins().find((plugin) => plugin.name === 'backimglayer');
+});
+```
 
 Limitaciones:
 
