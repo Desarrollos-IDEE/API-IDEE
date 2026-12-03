@@ -6,6 +6,7 @@ import '../assets/css/backimglayer';
 import api from '../../api';
 import myhelp from '../../templates/myhelp';
 import BackImgLayerControl from './backimglayercontrol';
+import { toRestOptions, withAvailableLayers } from './backgroundoptions';
 import { getValue } from './i18n/language';
 
 import es from './i18n/es';
@@ -198,7 +199,7 @@ export default class BackImgLayer extends IDEE.Plugin {
   }
 
   /**
-   * Gets the API REST Parameters of the plugin
+   * Gets the API REST Parameters of the plugin, with the option currently selected as layerId.
    *
    * @function
    * @public
@@ -206,13 +207,54 @@ export default class BackImgLayer extends IDEE.Plugin {
    */
   getAPIRest() {
     const { layerOpts, ...options } = this.options;
+    const layerId = this.getSelectedLayerId_();
+    if (layerId !== undefined) options.layerId = layerId;
     if (layerOpts !== undefined) {
-      const [ids, titles, previews, layers] = this.turnLayerOptsIntoUrl().split('*!');
-      Object.assign(options, {
-        ids, titles, previews, layers,
-      });
+      Object.assign(options, toRestOptions(withAvailableLayers(layerOpts)));
     }
     return `${this.name}=${IDEE.utils.serializeUrlParams(options)}`;
+  }
+
+  /**
+   * Gets the options used to create the plugin again when the map implementation changes
+   * (IDEE.control.ImplementationSwitcher): the user options with the selected option and its
+   * visibility. this.options is not modified.
+   *
+   * @function
+   * @public
+   * @returns {Object} Plugin options.
+   * @api
+   */
+  getImplementationOptions() {
+    const options = { ...this.options };
+    const control = this.controls[0];
+    if (control !== undefined) options.visible = control.visible;
+    const layerId = this.getSelectedLayerId_();
+    if (layerId !== undefined) options.layerId = layerId;
+    return options;
+  }
+
+  /**
+   * Gets the map layers that the plugin creates again itself when the map implementation
+   * changes (IDEE.control.ImplementationSwitcher): the layers of every background option.
+   *
+   * @function
+   * @public
+   * @returns {Array<IDEE.Layer>} Layers of the options.
+   * @api
+   */
+  getImplementationLayers() {
+    const control = this.controls[0];
+    return control === undefined ? [] : control.flattedLayers;
+  }
+
+  getSelectedLayerId_() {
+    const control = this.controls[0];
+    if (control === undefined || control.activeLayer < 0) return undefined;
+    if (this.layerOpts === undefined && control.isRequestedOption(control.activeLayer)) {
+      return undefined;
+    }
+    return control.activeLayer;
   }
 
   /**
@@ -230,58 +272,14 @@ export default class BackImgLayer extends IDEE.Plugin {
    * Turns layerOpts parameter into piece of REST url.
    * @public
    * @function
+   * @deprecated Use getAPIRest(), which already includes the REST parameters of layerOpts.
    * @api
    */
   turnLayerOptsIntoUrl() {
-    let ids = '';
-    let titles = '';
-    let previews = '';
-    let layersUrl = '';
-
-    this.layerOpts.forEach((l) => {
-      const backLayerIndex = this.layerOpts.indexOf(l);
-      if (backLayerIndex !== 0) {
-        ids += ',';
-        titles += ',';
-        previews += ',';
-        layersUrl += ',';
-      }
-
-      ids += l.id;
-      titles += l.title;
-      previews += l.preview;
-
-      l.layers.forEach((layer) => {
-        const isFirstLayer = l.layers.indexOf(layer) === 0;
-        const visible = layer.options.visibility === undefined ? true : layer.options.visibility;
-
-        if (!isFirstLayer) layersUrl += 'sumar';
-
-        if (Object.keys(layer.options).length > 0) {
-          layersUrl += `${layer.options.type}`;
-          layersUrl += `*${layer.options.url}`;
-          layersUrl += `*${layer.options.name}`;
-          layersUrl += `*${layer.options.matrixSet}`;
-          layersUrl += `*${layer.options.legend}`;
-
-          layersUrl += `*${layer.options.transparent}`;
-
-          layersUrl += `*${layer.options.format}`;
-          layersUrl += `*${layer.options.displayInLayerSwitcher}`;
-          layersUrl += `*${layer.options.queryable}`;
-          layersUrl += `*${visible}`;
-        } else {
-          layersUrl += `${layer.type}`;
-          layersUrl += `*${layer.name}`;
-          layersUrl += `*${layer.url}`;
-          layersUrl += `*${layer.isVisible()}`;
-          layersUrl += `*${layer.transparent}`;
-          layersUrl += `*${layer.tileGridMaxZoom}`;
-        }
-      });
-    });
-
-    return `${ids}*!${titles}*!${previews}*!${layersUrl}`;
+    const {
+      ids, titles, previews, layers,
+    } = toRestOptions(withAvailableLayers(this.layerOpts));
+    return `${ids}*!${titles}*!${previews}*!${layers}`;
   }
 
   /**

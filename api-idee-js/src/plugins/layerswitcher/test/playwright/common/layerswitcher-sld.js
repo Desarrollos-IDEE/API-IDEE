@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import {
-  TIMEOUT, configureEngine, mockTiles, openMap, layerRow,
+  TIMEOUT, configureEngine, mockTiles, openMap, hideGlobe, layerRow,
   renderedStyle, readStyleSelector, applySelectedStyle,
   // openStyleSelector, chooseStyle,
 } from './helpers';
@@ -176,6 +176,7 @@ export const registerSLDTests = (impl) => {
         });
       });
       await openMap(page, impl);
+      await hideGlobe(page, impl);
       await addZonas(page);
       await expect(layerRow(page, 'zonas').locator('.m-layerswitcher-icons-style')).toHaveCount(1, { timeout });
       await expect.poll(() => renderedStyle(page, impl, 'Zonas', 'Zona Centro'), { timeout }).not.toBeNull();

@@ -73,6 +73,13 @@ export default function registerGeoPackageTiledTests(engine) {
         window.map = IDEE.map({
           container: 'map', layers: [], controls: [], center: [0, 0], zoom: 5,
         });
+        const { scene } = window.map.getMapImpl();
+        if (scene) {
+          scene.requestRenderMode = true;
+          scene.maximumRenderTimeChange = Infinity;
+          scene.globe.show = false;
+          scene.requestRender();
+        }
         window.moveTo = (lon, lat, zoom = 5) => {
           const native = window.map.getMapImpl();
           if (native.getView) {
@@ -169,7 +176,7 @@ export default function registerGeoPackageTiledTests(engine) {
       const state = await serveFile(page, '**/fixtures/range/large.gpkg*', bytes);
       await addRangePackage(page, '/fixtures/range/large.gpkg');
 
-      await expect.poll(async () => (await loadedPoints(page)).length, { timeout: 30000 })
+      await expect.poll(async () => (await loadedPoints(page)).length, { timeout: 20000 })
         .toBeGreaterThan(0);
       const titles = await loadedPoints(page);
       expect(titles.length).toBeLessThan(LARGE_POINTS.length / 10);
@@ -193,7 +200,7 @@ export default function registerGeoPackageTiledTests(engine) {
       const state = await serveFile(page, '**/fixtures/range-off/large.gpkg*', bytes, { ranges: false });
       await addRangePackage(page, '/fixtures/range-off/large.gpkg');
 
-      await expect.poll(async () => (await loadedPoints(page)).length, { timeout: 30000 })
+      await expect.poll(async () => (await loadedPoints(page)).length, { timeout: 20000 })
         .toBeGreaterThan(0);
       expect(state.requests).toHaveLength(1);
       expect(state.bytes).toBe(bytes.length);
