@@ -5574,17 +5574,20 @@ const typesTimeline = Object.keys(TIMELINE_MODES);
  * - Perfil topográfico: las altitudes de cada segmento se consultan con IDEE.elevation y
  *   el cursor del perfil sigue la posición de reproducción. Si no hay datos de altitud o
  *   falla la consulta, el panel lo indica.
- * - Solo en OpenLayers: en Cesium la línea de tiempo no está disponible.
+ * - En 3D (Cesium) el recorrido se dibuja pegado al terreno y el marcador apunta en el
+ *   sentido de avance sobre él. Las distancias de un mapa en grados se miden en metros.
  *
  * Capas: en absolute y relative el selector las ordena por su posición en el
  * visualizador y activa la de "layerPosition" o, si no, la primera compatible. Una capa
  * que ya está en el visualizador se reutiliza y recupera su visibilidad al destruir el
- * control; si no existe, Timeline la crea y la retira al destruirse. Compatibilidad en
- * OpenLayers: absoluteSimple muestra u oculta WMS, WMTS, XYZ, TMS, OSM, MBTiles, MVT,
- * MBTilesVector, GeoTIFF, MapLibre, GeoPackageTile y las capas vectoriales; absolute y
- * relative filtran WMS (CQL) y las capas vectoriales con entidades en memoria (GPX, KML,
- * KMZ, GeoJSON, WFS, OGCAPIFeatures, DataIDEE, Vector) por "attributeParam". Las capas
- * incompatibles se descartan con un aviso.
+ * control; si no existe, Timeline la crea y la retira al destruirse. Compatibilidad:
+ * - absoluteSimple muestra u oculta WMS, WMTS, XYZ, TMS, OSM, MBTiles, MVT,
+ *   MBTilesVector, GeoTIFF, GeoPackageTile y las capas vectoriales; además, MapLibre en
+ *   OpenLayers y Tiles3D en Cesium.
+ * - absolute y relative filtran WMS (CQL) y las capas vectoriales con entidades en
+ *   memoria (GPX, KML, KMZ, GeoJSON, WFS, OGCAPIFeatures, DataIDEE, Vector) por
+ *   "attributeParam", en OpenLayers y en Cesium.
+ * - Las capas incompatibles se descartan con un aviso.
  *
  * Panel colapsado: con "hideLayersOnCollapsed" (por defecto, true), colapsar el panel
  * pausa la reproducción, oculta las capas que el timeline muestra (también las del
@@ -5595,9 +5598,9 @@ const typesTimeline = Object.keys(TIMELINE_MODES);
  * no se ocultan, porque el timeline no cambia su visibilidad.
  *
  * La fachada no depende del motor cartográfico: la implementación decide la
- * compatibilidad de las capas y aplica los filtros temporales. En Cesium la
- * funcionalidad temporal todavía no está disponible: el panel lo indica y los controles
- * quedan desactivados.
+ * compatibilidad de las capas, aplica los filtros temporales y dibuja el recorrido y el
+ * perfil. Si una implementación no dispone de funcionalidad temporal, el panel lo indica y
+ * los controles quedan desactivados.
  *
  * Cada cambio de capa, rango, paso, recorrido, posición del recorrido, reproducción o
  * velocidad lanza el evento `IDEE.evt.CHANGE` con
@@ -6076,7 +6079,8 @@ class Timeline extends Control {
 
   /**
    * Indica si la capa es compatible con la modalidad del timeline en la implementación
-   * actual (en OpenLayers, en absoluteSimple, WMS y WMTS siguen siéndolo).
+   * actual (por ejemplo, en absoluteSimple, MapLibre solo en OpenLayers y Tiles3D solo en
+   * Cesium).
    *
    * @public
    * @function

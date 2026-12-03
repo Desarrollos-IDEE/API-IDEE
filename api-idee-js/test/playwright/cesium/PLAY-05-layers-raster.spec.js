@@ -182,11 +182,15 @@ test.describe('Capas ráster en Cesium', () => {
     });
   });
 
-  test('WMS: extensión y estilos de las capacidades; setStyles cambia STYLES en caliente', async ({ page }) => {
+  test('WMS: extensión y estilos de las capacidades; setStyles y cql cambian STYLES y CQL_FILTER en caliente', async ({ page }) => {
+    const cqlOf = (url) => [...new URL(url).searchParams]
+      .find(([key]) => key.toLowerCase() === 'cql_filter')?.[1] ?? null;
+    const isGetMap = (url) => /request=getmap/i.test(url);
     await page.evaluate((host) => {
       window.layer = new IDEE.layer.WMS({
         url: `${host}/wms?`, name: 'capa', legend: 'WMS de prueba', tiled: true,
       });
+      window.layer.cql = 'anio=2000';
       window.map.addLayers(window.layer);
     }, HOST);
     await expect.poll(() => page.evaluate(() => {
@@ -204,6 +208,23 @@ test.describe('Capas ráster en Cesium', () => {
       .toBe(true);
     expect(await page.evaluate(() => window.layer.getLegendURL())).toBe(`${HOST}/estilo2.png`);
     // Sigue siendo la misma capa del mapa, con su visibilidad y opacidad
+    expect(await page.evaluate(() => window.map.getMapImpl().imageryLayers
+      .contains(window.layer.getImpl().getLayer()))).toBe(true);
+    expect(requests.filter(isGetMap).every((url) => cqlOf(url) === 'anio=2000')).toBe(true);
+
+    let mark = requests.length;
+    await page.evaluate(() => {
+      window.layer.cql = 'anio=2010';
+    });
+    expect(await page.evaluate(() => window.layer.cql)).toBe('anio=2010');
+    await expect.poll(() => requests.slice(mark).some((url) => isGetMap(url)
+      && cqlOf(url) === 'anio=2010' && /[?&]styles=estilo2(&|$)/i.test(url)), WAIT).toBe(true);
+    mark = requests.length;
+    await page.evaluate(() => {
+      window.layer.cql = null;
+    });
+    await expect.poll(() => requests.slice(mark)
+      .some((url) => isGetMap(url) && cqlOf(url) === null), WAIT).toBe(true);
     expect(await page.evaluate(() => window.map.getMapImpl().imageryLayers
       .contains(window.layer.getImpl().getLayer()))).toBe(true);
   });

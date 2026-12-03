@@ -9,6 +9,7 @@ import WMS from 'IDEE/layer/WMS';
 import Vector from 'IDEE/layer/Vector';
 import Feature from 'IDEE/feature/Feature';
 import * as EventType from 'IDEE/event/eventtype';
+import ImplMap from 'impl/Map';
 import { setLang } from '../../../src/facade/js/i18n/language';
 
 const urlParams = new URLSearchParams(window.location.search);
@@ -46,6 +47,14 @@ const toMercator = ([lon, lat]) => [
   (lon * 20037508.34) / 180,
   ((Math.log(Math.tan(((90 + lat) * Math.PI) / 360)) / (Math.PI / 180)) * 20037508.34) / 180,
 ];
+
+// Con `npm run start:cesium` el mapa es 3D y trabaja en grados; con `npm start`, en EPSG:3857.
+const IS_3D = ImplMap.prototype.getImplementation() === 'cesium';
+if (IS_3D) IDEE.config('CESIUM_URL', new URL('/cesium/', window.location.href).href);
+const toMapCoordinate = IS_3D ? (coordinate) => coordinate : toMercator;
+const CENTERS = IS_3D
+  ? { routes: '-4.005,40.795', gpx: '-3.6561,40.4284' }
+  : { routes: '-445835,4982151', gpx: '-407000,4928393' };
 
 // base64 de UTF-8, como espera parseUrlParams (base64~).
 const toBase64 = (value) => {
@@ -180,7 +189,7 @@ const prepareTimelineGetDemo = () => {
         `track=base64~${toBase64(TRACK_EXAMPLES.guadarrama)}`,
       ];
     params.set('controls', `timeline*${options.join(';')}`);
-    params.set('center', '-445835,4982151');
+    params.set('center', CENTERS.routes);
     params.set('zoom', '12');
     window.location.replace(`${window.location.pathname}?${params.toString()}${window.location.hash}`);
     return true;
@@ -242,7 +251,7 @@ const prepareTimelineGetDemo = () => {
   params.set('layers', layers.join(','));
   params.set('controls', `timeline*${timelineOptions.join(';')}`);
   // Centro desplazado al este para que el panel (a la derecha) no tape el GPX.
-  params.set('center', '-407000,4928393');
+  params.set('center', CENTERS.gpx);
   params.set('zoom', '13');
   window.location.replace(`${window.location.pathname}?${params.toString()}${window.location.hash}`);
   return true;
@@ -474,8 +483,8 @@ const startManualScenario = () => {
   const map = Mmap({
     container: 'map',
     controls: ['rotate'],
-    projection: 'EPSG:3857',
-    center: [-445835, 4982151],
+    ...(IS_3D ? {} : { projection: 'EPSG:3857' }),
+    center: CENTERS.routes.split(',').map(Number),
     zoom: 11,
   });
   window.mapa = map;
@@ -490,14 +499,14 @@ const startManualScenario = () => {
     [-4.035, 40.765], [-4.015, 40.772], [-3.995, 40.769], [-3.978, 40.776], [-3.962, 40.784],
   ].map((point, index) => new Feature(`p${index + 1}`, {
     type: 'Feature',
-    geometry: { type: 'Point', coordinates: toMercator(point) },
+    geometry: { type: 'Point', coordinates: toMapCoordinate(point) },
     properties: { name: `Punto ${index + 1}` },
   })).concat(new Feature('l1', {
     type: 'Feature',
     geometry: {
       type: 'LineString',
       coordinates: [[-4.05, 40.745], [-4.03, 40.752], [-4.01, 40.748], [-3.99, 40.756], [-3.97, 40.751]]
-        .map(toMercator),
+        .map(toMapCoordinate),
     },
     properties: { name: 'Línea sin tiempos' },
   })));

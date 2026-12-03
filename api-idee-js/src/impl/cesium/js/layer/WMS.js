@@ -411,6 +411,10 @@ class WMS extends LayerBase {
       });
     }
 
+    if (!isNullOrEmpty(this.cql_)) {
+      layerParams.CQL_FILTER = this.cql_;
+    }
+
     if (this.tiled !== true) {
       // eslint-disable-next-line no-console
       console.warn(getValue('exception').no_notiled);
@@ -590,6 +594,35 @@ class WMS extends LayerBase {
       }
     }
 
+    if (!isNullOrEmpty(this.cesiumLayer) && !isNullOrEmpty(this.map)) {
+      this.replaceAutoRefreshProvider(this.createCesiumSource_());
+    }
+  }
+
+  /**
+   * Devuelve el valor de la propiedad "cql".
+   *
+   * @function
+   * @getter
+   * @return {String} Filtro CQL.
+   * @api
+   */
+  get cql() {
+    return this.cql_;
+  }
+
+  /**
+   * Sobrescribe el valor de la propiedad "cql": el filtro se envía como CQL_FILTER y
+   * sustituye al de "params". Si la capa ya está en el visor, recrea su proveedor; si no,
+   * se aplica al crearla.
+   *
+   * @function
+   * @setter
+   * @param {String} newCql Filtro CQL.
+   * @api
+   */
+  set cql(newCql) {
+    this.cql_ = newCql;
     if (!isNullOrEmpty(this.cesiumLayer) && !isNullOrEmpty(this.map)) {
       this.replaceAutoRefreshProvider(this.createCesiumSource_());
     }

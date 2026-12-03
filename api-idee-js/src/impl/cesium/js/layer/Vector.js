@@ -601,9 +601,10 @@ class Vector extends Layer {
           const addParts = () => getParts(entity)
             .filter((part) => !this.getLayer().entities.contains(part))
             .forEach((part) => this.getLayer().entities.add(part));
-          if (isNullOrEmpty(this.getLayer())) {
+          const shown = this.matchesFilter_(newFeature);
+          if (shown && isNullOrEmpty(this.getLayer())) {
             this.on(EventType.ADDED_TO_MAP, addParts);
-          } else {
+          } else if (shown) {
             addParts();
           }
 
@@ -743,7 +744,23 @@ class Vector extends Layer {
         placeEntity(entity, this.elevation);
         cesiumLayer.entities.add(entity);
       });
+      this.map?.getMapImpl()?.scene?.requestRender();
     }
+  }
+
+  /**
+   * Indica si una entidad cumple el filtro de la capa; sin filtro, todas lo cumplen.
+   * Las entidades que se añaden con un filtro activo solo se muestran si lo cumplen,
+   * como al redibujar.
+   *
+   * @function
+   * @protected
+   * @param {IDEE.Feature} feature Entidad.
+   * @returns {Boolean} Verdadero si se muestra.
+   */
+  matchesFilter_(feature) {
+    const filter = this.facadeVector_?.getFilter?.();
+    return isNullOrEmpty(filter) || filter.execute([feature]).length > 0;
   }
 
   /**
