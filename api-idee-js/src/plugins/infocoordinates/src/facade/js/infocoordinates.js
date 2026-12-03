@@ -86,11 +86,19 @@ export default class Infocoordinates extends IDEE.Plugin {
       : null;
 
     /**
+     * Estado que dejó el plugin de la implementación anterior en sus opciones
+     * @private
+     * @type {Object|undefined}
+     */
+    this.restoredState_ = options.implementationState;
+
+    /**
      * Plugin parameters
      * @public
      * @type {object}
      */
-    this.options = options;
+    this.options = { ...options };
+    delete this.options.implementationState;
 
     /**
      * InfoCoordinatesControl instance
@@ -153,6 +161,10 @@ export default class Infocoordinates extends IDEE.Plugin {
       outputDownloadFormat: this.outputDownloadFormat_,
       epsgResults: this.epsgResults_,
     });
+    if (this.restoredState_ !== undefined) {
+      this.control_.setState(this.restoredState_);
+      this.restoredState_ = undefined;
+    }
 
     this.controls.push(this.control_);
     this.panel.addControls(this.controls);
@@ -174,10 +186,7 @@ export default class Infocoordinates extends IDEE.Plugin {
    * @api stable
    */
   destroy() {
-    this.control_.removeAllDisplaysPoints();
-    this.control_.removeAllPoints();
-    this.control_.removeLayerFeatures();
-    this.control_.deactivate();
+    this.map.removeControls(this.controls);
     this.map.removeButton(this.button);
     this.map.removePanel(this.panel);
     this.control_ = null;
@@ -202,7 +211,7 @@ export default class Infocoordinates extends IDEE.Plugin {
    * @api
    */
   getAPIRest() {
-    return `${this.name}=${IDEE.utils.serializeUrlParams(this.options)}`;
+    return `${this.name}=${IDEE.utils.serializeUrlParams(this.getPublicOptions_())}`;
   }
 
   /**
@@ -213,7 +222,37 @@ export default class Infocoordinates extends IDEE.Plugin {
    * @api
    */
   getAPIRestBase64() {
-    return `${this.name}=base64=${IDEE.utils.encodeBase64(this.options)}`;
+    return `${this.name}=base64=${IDEE.utils.encodeBase64(this.getPublicOptions_())}`;
+  }
+
+  /**
+   * Este método devuelve las opciones del plugin sin el estado guardado para el cambio de
+   * implementación, que no forma parte de sus parámetros.
+   *
+   * @private
+   * @function
+   * @returns {Object} Opciones.
+   */
+  getPublicOptions_() {
+    const options = { ...this.options };
+    delete options.implementationState;
+    return options;
+  }
+
+  /**
+   * Este método guarda el estado del plugin en sus opciones antes de cambiar de
+   * implementación con IDEE.control.ImplementationSwitcher.
+   *
+   * @public
+   * @function
+   * @returns {Boolean} Verdadero: el cambio puede continuar.
+   * @api
+   */
+  beforeImplementationChange() {
+    if (this.control_ !== null) {
+      this.options.implementationState = this.control_.getState();
+    }
+    return true;
   }
 
   /**

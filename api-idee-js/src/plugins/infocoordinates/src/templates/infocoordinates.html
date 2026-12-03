@@ -1,8 +1,7 @@
-<div id="plugin-panel-content-infocoordinates" class="m-plugin-panel-content" aria-label="Plugin infocoordinates" role="menuitem">
+<div id="plugin-panel-content-infocoordinates" class="m-plugin-panel-content" aria-label="{{translations.plugin}}" role="menuitem">
 
     <div class="div-m-infocoordinates-panel">
         <div class="m-infocoordinates-content">
-            <!-- Tabs -->
             <div class="m-infocoordinates-tabs">
 
             </div>
@@ -12,7 +11,7 @@
                     <div class="grid-row grid-row--3col">
                         <span class="grid-label">{{translations.point}}</span>
                         <span id="m-infocoordinates-point" class="grid-value">--</span>
-                        <button id="m-infocoordinates-buttonRemovePoint" class="secondary g-cartografia-btn-infocoordinates-removePoint" title="{{translations.removePoint}}"></button>
+                        <button id="m-infocoordinates-buttonRemovePoint" class="noDisplay secondary g-cartografia-btn-infocoordinates-removePoint" title="{{translations.removePoint}}"></button>
                     </div>
 
                     {{#if hasEpsgResults}}
@@ -60,24 +59,24 @@
 
                     <div class="grid-row has-background grid-row--2col">
                         <span class="grid-label">{{translations.datum}}</span>
-                        <span id="m-infocoordinates-datum" class="grid-value">ETRS89</span>
+                        <span id="m-infocoordinates-datum" class="grid-value">{{datum}}</span>
                     </div>
-                    <div id="m-infocoordinates-geo-coords" class="noDisplay">
+                    <div id="m-infocoordinates-geo-coords" class="{{#unless geographicProj}}noDisplay{{/unless}}">
                         <div class="grid-row grid-row--3col">
                             <span class="grid-label">{{translations.latitude}}</span>
                             <span id="m-infocoordinates-latitude" class="grid-value">--</span>
-                            <button id="m-infocoordinates-copylatlon" class="secondary g-cartografia-btn-infocoordinates-copylatlon" title="{{translations.copyLatLon}}"></button>
+                            <button id="m-infocoordinates-copylatlon" class="noDisplay secondary g-cartografia-btn-infocoordinates-copylatlon" title="{{translations.copyLatLon}}"></button>
                         </div>
                         <div class="grid-row has-background grid-row--2col">
                             <span class="grid-label">{{translations.longitude}}</span>
                             <span id="m-infocoordinates-longitude" class="grid-value">--</span>
                         </div>
                     </div>
-                    <div id="m-infocoordinates-utm-coords" class="noDisplay">
+                    <div id="m-infocoordinates-utm-coords" class="{{#if geographicProj}}noDisplay{{/if}}">
                         <div class="grid-row coordx-row grid-row--3col">
                             <span class="grid-label">{{translations.coordX}}</span>
                             <span id="m-infocoordinates-coordX" class="grid-value">--</span>
-                            <button id="m-infocoordinates-copyxy" class="secondary g-cartografia-btn-infocoordinates-copyxy" title="{{translations.copyxy}}">
+                            <button id="m-infocoordinates-copyxy" class="noDisplay secondary g-cartografia-btn-infocoordinates-copyxy" title="{{translations.copyxy}}">
                             </button>
                         </div>
 
@@ -100,31 +99,13 @@
                             {{#if hasHelp}}
                                 <button id="m-infocoordinates-help-icon"
                                     tabindex="0"
-                                    title="Help"
+                                    title="{{translations.help}}"
                                     class="secondary g-cartografia-btn-infocoordinates-help">
                                     <i></i>
                                 </button>
                             {{/if}}
                         </div>
-                        <div id="m-infocoordinates-comboDatum" class="m-infocoordinates-comboDatum">
-                            <input
-                                type="text"
-                                id="m-infocoordinates-epsg-selected"
-                                class="m-infocoordinates-input-select"
-                                name="epsg-selected"
-                                aria-label="{{translations.select_srs}}"
-                                title="{{translations.select_srs}}"
-                                tabindex="{{order}}"
-                                autocomplete="off"
-                            />
-                            <span class="arrow-down"></span>
-                            <ul title="{{translations.select_srs}}" id="m-infocoordinates-srs-selector" class="m-infocoordinates-srs-selector noDisplay">
-                                <li><a href="#" value="default" tabindex="-1">{{translations.choose_create_epsg}}</a></li>
-                                {{#each projections}}
-                                    <li><a href="#" value="{{this.codes.[0]}}">{{this.codes.[0]}}</a></li>
-                                {{/each}}
-                            </ul>
-                        </div>
+                        <div id="m-infocoordinates-comboDatum" class="m-infocoordinates-comboDatum"></div>
                     </div>
 
                     {{/if}}
