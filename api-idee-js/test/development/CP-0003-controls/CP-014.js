@@ -5,6 +5,8 @@
 /* eslint-disable no-console */
 import { map as Mmap } from 'IDEE/api-idee';
 import Timeline from 'IDEE/control/Timeline';
+import ImplementationSwitcher from 'IDEE/control/ImplementationSwitcher';
+import Rotate from 'IDEE/control/Rotate';
 import WMS from 'IDEE/layer/WMS';
 import Vector from 'IDEE/layer/Vector';
 import Feature from 'IDEE/feature/Feature';
@@ -55,6 +57,17 @@ const toMapCoordinate = IS_3D ? (coordinate) => coordinate : toMercator;
 const CENTERS = IS_3D
   ? { routes: '-4.005,40.795', gpx: '-3.6561,40.4284' }
   : { routes: '-445835,4982151', gpx: '-407000,4928393' };
+
+const DEV_API = { control: { Timeline }, layer: { WMS }, evt: EventType };
+if (!window.IDEE.impl) {
+  window.IDEE.control = {
+    ...window.IDEE.control, Timeline, ImplementationSwitcher, Rotate,
+  };
+}
+const api = () => (window.IDEE.impl ? window.IDEE : DEV_API);
+const TIMELINE = Timeline.NAME;
+const withSwitcher = (controls = []) => (controls.includes(ImplementationSwitcher.NAME)
+  ? controls : controls.concat(ImplementationSwitcher.NAME));
 
 // base64 de UTF-8, como espera parseUrlParams (base64~).
 const toBase64 = (value) => {
@@ -127,6 +140,7 @@ Abre `test/development/CP-0003-controls/CP-014.html` sin query string, en modo m
 - `?demo=track`: `timelineType=track` con dos rutas GPX por GET (`ruta_guadarrama`, `ruta_penalara`). `layerPosition=2` elige `ruta_guadarrama` y su primera línea con fechas, `trk-4` (tres segmentos). Muestra: recorrido completo y realizado, marcador orientado, progreso, perfil sincronizado, capa y objeto (líneas, todos los puntos o los elegidos en el mapa), `speed=0.5`.
 - `?demo=recorridos`: `relative` con las dos rutas (pasos de 10 min) y `track=base64~{"layer":"ruta_guadarrama","feature":"trk-4"}`: el recorrido complementario se sincroniza con el rango.
 - Si la URL ya trae `layers` o `controls`, se respeta y no se redirige. `intervals` debe ir en base64, porque las comas del JSON se interpretarían como separadores.
+- Los dos modos incluyen el control `implementationswitcher`: al cambiar entre 2D y 3D el Timeline conserva su configuración y su estado. El cambio carga los núcleos de `dist` (hay que compilarlos antes) y `window.mapa` y `window.timeline` apuntan siempre al mapa y al control actuales.
 - El modo manual (sin query string o `?mode=manual`) es el formulario programático, que usa `new Timeline(...)`: idioma, posición, orden, tooltip, título, colapsado, tipo (también `track`), `layerPosition`, `animation`, recorrido inicial `track` (GPX trk con y sin fechas, wpt, rte y una capa vectorial sin tiempos), intervalos (ejemplos WMS y GPX o JSON propio), `speed`/`speedDate`, `snapMode`, `paramsDate`, `stepValue`, tamaño, escala y `formatMove`. El mapa incluye las dos rutas GPX y la capa vectorial como fuentes de recorrido. "Eliminar control" lo retira y, pulsado de nuevo, lo crea con las opciones del formulario. No demuestra el recorrido GET.
 
 **Depuración**
@@ -337,8 +351,8 @@ const toISO = (time) => (Number.isFinite(time) && time !== 0 ? new Date(time).to
 
 const startGetScenario = () => {
   const parameters = getMapParametersFromUrl();
-  const mapa = Mmap(parameters);
-  const timeline = mapa.getControls(Timeline.NAME)[0];
+  let mapa = Mmap({ ...parameters, controls: withSwitcher(parameters.controls) });
+  let timeline = mapa.getControls(TIMELINE)[0];
 
   // Referencias para depurar desde la consola (obtenidas con la API pública).
   window.mapa = mapa;
@@ -444,13 +458,26 @@ const startGetScenario = () => {
   window.cp014 = { estado: getState, refrescar: () => render(true) };
 
   const scheduleRender = () => queueMicrotask(render);
-  if (timeline) timeline.on(EventType.CHANGE, scheduleRender);
-  mapa.on(EventType.ADDED_LAYER, (layers) => {
-    [].concat(layers).forEach((layer) => layer?.on?.(EventType.LOAD, scheduleRender));
-    scheduleRender();
+  const bindMap = () => {
+    const { evt } = api();
+    if (timeline) timeline.on(evt.CHANGE, scheduleRender);
+    mapa.on(evt.ADDED_LAYER, (layers) => {
+      [].concat(layers).forEach((layer) => layer?.on?.(evt.LOAD, scheduleRender));
+      scheduleRender();
+    });
+    mapa.on(evt.REMOVED_LAYER, scheduleRender);
+    mapa.getGPX().forEach((layer) => layer.on(evt.LOAD, scheduleRender));
+  };
+  bindMap();
+  window.addEventListener(EventType.IMPLEMENTATION_CHANGE, ({ detail }) => {
+    mapa = detail.map;
+    timeline = mapa.getControls(TIMELINE)[0];
+    window.mapa = mapa;
+    window.timeline = timeline;
+    window.capasGPX = mapa.getGPX();
+    bindMap();
+    render(true);
   });
-  mapa.on(EventType.REMOVED_LAYER, scheduleRender);
-  mapa.getGPX().forEach((layer) => layer.on(EventType.LOAD, scheduleRender));
   // Respaldo para cambios sin evento (p. ej. visibilidad desde el LayerSwitcher).
   setInterval(render, 1500);
 
@@ -462,11 +489,11 @@ const startGetScenario = () => {
     if (next) timeline.selectLayer(next.id);
   });
   document.getElementById('cp014-remove').addEventListener('click', () => {
-    if (mapa.getControls(Timeline.NAME).length > 0) mapa.removeControls(timeline);
+    if (mapa.getControls(TIMELINE).length > 0) mapa.removeControls(timeline);
     scheduleRender();
   });
   document.getElementById('cp014-add').addEventListener('click', () => {
-    if (mapa.getControls(Timeline.NAME).length === 0) mapa.addControls(timeline);
+    if (mapa.getControls(TIMELINE).length === 0) mapa.addControls(timeline);
     scheduleRender();
   });
   render(true);
@@ -480,9 +507,9 @@ const startGetScenario = () => {
  * cambiar cualquiera. No demuestra el recorrido GET.
  */
 const startManualScenario = () => {
-  const map = Mmap({
+  let map = Mmap({
     container: 'map',
-    controls: ['rotate'],
+    controls: withSwitcher(['rotate']),
     ...(IS_3D ? {} : { projection: 'EPSG:3857' }),
     center: CENTERS.routes.split(',').map(Number),
     zoom: 11,
@@ -512,104 +539,32 @@ const startManualScenario = () => {
   })));
 
   const create = (options) => {
-    if (!map.hasControl(Timeline.NAME)) {
-      const timeline = new Timeline(options);
+    if (!map.hasControl(TIMELINE)) {
+      const timeline = new (api().control.Timeline)(options);
       window.timeline = timeline;
       map.addControls(timeline);
     }
   };
 
   const remove = () => {
-    const ctrls = map.getControls(Timeline.NAME);
+    const ctrls = map.getControls(TIMELINE);
     if (ctrls.length === 1) map.removeControls(ctrls);
   };
 
-  const nacional1981Layer = new WMS({
-    name: 'NACIONAL_1981-1986',
-    legend: 'NACIONAL 1981-1986',
-    url: 'https://www.ign.es/wms/pnoa-historico',
-  });
-
-  const olistatLayer = new WMS({
-    name: 'OLISTAT',
-    legend: 'OLISTAT',
-    url: 'https://www.ign.es/wms/pnoa-historico',
-  });
-
-  const sigpacLayer = new WMS({
-    name: 'SIGPAC',
-    legend: 'SIGPAC',
-    url: 'https://www.ign.es/wms/pnoa-historico',
-  });
-
-  const pnoa2004Layer = new WMS({
-    name: 'pnoa2004',
-    legend: 'PNOA 2004',
-    url: 'https://www.ign.es/wms/pnoa-historico',
-  });
-
-  const pnoa2005Layer = new WMS({
-    name: 'pnoa2005',
-    legend: 'PNOA 2005',
-    url: 'https://www.ign.es/wms/pnoa-historico',
-  });
-
-  const pnoa2006Layer = new WMS({
-    name: 'pnoa2006',
-    legend: 'PNOA 2006',
-    url: 'https://www.ign.es/wms/pnoa-historico',
-  });
-
-  const pnoa2010Layer = new WMS({
-    name: 'pnoa2010',
-    legend: 'PNOA 2010',
-    url: 'https://www.ign.es/wms/pnoa-historico',
-  });
-
-  const intervals = [
-    {
-      id: '1',
-      init: '1981-01-01T00:00:00.000Z',
-      end: '1986-12-31T23:59:59.999Z',
-      layer: nacional1981Layer,
-    },
-    {
-      id: '2',
-      init: '1998-01-01T00:00:00.000Z',
-      end: '1998-12-31T23:59:59.999Z',
-      layer: olistatLayer,
-    },
-    {
-      id: '3',
-      init: '1998-01-01T00:00:00.000Z',
-      end: '1998-12-31T23:59:59.999Z',
-      layer: sigpacLayer,
-    },
-    {
-      id: '4',
-      init: '2004-01-01T00:00:00.000Z',
-      end: '2004-12-31T23:59:59.999Z',
-      layer: pnoa2004Layer,
-    },
-    {
-      id: '5',
-      init: '2005-01-01T00:00:00.000Z',
-      end: '2005-12-31T23:59:59.999Z',
-      layer: pnoa2005Layer,
-    },
-    {
-      id: '6',
-      init: '2006-01-01T00:00:00.000Z',
-      end: '2006-12-31T23:59:59.999Z',
-      layer: pnoa2006Layer,
-    },
-    {
-      id: '7',
-      init: '2010-01-01T00:00:00.000Z',
-      end: '2010-12-31T23:59:59.999Z',
-      layer: pnoa2010Layer,
-    },
-  ];
+  const buildIntervals = () => [
+    ['1', '1981-01-01T00:00:00.000Z', '1986-12-31T23:59:59.999Z', 'NACIONAL_1981-1986', 'NACIONAL 1981-1986'],
+    ['2', '1998-01-01T00:00:00.000Z', '1998-12-31T23:59:59.999Z', 'OLISTAT', 'OLISTAT'],
+    ['3', '1998-01-01T00:00:00.000Z', '1998-12-31T23:59:59.999Z', 'SIGPAC', 'SIGPAC'],
+    ['4', '2004-01-01T00:00:00.000Z', '2004-12-31T23:59:59.999Z', 'pnoa2004', 'PNOA 2004'],
+    ['5', '2005-01-01T00:00:00.000Z', '2005-12-31T23:59:59.999Z', 'pnoa2005', 'PNOA 2005'],
+    ['6', '2006-01-01T00:00:00.000Z', '2006-12-31T23:59:59.999Z', 'pnoa2006', 'PNOA 2006'],
+    ['7', '2010-01-01T00:00:00.000Z', '2010-12-31T23:59:59.999Z', 'pnoa2010', 'PNOA 2010'],
+  ].map(([id, init, end, name, legend]) => ({
+    id,
+    init,
+    end,
+    layer: new (api().layer.WMS)({ name, legend, url: 'https://www.ign.es/wms/pnoa-historico' }),
+  }));
 
   const time = [
     {
@@ -677,7 +632,7 @@ const startManualScenario = () => {
       if (Number(value('inputSpeed')) > 0) options.speed = Number(value('inputSpeed'));
       if (value('sizeWidthDinamic') !== '') options.sizeWidthDinamic = value('sizeWidthDinamic');
     } else if (typeTimeLine.value === 'absoluteSimple') {
-      options.intervals = value('inputIntervals') !== '' ? value('inputIntervals') : intervals;
+      options.intervals = value('inputIntervals') !== '' ? value('inputIntervals') : buildIntervals();
       if (Number(value('inputSpeed')) > 0) options.speed = Number(value('inputSpeed'));
       if (value('selectSnapMode') !== '') options.snapMode = value('selectSnapMode');
     } else {
@@ -694,7 +649,7 @@ const startManualScenario = () => {
 
   const removeButton = field('removeButton');
   const updateRemoveButton = () => {
-    removeButton.textContent = map.hasControl(Timeline.NAME) ? 'Eliminar control' : 'Crear control';
+    removeButton.textContent = map.hasControl(TIMELINE) ? 'Eliminar control' : 'Crear control';
   };
 
   const changeTest = () => {
@@ -738,8 +693,15 @@ const startManualScenario = () => {
   });
 
   removeButton.addEventListener('click', () => {
-    if (map.hasControl(Timeline.NAME)) remove();
+    if (map.hasControl(TIMELINE)) remove();
     else create(readOptions());
+    updateRemoveButton();
+  });
+
+  window.addEventListener(EventType.IMPLEMENTATION_CHANGE, ({ detail }) => {
+    map = detail.map;
+    window.mapa = map;
+    window.timeline = map.getControls(TIMELINE)[0];
     updateRemoveButton();
   });
 

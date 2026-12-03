@@ -5716,6 +5716,11 @@ const typesTimeline = Object.keys(TIMELINE_MODES);
  * perfil. Si una implementación no dispone de funcionalidad temporal, el panel lo indica y
  * los controles quedan desactivados.
  *
+ * Cambio de implementación: con IDEE.control.ImplementationSwitcher, al pasar de 2D a 3D o
+ * al revés, el control conserva sus opciones, la velocidad, el panel colapsado, la capa
+ * seleccionada, el paso o el rango y el recorrido con su posición (ver
+ * getImplementationOptions). La reproducción se recupera en pausa.
+ *
  * Cada cambio de capa, rango, paso, recorrido, posición del recorrido, reproducción o
  * velocidad lanza el evento `IDEE.evt.CHANGE` con
  * `{reason, timelineType, selectedLayer, date, running, track}`, donde "reason" es

@@ -290,6 +290,10 @@
                              * En el modo manual el mapa incluye las dos rutas y una capa vectorial sin tiempos como
                              * fuentes de recorrido, y el campo "track" elige el recorrido inicial en cualquier tipo.
                              *
+                             * Los dos modos incluyen el control implementationswitcher: al cambiar entre 2D
+                             * (OpenLayers) y 3D (Cesium) el Timeline conserva su configuración y su estado, y
+                             * window.mapa y window.timeline apuntan siempre al mapa y al control actuales.
+                             *
                              * En las JSP, dólar seguido de llave es una expresión EL: el script no usa plantillas de JS.
                              */
                             const urlParams = new URLSearchParams(window.location.search);
@@ -298,8 +302,6 @@
                             // Modo manual por defecto: sin `demo`, `layers` ni `controls` (o con mode=manual).
                             const manual = urlParams.get('mode') === 'manual'
                                 || !['demo', 'layers', 'controls'].some((key) => urlParams.has(key));
-                            const Timeline = IDEE.control.Timeline;
-                            const EventType = IDEE.evt;
 
                             // GPX de ejemplo de la webapp: wpt-0 y rte-2 tienen time en 2020; wpt-1 y trk-3, en 2021.
                             const GPX_URL = new URL('data/timeline/timeline-ejemplo.gpx', window.location.href).href;
@@ -544,8 +546,13 @@
 
                             const startGetScenario = () => {
                                 const parameters = getMapParametersFromUrl();
-                                const mapa = IDEE.map(parameters);
-                                const timeline = mapa.getControls(Timeline.NAME)[0];
+                                const controls = parameters.controls || [];
+                                let mapa = IDEE.map({
+                                    ...parameters,
+                                    controls: controls.includes('implementationswitcher')
+                                        ? controls : controls.concat('implementationswitcher'),
+                                });
+                                let timeline = mapa.getControls(IDEE.control.Timeline.NAME)[0];
                                 window.mapa = mapa;
                                 window.timeline = timeline;
 
@@ -631,13 +638,24 @@
                                 window.timelineDemo = { estado: getState, refrescar: () => render(true) };
 
                                 const scheduleRender = () => queueMicrotask(render);
-                                if (timeline) timeline.on(EventType.CHANGE, scheduleRender);
-                                mapa.on(EventType.ADDED_LAYER, (layers) => {
-                                    [].concat(layers).forEach((layer) => layer && layer.on && layer.on(EventType.LOAD, scheduleRender));
-                                    scheduleRender();
+                                const bindMap = () => {
+                                    if (timeline) timeline.on(IDEE.evt.CHANGE, scheduleRender);
+                                    mapa.on(IDEE.evt.ADDED_LAYER, (layers) => {
+                                        [].concat(layers).forEach((layer) => layer && layer.on && layer.on(IDEE.evt.LOAD, scheduleRender));
+                                        scheduleRender();
+                                    });
+                                    mapa.on(IDEE.evt.REMOVED_LAYER, scheduleRender);
+                                    mapa.getGPX().forEach((layer) => layer.on(IDEE.evt.LOAD, scheduleRender));
+                                };
+                                bindMap();
+                                window.addEventListener(IDEE.evt.IMPLEMENTATION_CHANGE, ({ detail }) => {
+                                    mapa = detail.map;
+                                    timeline = mapa.getControls(IDEE.control.Timeline.NAME)[0];
+                                    window.mapa = mapa;
+                                    window.timeline = timeline;
+                                    bindMap();
+                                    render(true);
                                 });
-                                mapa.on(EventType.REMOVED_LAYER, scheduleRender);
-                                mapa.getGPX().forEach((layer) => layer.on(EventType.LOAD, scheduleRender));
                                 // Respaldo para cambios sin evento (p. ej. visibilidad desde el LayerSwitcher).
                                 setInterval(render, 1500);
 
@@ -649,11 +667,11 @@
                                     if (next) timeline.selectLayer(next.id);
                                 });
                                 document.getElementById('timeline-remove').addEventListener('click', () => {
-                                    if (mapa.getControls(Timeline.NAME).length > 0) mapa.removeControls(timeline);
+                                    if (mapa.getControls(IDEE.control.Timeline.NAME).length > 0) mapa.removeControls(timeline);
                                     scheduleRender();
                                 });
                                 document.getElementById('timeline-add').addEventListener('click', () => {
-                                    if (mapa.getControls(Timeline.NAME).length === 0) mapa.addControls(timeline);
+                                    if (mapa.getControls(IDEE.control.Timeline.NAME).length === 0) mapa.addControls(timeline);
                                     scheduleRender();
                                 });
                                 render(true);
@@ -661,9 +679,9 @@
 
                             // Modo manual: el formulario define las opciones; los campos vacíos no se pasan.
                             const startManualScenario = () => {
-                                const map = IDEE.map({
+                                let map = IDEE.map({
                                     container: 'mapjs',
-                                    controls: ['rotate'],
+                                    controls: ['rotate', 'implementationswitcher'],
                                     center: [-445835, 4982151],
                                     zoom: 11,
                                 });
@@ -692,14 +710,14 @@
                                 })));
 
                                 const create = (options) => {
-                                    if (!map.hasControl(Timeline.NAME)) {
-                                        window.timeline = new Timeline(options);
+                                    if (!map.hasControl(IDEE.control.Timeline.NAME)) {
+                                        window.timeline = new IDEE.control.Timeline(options);
                                         map.addControls(window.timeline);
                                     }
                                 };
 
                                 const remove = () => {
-                                    const ctrls = map.getControls(Timeline.NAME);
+                                    const ctrls = map.getControls(IDEE.control.Timeline.NAME);
                                     if (ctrls.length === 1) map.removeControls(ctrls);
                                 };
 
@@ -794,7 +812,7 @@
 
                                 const removeButton = field('removeButton');
                                 const updateRemoveButton = () => {
-                                    removeButton.textContent = map.hasControl(Timeline.NAME) ? 'Eliminar control' : 'Crear control';
+                                    removeButton.textContent = map.hasControl(IDEE.control.Timeline.NAME) ? 'Eliminar control' : 'Crear control';
                                 };
 
                                 const changeTest = () => {
@@ -840,8 +858,15 @@
 
                                 // Elimina el control o, si no está, lo crea con las opciones del formulario.
                                 removeButton.addEventListener('click', () => {
-                                    if (map.hasControl(Timeline.NAME)) remove();
+                                    if (map.hasControl(IDEE.control.Timeline.NAME)) remove();
                                     else create(readOptions());
+                                    updateRemoveButton();
+                                });
+
+                                window.addEventListener(IDEE.evt.IMPLEMENTATION_CHANGE, ({ detail }) => {
+                                    map = detail.map;
+                                    window.mapa = map;
+                                    window.timeline = map.getControls(IDEE.control.Timeline.NAME)[0];
                                     updateRemoveButton();
                                 });
 
