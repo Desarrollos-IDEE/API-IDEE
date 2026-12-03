@@ -1385,7 +1385,15 @@ test.describe('IDEE.control.Timeline (OpenLayers)', () => {
       const ms = (minute) => Date.parse(t(minute));
       const timesIssue = (coordTimes) => TrackPath.fromLine(line([[0, 0], [1, 0], [2, 0]], { coordTimes }), context).timeIssue;
       const order = (features) => TrackPath.fromPoints(features, { ...context, kind: 'points' });
+      const { metric: planar } = TrackPath.fromLine(line([[0, 0], [1, 0]]), context);
+      const TrackMetric = planar.constructor;
+      const degrees = { ...context, metric: TrackMetric.forProjection({ code: 'EPSG:4326', units: 'd' }) };
+      const geographic = TrackPath.fromLine(line([[-3, 40], [-3, 41], [-2, 41]]), degrees);
+      const geographicPoints = TrackPath.fromPoints([point([-3, 40]), point([-3, 41])], degrees);
       return {
+        metrics: [planar.spherical, TrackMetric.forProjection({ code: 'EPSG:3857', units: 'm' }).spherical, degrees.metric.spherical],
+        geographic: [geographic.segments[0].map(({ offset }) => Math.round(offset)), Math.round(geographic.length)],
+        geographicPoints: Math.round(geographicPoints.length),
         line: summary(TrackPath.fromLine(line([[0, 0, 1200], [3, 4, 1210], [3, 10, 1220]], { coordTimes: [t(0), t(1), t(2)] }), context)),
         multi: summary(TrackPath.fromLine(multi([[[0, 0], [0, 5], [Number.NaN, 1], null]], { coordTimes: null }), context)),
         segments: summary(TrackPath.fromLine(multi([[[0, 0], [0, 5]], [], [[100, 0], [100, 10]]]), context)),
@@ -1404,6 +1412,9 @@ test.describe('IDEE.control.Timeline (OpenLayers)', () => {
       };
     });
     const [m0, m1, m2, m5, m20, m30, m10] = result.ms;
+    expect(result.metrics).toEqual([false, false, true]);
+    expect(result.geographic).toEqual([[0, 111195, 195115], 195115]);
+    expect(result.geographicPoints).toBe(111195);
     expect(result.line).toEqual({
       size: 3, timed: true, issue: null, length: 11, segments: [[[0, 0, 0, 0, 0, m0], [3, 4, 1, 0, 5, m1], [3, 10, 2, 0, 11, m2]]],
     });

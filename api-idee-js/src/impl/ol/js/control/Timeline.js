@@ -195,6 +195,7 @@ const setWMSCql = (layer, cql) => {
  *   puntos [x, y, z].
  * - setTopographicProfilePosition(position): coloca el cursor del perfil abierto.
  * - hideTopographicProfile(): cierra el perfil.
+ * - getElevationProjection(): proyección en la que se piden las altitudes del perfil.
  *
  * @api
  * @extends {module:IDEE/impl/control/Control}
@@ -410,6 +411,18 @@ class Timeline extends Control {
    */
   supportsTopographicProfile() {
     return true;
+  }
+
+  /**
+   * Proyección en la que se piden las altitudes del perfil: la del mapa.
+   *
+   * @public
+   * @function
+   * @returns {String} Código de la proyección.
+   * @api
+   */
+  getElevationProjection() {
+    return this.facadeMap_?.getProjection().code;
   }
 
   /**
