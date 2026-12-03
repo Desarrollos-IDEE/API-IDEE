@@ -14,9 +14,15 @@ const suelo = new IDEE.layer.WMTS({
 
 const map = IDEE.map({
   container: 'mapjs',
-  minZoom: 4, maxZoom: 20, zoom: 9,
+  // minZoom: 4, maxZoom: 20, zoom: 9,
   // layers: [suelo],
-  center: [-467062, 4683459],
+  // center: [-467062, 4683459],
+  bbox: [-643050.5743115058, 4465955.565227952, -642783.2575643614, 4466101.580039706],
+  layers: [new IDEE.layer.WMTS({
+    url: 'https://www.ign.es/wmts/pnoa-ma?',
+    name: 'OI.OrthoimageCoverage',
+    legend: 'PNOA',
+  })],
 });
 window.map = map;
 
@@ -28,7 +34,7 @@ const capaGeoJSON = new IDEE.layer.GeoJSON({
   name: 'Capa GeoJSON', legend: 'Capa GeoJSON',
   extract: true,
 });
-map.addLayers(capaGeoJSON); window.capaGeoJSON = capaGeoJSON; // */
+// map.addLayers(capaGeoJSON); window.capaGeoJSON = capaGeoJSON; // */
 
 // Capa WFS
 const capaWFS = new IDEE.layer.WFS({
@@ -37,7 +43,7 @@ const capaWFS = new IDEE.layer.WFS({
   namespace: 'sepim',
   geometry: 'MPOINT',
 });
-map.addLayers(capaWFS); window.capaWFS = capaWFS; // */
+// map.addLayers(capaWFS); window.capaWFS = capaWFS; // */
 
 /* / Capa OSM
 const capaOSM = new IDEE.layer.OSM({
@@ -54,7 +60,7 @@ const capaKML = new IDEE.layer.KML({
   name: 'Capa KML', legend: 'Capa KML',
   extract: true,
 }, { crossOrigin: 'anonymous' });
-map.addLayers(capaKML); window.capaKML = capaKML; // */
+// map.addLayers(capaKML); window.capaKML = capaKML; // */
 
 /* / Capa KML1
 const capaKML1 = new IDEE.layer.KML({
@@ -165,7 +171,7 @@ const geotiff = new IDEE.layer.GeoTIFF({
   convertToRGB: 'auto',
   nodata: 0,
 });
-map.addLayers(geotiff); window.geotiff = geotiff; // */
+// map.addLayers(geotiff); window.geotiff = geotiff; // */
 
 /* / Capa MapLibre 1
 const mapLibre1 = new IDEE.layer.MapLibre({
@@ -232,3 +238,40 @@ const mp = new PrintViewManagement({
   order: 1,
 });
 map.addPlugin(mp); window.mp = mp;
+
+const mpLocator = new IDEE.plugin.Locator({
+  position: 'TR',
+  collapsed: true,
+  collapsible: true,
+  tooltip: 'Localización',
+  useProxy: false,
+  byPlaceAddressPostal: {
+    countryCode: 'es',
+    reverse: true,
+    resultVisibility: true,
+    urlReverse: 'https://www.cartociudad.es/geocoder/api/geocoder/reverseGeocode',
+  },
+  byParcelCadastre: true,
+  byCoordinates: true,
+});
+map.addPlugin(mpLocator); window.mpLocator = mpLocator;
+
+const mpInfocoordinates = new IDEE.plugin.Infocoordinates({
+  position: 'TR',
+  collapsed: true,
+  collapsible: true,
+  tooltip: 'Información de coordenadas',
+  decimalGEOcoord: 12,
+  decimalUTMcoord: 12,
+  helpUrl: 'https://www.ign.es/',
+  outputDownloadFormat: 'txt',
+});
+map.addPlugin(mpInfocoordinates); window.mpInfocoordinates = mpInfocoordinates;
+
+const mpMousesrs = new IDEE.plugin.MouseSRS({
+  position: 'TR',
+  collapsed: true,
+  collapsible: true,
+  tooltip: 'Mousesrs',
+});
+map.addPlugin(mpMousesrs); window.mpMousesrs = mpMousesrs;
