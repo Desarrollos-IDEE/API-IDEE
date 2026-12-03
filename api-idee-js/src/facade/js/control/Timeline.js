@@ -839,6 +839,7 @@ class TimelineLayers {
     this.host_ = host;
     this.engine_ = engine;
     this.states_ = new Map();
+    this.originals_ = new Map();
     this.wanted_ = new Map();
     this.hidden_ = false;
     this.updating_ = false;
@@ -1071,6 +1072,10 @@ class TimelineLayers {
       } catch (error) {
         visible = true;
       }
+      if (!owned && this.originals_.has(layer.name)) {
+        visible = this.originals_.get(layer.name);
+        this.originals_.delete(layer.name);
+      }
       this.states_.set(layer, {
         owned,
         visible,
@@ -1087,6 +1092,54 @@ class TimelineLayers {
   forget(layer) {
     this.states_.delete(layer);
     this.wanted_.delete(layer);
+  }
+
+  /**
+   * Visibilidad original, por nombre, de las capas prestadas que se registren después
+   * (estado recuperado tras un cambio de implementación, en el que las capas llegan con la
+   * visibilidad que les había dado el timeline).
+   * @param {Object} [visibility] {nombre: visible}.
+   */
+  setOriginalVisibility(visibility) {
+    this.originals_ = new Map(Object.entries(isObject(visibility) ? visibility : {}));
+  }
+
+  /**
+   * Visibilidad original de las capas prestadas, por nombre.
+   * @returns {Object} {nombre: visible}.
+   */
+  captureVisibility() {
+    const visibility = {};
+    this.states_.forEach((state, layer) => {
+      if (!state.owned && !isNullOrEmpty(layer.name)) visibility[layer.name] = state.visible;
+    });
+    return visibility;
+  }
+
+  /**
+   * Capas propias que están en el mapa.
+   * @returns {Array<IDEE.layer.Layer>} Capas.
+   */
+  getOwnedLayers() {
+    return this.getActiveLayers().filter((layer) => this.isOwned(layer));
+  }
+
+  /**
+   * Copia de un valor de las opciones en la que las capas prestadas pasan a ser su nombre,
+   * con el que se resuelven en otro mapa; las propias se conservan como instancias.
+   * @param {*} value Valor.
+   * @returns {*} Copia.
+   */
+  toReferences(value) {
+    if (value instanceof Layer) {
+      return this.inMap(value) && !this.isOwned(value) ? value.name : value;
+    }
+    if (isArray(value)) return value.map((item) => this.toReferences(item));
+    if (isObject(value) && Object.getPrototypeOf(value) === Object.prototype) {
+      return Object.fromEntries(Object.entries(value)
+        .map(([key, item]) => [key, this.toReferences(item)]));
+    }
+    return value;
   }
 
   /**
@@ -3086,7 +3139,8 @@ class TrackController {
     this.sources_ = new TrackSources(host, context.layers, context.engine);
     this.renderer_ = new TrackRenderer(context.engine);
     this.driver_ = mode.drivesTrack === true;
-    this.config_ = host.track;
+    const saved = context.getSnapshot?.()?.track;
+    this.config_ = saved ? { ...host.track, ...saved } : host.track;
     this.pending_ = !isNullOrEmpty(this.config_?.layer);
     this.configLayer_ = null;
     this.attaching_ = false;
@@ -3195,9 +3249,10 @@ class TrackController {
   }
 
   /**
-   * Aplica la opción "track" (o la última selección por API): resuelve su capa una sola
-   * vez (se crea si es una definición) y selecciona sus entidades. Si la capa aún no
-   * tiene entidades, queda seleccionada a la espera de su carga.
+   * Aplica la opción "track" (o la última selección por API, o la recuperada tras un
+   * cambio de implementación): resuelve su capa una sola vez (se crea si es una
+   * definición) y selecciona sus entidades, o su opción por clave, y su paso. Si la capa
+   * aún no tiene entidades, queda seleccionada a la espera de su carga.
    * @param {Object} [options] Opciones.
    * @param {Boolean} [options.silent=true] No lanza CHANGE.
    * @returns {Boolean} Verdadero si la capa está resuelta.
@@ -3213,10 +3268,16 @@ class TrackController {
       return true;
     }
     this.pending_ = false;
-    const { feature } = this.config_;
+    const { feature, key, step } = this.config_;
     const found = isNullOrEmpty(feature) ? null : this.sources_.findByIds(layer, feature);
     this.picked_ = found?.picked ?? [];
-    this.applyOption(found?.option ?? TrackSources.getDefault(this.getOptions()), { silent });
+    const options = this.getOptions();
+    const keyed = isNullOrEmpty(key) ? null : options.find((option) => option.key === key);
+    this.applyOption(found?.option ?? keyed ?? TrackSources.getDefault(options), { silent });
+    if (Number.isInteger(step)) {
+      this.config_ = { ...this.config_, step: undefined };
+      this.move((playback) => playback.seek(step));
+    }
     return true;
   }
 
@@ -3605,6 +3666,22 @@ class TrackController {
       segment: position?.segment ?? null,
       coordinate: position?.coordinate ?? null,
       fraction: position?.fraction ?? 0,
+    };
+  }
+
+  /**
+   * Estado que se conserva al cambiar de implementación: capa (por nombre), opción,
+   * puntos elegidos y paso de la reproducción.
+   * @returns {Object|null} {layer, key, feature, step} o null si no hay recorrido.
+   */
+  captureState() {
+    if (!this.path_ || !this.layer_) return null;
+    return {
+      layer: this.layer_.name,
+      key: this.option_?.key ?? null,
+      feature: this.option_?.kind === 'picked'
+        ? this.picked_.map((feature) => feature.getId()) : undefined,
+      step: this.playback_.step,
     };
   }
 
@@ -4163,6 +4240,15 @@ class SimpleTimelineMode {
    * @returns {Number} Índice del paso.
    */
   getDefaultStep() {
+    const saved = this.context_.getSnapshot?.();
+    if (Number.isFinite(saved?.step)) {
+      Object.values(this.host_.intervalsGrouped).forEach((group, index) => {
+        const item = group.find((iByYear) => !isNullOrEmpty(iByYear.layer)
+          && iByYear.layer.name === saved.groups?.[index]);
+        if (item) this.selectInGroup(index, item.layer);
+      });
+      return saved.step;
+    }
     const steps = Object.values(this.host_.intervalsGrouped)
       .map((group, index) => ({ group, index }));
     const step = this.layers.findAtPosition(
@@ -4460,6 +4546,19 @@ class SimpleTimelineMode {
   }
 
   /**
+   * Estado que se conserva al cambiar de implementación: paso del deslizador y capa
+   * elegida en cada paso.
+   * @returns {Object} {step, groups}.
+   */
+  captureState() {
+    return {
+      step: Number(this.slider?.value ?? 0),
+      groups: Object.values(this.host_.intervalsGrouped)
+        .map((group) => group.find((iByYear) => iByYear.selected)?.layer?.name ?? null),
+    };
+  }
+
+  /**
    * Vista sin funcionalidad temporal (implementación no soportada).
    */
   renderUnsupported() {
@@ -4538,8 +4637,12 @@ class DynamicTimelineMode {
     this.changeValueInputDate(host.date.init, host.date.end);
     this.renderSelector();
     const entry = this.getDefaultEntry();
+    const saved = this.context_.getSnapshot?.();
     if (entry) {
       this.select(entry.key);
+      if (saved?.selectedKey === entry.key && saved.range) {
+        this.setRange(saved.range.init, saved.range.end);
+      }
     } else {
       this.context_.showNotice(host.translation.no_layers);
       this.select(null);
@@ -5191,6 +5294,17 @@ class DynamicTimelineMode {
   }
 
   /**
+   * Estado que se conserva al cambiar de implementación: entrada seleccionada y rango.
+   * @returns {Object} {selectedKey, range}.
+   */
+  captureState() {
+    return {
+      selectedKey: this.getSelectedKey() ?? null,
+      range: { init: this.host_.date.init, end: this.host_.date.end },
+    };
+  }
+
+  /**
    * Vista sin funcionalidad temporal (implementación no soportada).
    */
   renderUnsupported() {
@@ -5759,6 +5873,15 @@ class Timeline extends Control {
     this.layers_ = new TimelineLayers(this, this.engine_);
 
     /**
+     * Estado recuperado tras un cambio de implementación (opción interna
+     * "implementationState"); se aplica al crear la vista.
+     * @private
+     * @type {Object|null}
+     */
+    this.snapshot_ = isObject(options.implementationState) ? options.implementationState : null;
+    this.layers_.setOriginalVisibility(this.snapshot_?.visibility);
+
+    /**
      * Estrategia del tipo de timeline (se crea en createView).
      * @private
      * @type {SimpleTimelineMode|DynamicTimelineMode|null}
@@ -5818,7 +5941,7 @@ class Timeline extends Control {
      * @private
      * @type {String|null}
      */
-    this.selectedKey_ = null;
+    this.selectedKey_ = this.snapshot_?.selectedKey ?? null;
 
     /**
      * Animation of the timeline
@@ -6011,6 +6134,7 @@ class Timeline extends Control {
         hideNotice: () => this.hideNotice_(),
         fireChange: (reason) => this.fireChange_(reason),
         getPreviousKey: () => this.selectedKey_,
+        getSnapshot: () => this.snapshot_,
         pausePlayback: () => this.transport_?.pause(),
         getTrack: () => this.track_,
       };
@@ -6047,6 +6171,7 @@ class Timeline extends Control {
         this.transport_.setDisabled(true);
         this.mode_.renderUnsupported();
       }
+      this.snapshot_ = null;
       success(this.getElement());
     });
   }
@@ -6288,6 +6413,53 @@ class Timeline extends Control {
    */
   getTrack() {
     return this.track_?.getState() ?? null;
+  }
+
+  /**
+   * Opciones con las que el control se recrea al cambiar de implementación
+   * (IDEE.control.ImplementationSwitcher): las de construcción con la velocidad, el panel
+   * colapsado y "hideLayersOnCollapsed" actuales, y el estado de la línea de tiempo (capa
+   * seleccionada, paso o rango, recorrido y su posición). Las capas del visualizador que
+   * el control reutiliza se guardan por su nombre; las que crea él mismo, como capas.
+   * La reproducción se recupera en pausa.
+   *
+   * @public
+   * @function
+   * @returns {Object} Opciones.
+   * @api
+   */
+  getImplementationOptions() {
+    const panel = this.getPanel();
+    const options = {
+      ...this.layers_.toReferences(this.options),
+      collapsed: isFunction(panel?.isCollapsed) ? panel.isCollapsed() : this.collapsed,
+      hideLayersOnCollapsed: this.hideLayersOnCollapsed,
+      speed: this.speed,
+      speedDate: this.speedDate,
+    };
+    delete options.implementationState;
+    if (!this.layers_.isSupported() || !this.mode_) return options;
+    return {
+      ...options,
+      implementationState: {
+        ...(isFunction(this.mode_.captureState) ? this.mode_.captureState() : {}),
+        track: this.track_?.captureState() ?? null,
+        visibility: this.layers_.captureVisibility(),
+      },
+    };
+  }
+
+  /**
+   * Capas del mapa que el control ha creado y vuelve a crear al cambiar de implementación
+   * (IDEE.control.ImplementationSwitcher), que por eso no se guardan como capas del mapa.
+   *
+   * @public
+   * @function
+   * @returns {Array<IDEE.layer.Layer>} Capas.
+   * @api
+   */
+  getImplementationLayers() {
+    return this.layers_.getOwnedLayers();
   }
 
   /**

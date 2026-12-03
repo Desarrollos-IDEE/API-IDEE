@@ -62,13 +62,14 @@ import {
  * (por ejemplo, pedir al usuario que guarde los cambios pendientes) y devuelve, o resuelve,
  * `false` para cancelar el cambio.
  *
- * Los plugins se recrean con sus opciones. Un plugin con estado propio (por ejemplo, la opción
- * elegida) puede definir `getImplementationOptions()`, que devuelve las opciones con las que
- * se recreará; en ese caso, sus capas (instancias de `IDEE.Layer`) también se recrean en el
- * núcleo de destino. Las que este no admite llegan sin crear (ver `isUnavailableLayer`) y se
- * recuperan al volver. Las capas del mapa que un plugin vuelve a crear él mismo (por ejemplo,
- * las de sus opciones) las devuelve su método `getImplementationLayers()`, y el cambio no las
- * guarda como capas del mapa.
+ * Los plugins y los controles del núcleo se recrean con sus opciones. Uno con estado propio
+ * (por ejemplo, la opción elegida o el paso de la línea de tiempo) puede definir
+ * `getImplementationOptions()`, que devuelve las opciones con las que se recreará; en ese
+ * caso, sus capas (instancias de `IDEE.Layer`) también se recrean en el núcleo de destino. Las
+ * que este no admite llegan sin crear (ver `isUnavailableLayer`) y se recuperan al volver. Las
+ * capas del mapa que un plugin o un control vuelve a crear él mismo (por ejemplo, las de sus
+ * opciones) las devuelve su método `getImplementationLayers()`, y el cambio no las guarda
+ * como capas del mapa.
  *
  * Las capas que se cargan desde una fuente (GeoJSON, KML, GPX, WFS, OGC API y tablas de
  * GeoPackage) conservan sus ediciones: si sus objetos han cambiado desde que se cargaron,
