@@ -404,6 +404,86 @@ export default class InfocoordinatesControl extends IDEE.Control {
   }
 
   /**
+   * Este método devuelve el estado del control como datos planos:
+   * los puntos en EPSG:4326 con su altitud, la posición del punto elegido, el sistema de
+   * referencia, el formato GMS y si se muestran las coordenadas sobre el mapa.
+   *
+   * @public
+   * @function
+   * @returns {Object} Estado.
+   * @api
+   */
+  getState() {
+    const impl = this.getImpl();
+    const selected = this.points_.findIndex((point) => point.id === this.selectedId_);
+    return {
+      points: this.points_.map((point) => ({
+        coordinate: impl.transform(point.coordinate, point.srs, 'EPSG:4326'),
+        altitude: point.altitude,
+      })),
+      selected: selected === -1 ? null : selected,
+      srs: this.selectedProjection,
+      gms: Boolean(this.getElement()) && this.isGMS_(),
+      displayON: this.displayON,
+    };
+  }
+
+  /**
+   * Este método restaura un estado devuelto por getState.
+   *
+   * @public
+   * @function
+   * @param {Object} state Estado.
+   * @api
+   */
+  setState(state) {
+    if (this.getElement()) {
+      this.applyState_(state);
+    } else {
+      this.once(IDEE.evt.ADDED_TO_MAP, () => this.applyState_(state));
+    }
+  }
+
+  /**
+   * Este método rehace el modelo y la vista a partir de un estado.
+   *
+   * @private
+   * @function
+   * @param {Object} state Estado.
+   */
+  applyState_(state) {
+    const points = Array.isArray(state.points) ? state.points : [];
+    this.points_ = points.map(({ coordinate, altitude }, index) => ({
+      id: this.nextPointId_ + index,
+      coordinate: [coordinate[0], coordinate[1]],
+      srs: 'EPSG:4326',
+      altitude,
+    }));
+    this.nextPointId_ += this.points_.length;
+
+    const srsAvailable = this.getImpl().getSupportedProjections()
+      .some((projection) => projection.codes.includes(state.srs));
+    if (this.selectEditable_ !== null && srsAvailable) {
+      this.selectedProjection = state.srs;
+      this.isProjGeographic = this.isGeographic_(state.srs);
+      this.selectEditable_.setValue(state.srs);
+    }
+    const gmsButton = this.getElement().querySelector('#m-infocoordinates-buttonConversorFormat');
+    gmsButton.checked = state.gms === true;
+
+    const selected = Number.isInteger(state.selected) ? this.points_[state.selected] : undefined;
+    const point = selected || this.points_[this.points_.length - 1];
+    this.selectedId_ = point ? point.id : null;
+    this.render_();
+    this.points_
+      .filter(({ altitude }) => altitude === undefined)
+      .forEach((pending) => this.queryAltitude_(pending));
+    if (state.displayON === true && this.points_.length > 0) {
+      this.displayAllPoints();
+    }
+  }
+
+  /**
    * Este método muestra u oculta las coordenadas de todos los puntos sobre el mapa.
    *
    * @public

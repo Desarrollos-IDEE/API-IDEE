@@ -198,4 +198,44 @@ test.describe('Infocoordinates en OpenLayers', () => {
     expect(altitude).toBe('657.89');
     expect(srs).toBe('EPSG:3857');
   });
+
+  test('conserva su estado al recrearse con sus opciones tras beforeImplementationChange', async ({ page }) => {
+    const panel = () => page.evaluate(() => [
+      'point', 'latitude', 'longitude', 'altitude',
+    ].map((field) => document.getElementById(`m-infocoordinates-${field}`).textContent));
+    await mockServices(page, 657.891);
+    await openMap(page);
+    await clickMap(page, [-100, 0]);
+    await clickMap(page, [100, 0]);
+    await expect(page.locator('#m-infocoordinates-altitude')).toHaveText('657,89', WAIT);
+    await page.locator('#tablink1').click();
+    await chooseSRS(page, 'EPSG:4326');
+    await page.locator('#m-infocoordinates-buttonConversorFormat').check();
+    const before = await panel();
+
+    const saved = await page.evaluate(() => ({
+      accepted: window.mp.beforeImplementationChange(),
+      state: window.mp.options.implementationState,
+      rest: window.mp.getAPIRest(),
+    }));
+    expect(saved.accepted).toBe(true);
+    expect(saved.state).toMatchObject({ selected: 0, srs: 'EPSG:4326', gms: true });
+    expect(saved.state.points.map(({ altitude }) => altitude)).toEqual([657.891, 657.891]);
+    expect(saved.rest).not.toContain('implementationState');
+
+    const restored = await page.evaluate(() => {
+      const options = structuredClone(window.mp.options);
+      window.mapjs.removePlugins(window.mp);
+      window.mp = new IDEE.plugin.Infocoordinates(options);
+      window.mapjs.addPlugin(window.mp);
+      return 'implementationState' in window.mp.options;
+    });
+    expect(restored).toBe(false);
+    await expect(tabs(page)).toHaveText(['1', '2'], WAIT);
+    await expect(page.locator('#tablink1')).toHaveClass(/active/);
+    await expect(page.locator('#m-infocoordinates-epsg-input')).toHaveValue('EPSG:4326');
+    await expect(page.locator('#m-infocoordinates-buttonConversorFormat')).toBeChecked();
+    expect(await panel()).toEqual(before);
+    expect(await crosshairs(page)).toHaveLength(2);
+  });
 });
