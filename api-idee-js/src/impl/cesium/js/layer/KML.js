@@ -342,11 +342,12 @@ class KML extends Vector {
             this.setOpacity(this.opacity_, [entity]);
           }
 
-          if (isNullOrEmpty(this.getLayer())) {
+          const shown = this.matchesFilter_(newFeature);
+          if (shown && isNullOrEmpty(this.getLayer())) {
             this.on(EventType.ADDED_TO_MAP, () => {
               this.getLayer().entities.add(entity);
             });
-          } else {
+          } else if (shown) {
             this.getLayer().entities.add(entity);
           }
 

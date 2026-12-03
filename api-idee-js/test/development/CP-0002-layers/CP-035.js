@@ -29,20 +29,16 @@ const capa = mapa.getGPX()[0];
 window.mapa = mapa;
 window.capa = capa;
 const cesium = !!mapa.getMapImpl().scene;
-const requestedTimeline = new URLSearchParams(window.location.search).get('timeline') === 'true';
-const useTimeline = requestedTimeline && !cesium;
+const useTimeline = new URLSearchParams(window.location.search).get('timeline') === 'true';
 const temporalMode = document.getElementById('temporal-mode');
 temporalMode.value = useTimeline ? 'timeline' : 'manual';
-temporalMode.querySelector('option[value=timeline]').disabled = cesium;
 temporalMode.onchange = () => {
   const url = new URL(window.location.href);
   url.searchParams.set('timeline', String(temporalMode.value === 'timeline'));
   window.location.assign(url.href);
 };
-document.getElementById('timeline-help').textContent = cesium
-  ? 'Timeline no está implementado en Cesium en esta rama. Los estilos y el filtro manual sí se prueban aquí.'
-  : 'Para probar el control real, elige Timeline y selecciona CP-035 GPX en su panel. '
-    + 'Usa sus fechas de inicio y fin (ISO UTC) o sus barras; el selector de años solo prueba un filtro manual.';
+document.getElementById('timeline-help').textContent = 'Para probar el control real, elige Timeline y selecciona CP-035 GPX en su panel. '
+  + 'Usa sus fechas de inicio y fin (ISO UTC) o sus barras; el selector de años solo prueba un filtro manual.';
 if (useTimeline) {
   ['year', 'file', 'toggle', 'management'].forEach((id) => {
     document.getElementById(id).disabled = true;

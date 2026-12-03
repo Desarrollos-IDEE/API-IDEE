@@ -1,6 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { CORS, routePng } from '../common/mocks';
 import { createGeoPackage } from './fixtures/geopackage';
+import {
+  GPX, ROUTE_INTERVALS, ROUTE_LAYERS, setRange, chooseValue, timelineHelpers,
+} from '../common/timeline';
 
 /*
  * Control ImplementationSwitcher: cambia el mapa entre OpenLayers y Cesium en la misma
@@ -415,6 +418,94 @@ test.describe('IDEE.control.ImplementationSwitcher', () => {
       window.map.getLayers().some((l) => l.name === 'capa')])).toEqual(['ol', true]);
     // El núcleo OL de la página se reutiliza: cada núcleo se descarga una sola vez
     expect(cores.sort()).toEqual(['cesium', 'ol']);
+  });
+
+  test('Timeline: conserva la capa, el rango, el recorrido y su posición, la velocidad y el panel; sus capas no se duplican', async ({ page }) => {
+    const { openPage } = timelineHelpers('ol');
+    const { errors } = await openPage(page);
+    await page.evaluate(async ({ layers, intervals }) => {
+      IDEE.config.baseLayer = [];
+      if (IDEE.config.terrain) IDEE.config.terrain.default = [];
+      window.changes = [];
+      window.addEventListener('idee:implementationchange', ({ detail }) => {
+        window.map = detail.map;
+        const { scene } = detail.map.getMapImpl();
+        if (scene) {
+          scene.requestRenderMode = true;
+          scene.maximumRenderTimeChange = Infinity;
+          scene.globe.show = false;
+          scene.requestRender();
+        }
+        window.changes.push(detail);
+      });
+      window.map = IDEE.map({
+        container: 'map', layers, controls: [], center: [-445835, 4982151], zoom: 12,
+      });
+      window.map.addControls(new IDEE.control.ImplementationSwitcher({ collapsed: false }));
+      window.map.addControls(new IDEE.control.Timeline({
+        timelineType: 'relative',
+        collapsible: true,
+        collapsed: false,
+        layerPosition: 2,
+        paramsDate: 'day',
+        intervals,
+        track: { layer: 'ruta_guadarrama', feature: 'trk-4' },
+      }));
+      window.timeline = await window.whenTimeline(window.map);
+      await window.whenGPXLoaded(window.map);
+      window.timeline.selectLayer('creada');
+      await window.whenGPXLoaded(window.map);
+    }, {
+      layers: ROUTE_LAYERS,
+      intervals: [...ROUTE_INTERVALS, {
+        id: 'creada', init: '2020-01-01T00:00:00Z', end: '2020-12-31T23:59:59Z', layer: `GPX*gpx_creada*${GPX}*true*true`, attributeParam: 'time',
+      }],
+    });
+    await setRange(page, '2020-01-01T00:00:00Z', '2020-06-30T00:00:00Z');
+    expect(await page.evaluate(() => window.timeline.selectTrack({ layer: 'ruta_penalara', feature: 'trk-4' }))).toBe(true);
+    await chooseValue(page, '.m-timeline-track-progress', '3');
+    await chooseValue(page, '.m-timeline-speed', '2');
+
+    const timelineState = () => page.evaluate(() => {
+      const timeline = window.map.getControls('timeline')[0];
+      window.timeline = timeline;
+      const track = timeline?.getTrack();
+      return timeline ? {
+        selected: timeline.getSelectedLayer()?.name ?? null,
+        shown: timeline.getSelectedLayer()?.getFeatures().map((feature) => feature.getId()).sort() ?? [],
+        date: { ...timeline.date },
+        speedDate: timeline.speedDate,
+        speed: timeline.getElement().querySelector('.m-timeline-speed').value,
+        collapsed: timeline.getPanel().isCollapsed(),
+        track: track ? { layer: track.layer.name, key: track.key, step: track.step } : null,
+        layers: window.map.getGPX().map((layer) => [layer.name, layer.isVisible()])
+          .sort(([a], [b]) => a.localeCompare(b)),
+      } : null;
+    });
+    const before = await timelineState();
+    expect(before).toEqual({
+      selected: 'gpx_creada',
+      shown: ['rte-2', 'wpt-0'],
+      date: { init: Date.parse('2020-01-01T00:00:00Z'), end: Date.parse('2020-06-30T00:00:00Z') },
+      speedDate: 1,
+      speed: '2',
+      collapsed: false,
+      track: { layer: 'ruta_penalara', key: 'line:trk-4', step: 3 },
+      layers: [['gpx_creada', true], ['ruta_guadarrama', false], ['ruta_penalara', false]],
+    });
+
+    await switchTo(page, 1, 1);
+    expect(await page.evaluate(() => window.map.getImplementation())).toBe('cesium');
+    await expect.poll(timelineState, { timeout: CHANGE_TIMEOUT }).toEqual(before);
+
+    await switchTo(page, 0, 2);
+    expect(await page.evaluate(() => window.map.getImplementation())).toBe('ol');
+    await expect.poll(timelineState, { timeout: CHANGE_TIMEOUT }).toEqual(before);
+
+    await page.evaluate(() => window.map.removeControls(window.map.getControls('timeline')));
+    expect(await page.evaluate(() => window.map.getGPX().map((layer) => [layer.name, layer.isVisible()])
+      .sort(([a], [b]) => a.localeCompare(b)))).toEqual([['ruta_guadarrama', true], ['ruta_penalara', true]]);
+    expect(errors).toEqual([]);
   });
 
   test('lo que la implementación de destino no admite se conserva y vuelve', async ({ page }) => {
