@@ -75,7 +75,7 @@ export const MAPLIBRE_OPTIONS = {
   ids: 'mapa,btn',
   titles: 'Mapa,BTN',
   previews: `${SERVICE}/mapa.png,${SERVICE}/btn.png`,
-  layers: `${wmts('mapa')},QUICK*BTN_Completa_MapLibre`,
+  layers: `${wmts('mapa')},MapLibre*url=${SERVICE}/style.json;name=btn`,
 };
 
 export const registerBackImgLayerTests = (impl) => {

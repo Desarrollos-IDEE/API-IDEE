@@ -56,7 +56,10 @@ test('BackImgLayer: conserva layerOpts y la opción elegida al pasar a 3D y volv
           layers: [new IDEE.layer.WMTS(specs.orto), new IDEE.layer.WMTS(specs.etiquetas)],
         },
         {
-          id: 'btn', title: 'BTN', preview: `${service}/btn.png`, layers: [IDEE.getQuickLayers('BTN_Completa_MapLibre')],
+          id: 'btn',
+          title: 'BTN',
+          preview: `${service}/btn.png`,
+          layers: [new IDEE.layer.MapLibre({ url: `${service}/style.json`, name: 'btn', legend: 'BTN' })],
         },
       ],
     });
