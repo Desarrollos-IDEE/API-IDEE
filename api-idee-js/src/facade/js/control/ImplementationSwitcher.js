@@ -14,7 +14,9 @@ import {
   isBoolean,
 } from '../util/Utils';
 import * as Dialog from '../dialog';
-import { getRegistry, captureState, restoreState } from '../util/ImplementationState';
+import {
+  getRegistry, captureState, restoreState, trackLayers,
+} from '../util/ImplementationState';
 import {
   activateImplementation,
   getImplementations,
@@ -54,6 +56,15 @@ const CHANGE_EVENT = 'idee:implementationchange';
  * Las implementaciones disponibles salen de `IDEE.config.implementationswitcher`:
  * `[{ id, type, title, js, css, plugins: { <nombre>: { js, css } } }]`. Sin `plugins`, los
  * ficheros de cada plugin se buscan en `${API_IDEE_URL}plugins/<nombre>/<nombre>.<type>.min.js`.
+ *
+ * Antes de cambiar, el control pregunta, uno a uno, a los plugins y controles del mapa que
+ * tengan el método `beforeImplementationChange()`. Cada uno decide qué hacer con su estado
+ * (por ejemplo, pedir al usuario que guarde los cambios pendientes) y devuelve, o resuelve,
+ * `false` para cancelar el cambio.
+ *
+ * Las capas que se cargan desde una fuente (GeoJSON, KML, GPX, WFS, OGC API y tablas de
+ * GeoPackage) conservan sus ediciones: si sus objetos han cambiado desde que se cargaron,
+ * se llevan al mapa nuevo.
  *
  * Tras el cambio se lanza en `window` el evento `idee:implementationchange` con el mapa nuevo.
  *
@@ -123,6 +134,7 @@ class ImplementationSwitcher extends ControlBase {
    * @api
    */
   createView(map) {
+    trackLayers(map);
     return new Promise((resolve) => {
       this.html = compileTemplate(template, {
         vars: {
@@ -173,6 +185,12 @@ class ImplementationSwitcher extends ControlBase {
       return map;
     }
     this.switching_ = true;
+
+    if (!(await this.confirmChange_(map))) {
+      this.resetSelect_(previous);
+      this.switching_ = false;
+      return map;
+    }
 
     const registry = getRegistry();
     const source = window.IDEE;
@@ -227,6 +245,30 @@ class ImplementationSwitcher extends ControlBase {
       detail: { map: newMap, implementation: newMap.getImplementation(), previous },
     }));
     return newMap;
+  }
+
+  /**
+   * Pregunta a los plugins y controles del mapa con `beforeImplementationChange()` si se
+   * puede cambiar de implementación. Si uno devuelve `false` o falla, no se pregunta al resto.
+   *
+   * @private
+   * @function
+   * @param {IDEE.Map} map Mapa actual.
+   * @returns {Promise<Boolean>} Verdadero si todos aceptan el cambio.
+   */
+  confirmChange_(map) {
+    const participants = [...map.getPlugins(), ...map.getControls()]
+      .filter((item) => item && typeof item.beforeImplementationChange === 'function');
+    return participants.reduce((previous, item) => previous.then((accepted) => {
+      if (!accepted) return false;
+      return Promise.resolve()
+        .then(() => item.beforeImplementationChange())
+        .then((result) => result !== false, (error) => {
+          // eslint-disable-next-line no-console
+          console.error(error);
+          return false;
+        });
+    }), Promise.resolve(true));
   }
 
   /** Vuelve a marcar en el desplegable la implementación actual. @private */

@@ -1,6 +1,8 @@
 /**
  * @module IDEE/impl/control/VectorsManagementControl
  */
+import { cloneFeature, extentFeature } from './featureutils';
+
 export default class VectorsManagementControl extends IDEE.impl.Control {
   /**
    * This function adds the control to the specified map
@@ -71,5 +73,31 @@ export default class VectorsManagementControl extends IDEE.impl.Control {
   removeEditingBoundary() {
     if (this.editingBoundary_) this.facadeMap_.getMapImpl().removeLayer(this.editingBoundary_);
     this.editingBoundary_ = null;
+  }
+
+  /**
+   * Creates a copy of a feature to emphasize it in the shared selection.
+   *
+   * @public
+   * @function
+   * @param {IDEE.Feature} feature
+   * @returns {IDEE.Feature} clone
+   * @api
+   */
+  getApiIdeeFeatureClone(feature) {
+    return cloneFeature(feature);
+  }
+
+  /**
+   * Creates a polygon with the extent of a feature to emphasize it in the shared selection.
+   *
+   * @public
+   * @function
+   * @param {IDEE.Feature} feature
+   * @returns {IDEE.Feature} extent polygon
+   * @api
+   */
+  getExtentFeature(feature) {
+    return extentFeature(feature);
   }
 }

@@ -137,7 +137,9 @@ test.describe('SelectionZoom en Cesium', () => {
     expect(Math.abs(restored.lat - initial.lat)).toBeLessThan(1e-6);
     expect(Math.abs(restored.height - initial.height)).toBeLessThan(1);
 
-    await page.evaluate(() => window.mapjs.removePlugins(window.mp));
+    await page.evaluate(() => {
+      window.mapjs.removePlugins(window.mp);
+    });
     await expect(page.locator('#m-selectionzoom-previews')).toHaveCount(0);
     await page.waitForTimeout(500);
     expect(errors).toEqual([]);

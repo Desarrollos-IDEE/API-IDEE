@@ -133,6 +133,7 @@ const summary = (page) => page.evaluate(() => {
     layers: userLayers.filter((l) => l.type !== 'LayerGroup').map(layer)
       .sort((a, b) => a.name.localeCompare(b.name)),
     group: map.getLayerGroup().map((g) => [g.name, g.getLayers().map((l) => l.name).sort()]),
+    groupedLayers: map.getAllLayerInGroup().map((l) => l.name).sort(),
     sections: map.getSections().map((s) => [s.title, s.getChildren().map((l) => l.name)]),
     controls: map.getControls().map((c) => c.name).sort(),
     config: IDEE.config.TEST_SWITCHER,
@@ -203,6 +204,35 @@ test.describe('IDEE.control.ImplementationSwitcher', () => {
       ]);
       window.map.getLayers().find((l) => l.name === 'gpx_local').predefinedStyles
         .push(new IDEE.style.Generic({ line: { stroke: { color: '#00ff00', width: 2 } } }));
+      const pointStyle = (color) => new IDEE.style.Generic({ point: { radius: 5, fill: { color } } });
+      const trazos = new IDEE.layer.Vector({ name: 'trazos', legend: 'trazos' });
+      window.map.addLayers(trazos);
+      trazos.addFeatures([new IDEE.Feature('t1', {
+        type: 'Feature', geometry: { type: 'Point', coordinates: [-411884, 4927603] }, properties: {},
+      })]);
+      trazos.getFeatureById('t1').setStyle(pointStyle('#123456'));
+      const puntos = window.map.getLayers().find((l) => l.name === 'puntos');
+      await new Promise((resolve) => {
+        const check = () => (puntos.getFeatureById('a') ? resolve() : setTimeout(check, 100));
+        check();
+      });
+      puntos.getFeatureById('a').setStyle(pointStyle('#654321'));
+      const sinId = new IDEE.layer.GeoJSON({
+        name: 'sin_id',
+        legend: 'sin_id',
+        source: {
+          type: 'FeatureCollection',
+          features: [1, 2].map((n) => ({
+            type: 'Feature', geometry: { type: 'Point', coordinates: [-3.5 - n / 10, 40.2] }, properties: { n },
+          })),
+        },
+      });
+      window.map.addLayers(sinId);
+      await new Promise((resolve) => {
+        const check = () => (sinId.getFeatures().length === 2 ? resolve() : setTimeout(check, 100));
+        check();
+      });
+      sinId.getFeatures().find((f) => f.getAttribute('n') === 1).setStyle(pointStyle('#abcdef'));
       const gpkg = new IDEE.layer.GeoPackage({ url: geopackage, name: 'paquete' });
       const loaded = new Promise((resolve) => { gpkg.once(IDEE.evt.LOAD_LAYERS, resolve); });
       window.map.addLayers(gpkg);
@@ -214,11 +244,37 @@ test.describe('IDEE.control.ImplementationSwitcher', () => {
         },
       }));
       places.setOpacity(0.6);
+      await new Promise((resolve) => {
+        const check = () => (places.getFeatures().length > 0 ? resolve() : setTimeout(check, 100));
+        check();
+      });
+      const toMap = (coordinates) => IDEE.utils.reproject(coordinates, 'EPSG:4326', 'EPSG:3857');
+      const a = puntos.getFeatureById('a');
+      a.setGeometry({ type: 'Point', coordinates: toMap([-3.6, 40.5]) });
+      a.setAttributes({ nombre: 'editado' });
+      puntos.addFeatures([new IDEE.Feature('b', {
+        type: 'Feature', geometry: { type: 'Point', coordinates: toMap([-3.8, 40.3]) }, properties: { nombre: 'nuevo' },
+      })]);
+      const hija = window.map.getAllLayerInGroup().find((l) => l.name === 'hija_puntos');
+      hija.removeFeatures([hija.getFeatureById('a')]);
+      hija.addFeatures([new IDEE.Feature('c', {
+        type: 'Feature', geometry: { type: 'Point', coordinates: toMap([-3.5, 40.6]) }, properties: {},
+      })]);
+      places.getFeatures()[0].setAttributes({ title: 'Editado' });
+      places.addFeatures([new IDEE.Feature('p2', {
+        type: 'Feature', geometry: { type: 'Point', coordinates: toMap([1, 1]) }, properties: { title: 'Nuevo' },
+      })]);
     }, { tiles: TILES, dataidee: DATAIDEE, geopackage: GEOPACKAGE });
     const localLayers = () => page.evaluate(() => {
-      const find = (name) => window.map.getLayers().find((l) => l.name === name);
+      const find = (name) => window.map.getLayers().concat(window.map.getAllLayerInGroup())
+        .find((l) => l.name === name);
       const extent = find('recortada').getMaxExtent();
       const places = find('paquete:places');
+      const round = (value) => Math.round(value * 1000) / 1000;
+      const contents = (name, attribute) => (find(name)?.toGeoJSON().features || [])
+        .map((f) => [String(f.id), ...f.geometry.coordinates.slice(0, 2).map(round),
+          f.properties?.[attribute] ?? null])
+        .sort((x, y) => x[0].localeCompare(y[0]));
       return {
         kmz: find('kmz_local').getFeatures().length > 0,
         gpx: find('gpx_local').getFeatures().length > 0,
@@ -227,6 +283,16 @@ test.describe('IDEE.control.ImplementationSwitcher', () => {
         gpkgStroke: places?.getStyle()?.getOptions()?.point?.stroke?.color,
         gpkgOpacity: places ? Math.round(places.getOpacity() * 100) / 100 : undefined,
         extent: Array.isArray(extent) ? extent.map((value) => Math.round(value)) : extent,
+        featureColors: [['puntos', 'a'], ['trazos', 't1']].map(([name, id]) => find(name)
+          ?.getFeatureById(id)?.getStyle()?.getOptions()?.point?.fill?.color),
+        withoutIds: (find('sin_id')?.getFeatures() || [])
+          .map((f) => [f.getAttribute('n'), f.getStyle()?.getOptions()?.point?.fill?.color ?? null])
+          .sort(),
+        edits: {
+          puntos: contents('puntos', 'nombre'),
+          hija: contents('hija_puntos').map(([id]) => id),
+          places: contents('paquete:places', 'title').map((feature) => feature[3]).sort(),
+        },
       };
     });
     const metres = {
@@ -237,17 +303,48 @@ test.describe('IDEE.control.ImplementationSwitcher', () => {
       gpkgStroke: '#000000',
       gpkgOpacity: 0.6,
       extent: [-1113195, 4163881, 556598, 5465442],
+      featureColors: ['#654321', '#123456'],
+      withoutIds: [[1, '#abcdef'], [2, null]],
+      edits: {
+        puntos: [['a', -3.6, 40.5, 'editado'], ['b', -3.8, 40.3, 'nuevo']],
+        hija: ['c'],
+        places: ['Editado', 'Nuevo'],
+      },
     };
     await expect.poll(localLayers, { timeout: CHANGE_TIMEOUT }).toEqual(metres);
     const before = await summary(page);
     expect(before.layers.map((l) => l.name))
       .toEqual([
-        'dataidee', 'gpx_local', 'kmz_local', 'oculta', 'paquete:places', 'puntos', 'recortada', 'unidades',
+        'dataidee', 'gpx_local', 'kmz_local', 'oculta', 'paquete:places', 'puntos', 'recortada', 'sin_id',
+        'trazos', 'unidades',
       ]);
+    expect(before.groupedLayers).toEqual(['hija_puntos', 'hija_xyz']);
     await expect.poll(() => contextTokens.length, { timeout: CHANGE_TIMEOUT }).toBeGreaterThan(0);
     let previousRequests = contextTokens.length;
 
+    await page.evaluate(() => {
+      window.guard = { allow: false, asked: 0 };
+      window.map.addPlugin({
+        name: 'guardia',
+        options: {},
+        addTo() {},
+        destroy() {},
+        beforeImplementationChange: () => {
+          window.guard.asked += 1;
+          return Promise.resolve(window.guard.allow);
+        },
+      });
+    });
+    await page.locator('select#m-implementationswitcher-select').selectOption({ index: 1 });
+    await expect.poll(() => page.evaluate(() => window.guard.asked)).toBe(1);
+    await expect(page.locator('select#m-implementationswitcher-select'))
+      .toHaveJSProperty('selectedIndex', 0);
+    expect(await page.evaluate(() => [window.changes.length, window.map.getImplementation()]))
+      .toEqual([0, 'ol']);
+    await page.evaluate(() => { window.guard.allow = true; });
+
     await switchTo(page, 1, 1);
+    expect(await page.evaluate(() => window.guard.asked)).toBe(2);
     await expect.poll(() => contextTokens.length, { timeout: CHANGE_TIMEOUT })
       .toBeGreaterThan(previousRequests);
     previousRequests = contextTokens.length;

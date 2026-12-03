@@ -86,7 +86,7 @@ export default function registerLoadFilesTests(engine) {
           const image = await page.evaluate((name) => {
             const layer = window.map.getLayers().find((l) => l.name === name);
             const entity = layer.getImpl().getLayer().entities.values.find((e) => e.billboard);
-            return entity?.billboard.image?.getValue(window.Cesium.JulianDate.now())?.toString();
+            return entity?.billboard.image?.getValue(Cesium.JulianDate.now())?.toString();
           }, layerName);
           expect(image).toMatch(/^data:image\/png/);
         }
