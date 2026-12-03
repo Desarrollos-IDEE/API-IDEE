@@ -2292,7 +2292,7 @@ export const serializeUrlParams = (params, fieldSeparator = ';', keyValueSeparat
  * @api
  */
 export const getRestLayerResourceKey = (restLayers) => {
-  const presentation = ['legend', 'visibility', 'opacity', 'displayInLayerSwitcher', 'isBase', 'transparent'];
+  const presentation = ['legend', 'visibility', 'opacity', 'displayInLayerSwitcher', 'isBase', 'transparent', 'format'];
   const isRestLayer = (value) => isString(value) && /^\w+\*/.test(value);
   const sortKeys = (value) => {
     if (isArray(value)) return value.map(sortKeys);

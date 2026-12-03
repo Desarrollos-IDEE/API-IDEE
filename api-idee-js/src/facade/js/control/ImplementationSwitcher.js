@@ -15,7 +15,7 @@ import {
 } from '../util/Utils';
 import * as Dialog from '../dialog';
 import {
-  getRegistry, captureState, restoreState, trackLayers,
+  getRegistry, captureState, restoreState, trackLayers, isLayerReference,
 } from '../util/ImplementationState';
 import {
   activateImplementation,
@@ -61,6 +61,12 @@ const CHANGE_EVENT = 'idee:implementationchange';
  * tengan el método `beforeImplementationChange()`. Cada uno decide qué hacer con su estado
  * (por ejemplo, pedir al usuario que guarde los cambios pendientes) y devuelve, o resuelve,
  * `false` para cancelar el cambio.
+ *
+ * Los plugins se recrean con sus opciones. Un plugin con estado propio (por ejemplo, la opción
+ * elegida) puede definir `getImplementationOptions()`, que devuelve las opciones con las que
+ * se recreará; en ese caso, sus capas (instancias de `IDEE.Layer`) también se recrean en el
+ * núcleo de destino. Las que este no admite llegan sin crear (ver `isUnavailableLayer`) y se
+ * recuperan al volver.
  *
  * Las capas que se cargan desde una fuente (GeoJSON, KML, GPX, WFS, OGC API y tablas de
  * GeoPackage) conservan sus ediciones: si sus objetos han cambiado desde que se cargaron,
@@ -303,6 +309,20 @@ class ImplementationSwitcher extends ControlBase {
    */
   static restoreState(state, container) {
     return restoreState(state, container);
+  }
+
+  /**
+   * Indica si un valor de las opciones de un plugin es una capa que el núcleo actual no ha
+   * podido crear al cambiar de implementación.
+   *
+   * @public
+   * @function
+   * @param {*} value Valor de las opciones del plugin.
+   * @returns {Boolean} Verdadero si la capa no está disponible en el núcleo actual.
+   * @api
+   */
+  static isUnavailableLayer(value) {
+    return isLayerReference(value);
   }
 
   /**
