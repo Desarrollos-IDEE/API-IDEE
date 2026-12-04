@@ -7,8 +7,8 @@
     <meta http-equiv="X-UA-Compatible" content="IE=edge" />
     <meta name="idee" content="yes">
     <title>ViewManagement TEST</title>
-    <link href="https://componentes-beta.idee.es/api-idee/assets/css/apiidee.ol.min.css" rel="stylesheet" />
-    <!-- <link href="https://componentes-beta.idee.es/api-idee/assets/css/apiidee.cesium.min.css" rel="stylesheet" /> -->
+    <link href="http://localhost:8080/api-idee/assets/css/apiidee.ol.min.css" rel="stylesheet" />
+    <!-- <link href="http://localhost:8080/api-idee/assets/css/apiidee.cesium.min.css" rel="stylesheet" /> -->
 </head>
 
 <body>
@@ -82,9 +82,22 @@
         </div>
     </div>
     <div id="mapjs" class="container"></div>
-    <script type="text/javascript" src="https://componentes-beta.idee.es/api-idee/js/apiidee.ol.min.js"></script>
-    <!-- <script type="text/javascript" src="https://componentes-beta.idee.es/api-idee/js/apiidee.cesium.min.js"></script> -->
-    <script type="text/javascript" src="https://componentes-beta.idee.es/api-idee/js/configuration.js"></script>
+    <script type="text/javascript" src="http://localhost:8080/api-idee/js/apiidee.ol.min.js"></script>
+    <!-- <script type="text/javascript" src="http://localhost:8080/api-idee/js/apiidee.cesium.min.js"></script> -->
+    <script type="text/javascript" src="http://localhost:8080/api-idee/js/configuration.js"></script>
+    <script type="text/javascript">
+        IDEE.config('implementationswitcher', (IDEE.config.implementationswitcher || []).map((implementation) => (
+            implementation.type === 'cesium' ? {
+                ...implementation,
+                plugins: {
+                    ...implementation.plugins,
+                    viewmanagement: {
+                        js: new URL('../dist/viewmanagement.cesium.min.js', window.location.href).href,
+                        css: new URL('../dist/viewmanagement.cesium.min.css', window.location.href).href,
+                    },
+                },
+            } : implementation)));
+    </script>
     <script type="text/javascript" src="/main.js"></script>
 </body>
 
