@@ -14,6 +14,28 @@ import { isUnauthorizedError } from '../../../common/DataIDEERequest';
 import normalizeDataIDEEOptions, { validateContextToken } from '../../../common/DataIDEEOptions';
 import { createContextTokenSource, createUrlDecorator } from '../../../common/DataIDEEContextToken';
 import DataIDEEViewport from '../../../common/DataIDEEViewport';
+import DataIDEETransactions from '../../../common/DataIDEETransactions';
+import DataIDEEEditingSession from '../../../common/DataIDEEEditingSession';
+import loadEditingZone from '../../../common/DataIDEEEditingZone';
+import exceptionMessage from '../../../common/exceptionMessage';
+import createDataIDEEStore from './DataIDEEStore';
+
+/**
+ * Indica si alguna coordenada de una geometría GeoJSON tiene Z.
+ * @param {Array} coordinates Coordenadas.
+ * @returns {Boolean} Verdadero si alguna tiene tercera componente.
+ */
+const coordinatesHaveZ = (coordinates) => {
+  let hasZ = false;
+  if (Array.isArray(coordinates)) {
+    if (typeof coordinates[0] === 'number') {
+      hasZ = coordinates.length > 2;
+    } else {
+      hasZ = coordinates.some(coordinatesHaveZ);
+    }
+  }
+  return hasZ;
+};
 
 /**
  * OGC API Features JSON vector layer implementation.
@@ -33,6 +55,15 @@ class DataIDEE extends OGCAPIFeatures {
       getProjectionCode: () => this.map?.getProjection().code,
       listen: (onChange) => this.listenViewport_(onChange),
     }) : null;
+    this.editing_ = false;
+    this.preparingEditing_ = false;
+    this.destroyed_ = false;
+    this.readThrottleMs_ = normalized.requestManager.throttleMs;
+    this.pendingReads_ = new Set();
+    this.editingLimits_ = normalized.editingLimits;
+    this.editingSession_ = null;
+    this.transactions_ = null;
+    this.transactionCollectionUrl_ = null;
     this.contextTokenSource_ = createContextTokenSource(vendorOptions.contextToken);
   }
 
@@ -90,6 +121,7 @@ class DataIDEE extends OGCAPIFeatures {
     if (value === undefined) delete this.vendorOptions_.contextToken;
     else this.vendorOptions_.contextToken = value;
     this.contextTokenSource_ = createContextTokenSource(value);
+    this.transactionCollectionUrl_ = null;
     this.clearCache();
     if (this.map) this.refresh(true);
   }
@@ -111,6 +143,7 @@ class DataIDEE extends OGCAPIFeatures {
    * @private
    */
   updateSource_(forceNewSource, force = false, isCurrent = () => true) {
+    if (this.editing_) return Promise.resolve();
     if (!isNullOrEmpty(this.vendorOptions_.source)) return Promise.resolve();
     this.requestRevision_ += 1;
     const revision = this.requestRevision_;
@@ -144,8 +177,11 @@ class DataIDEE extends OGCAPIFeatures {
       this.service_.getItemsUrl(),
       this.formater_,
       this.requestManager_,
-      () => !this.bboxStrategy_ || (this.map && this.cesiumLayer === requestedLayer
-        && isZoneCurrent()),
+      () => {
+        if (this.editing_) return false;
+        return !this.bboxStrategy_ || (this.map && this.cesiumLayer === requestedLayer
+          && isZoneCurrent());
+      },
       this.getToken() !== undefined,
       this.service_.getRequestHeaders(),
       (url) => this.decorateUrl_(url),
@@ -196,7 +232,13 @@ class DataIDEE extends OGCAPIFeatures {
 
   requestFeatures_(force = false) {
     if (!this.loader_) return Promise.resolve([]);
-    return this.loader_.loadFeatures(this.map.getProjection(), force);
+    const request = this.loader_.loadFeatures(this.map.getProjection(), force);
+    this.pendingReads_.add(request);
+    request.then(
+      () => this.pendingReads_.delete(request),
+      () => this.pendingReads_.delete(request),
+    );
+    return request;
   }
 
   getFeaturesExtentPromise(skipFilter, filter) {
@@ -211,14 +253,17 @@ class DataIDEE extends OGCAPIFeatures {
   }
 
   refresh(forceNewSource) {
+    if (this.editing_) return Promise.resolve();
     return this.updateSource_(forceNewSource);
   }
 
   refreshFresh() {
+    if (this.editing_) return Promise.resolve();
     return this.updateSource_(true, true);
   }
 
   async refreshSource(isCurrent = () => true) {
+    if (this.editing_) return;
     if (this.bboxStrategy_) {
       if (!this.map || !this.loaded_ || this.facadeVector_.isAutoRefreshPaused()) return;
       await this.updateSource_(false, true, () => (
@@ -242,6 +287,183 @@ class DataIDEE extends OGCAPIFeatures {
     this.requestManager_.clearCache();
     this.viewport_?.invalidate();
   }
+
+  /**
+   * Permisos de edición de la colección (los mismos que en OpenLayers).
+   * @returns {Promise<Object>} Capacidades de edición.
+   * @public
+   * @api
+   */
+  getEditingCapabilities() {
+    if (!isNullOrEmpty(this.vendorOptions_.source)) {
+      return Promise.resolve({
+        create: false, update: false, delete: false, externalSource: true,
+      });
+    }
+    return this.getTransactions_().capabilities();
+  }
+
+  /**
+   * Prepara una sesión de edición en una zona fija: bloquea las lecturas de la capa, carga
+   * los objetos de la zona (con los límites de la sesión) y crea la sesión.
+   * @param {Object} options Opciones.
+   * @param {Array<Number>} options.bbox Zona de edición en EPSG:4326.
+   * @returns {Promise<Object>} { features, capabilities, bbox, limits, session, complete }.
+   * @public
+   * @api
+   */
+  async beginEditing({ bbox }) {
+    if (this.editing_ || this.preparingEditing_) {
+      throw new Error(exceptionMessage('dataidee_editing_active'));
+    }
+    if (!Array.isArray(bbox) || bbox.length !== 4 || !bbox.every(Number.isFinite)) {
+      throw new TypeError(exceptionMessage('dataidee_edit_bbox_required'));
+    }
+    if (bbox[0] < -180 || bbox[2] > 180 || bbox[1] < -90 || bbox[3] > 90
+      || bbox[0] > bbox[2] || bbox[1] > bbox[3]) {
+      throw new RangeError(exceptionMessage('dataidee_edit_bbox_invalid'));
+    }
+    this.preparingEditing_ = true;
+    this.editing_ = true;
+    this.requestRevision_ += 1;
+    let capabilities;
+    try {
+      capabilities = await this.getEditingCapabilities();
+      if (this.destroyed_ || !this.map) {
+        throw new Error(exceptionMessage('dataidee_edit_layer_removed'));
+      }
+      if (!capabilities.create && !capabilities.update && !capabilities.delete) {
+        throw new Error(exceptionMessage('dataidee_read_only'));
+      }
+    } catch (error) {
+      this.editing_ = false;
+      this.viewport_?.invalidate();
+      this.preparingEditing_ = false;
+      throw error;
+    }
+    this.preparingEditing_ = false;
+    try {
+      await Promise.allSettled([...this.pendingReads_]);
+      const { documents, complete } = await loadEditingZone({
+        createItemsUrl: (pageSize) => new ServiceDataIDEE({
+          url: this.url,
+          namespace: this.namespace,
+          name: this.name,
+          limit: pageSize,
+          offset: 0,
+          format: this.format,
+          id: null,
+          bbox,
+          conditional: this.conditional,
+          projection: this.map.getProjection(),
+        }, this.vendorOptions_).getItemsUrl(),
+        bbox,
+        layerLimit: this.limit,
+        limits: this.editingLimits_,
+        readThrottleMs: this.readThrottleMs_,
+        decorateUrl: (url) => this.decorateUrl_(url),
+        getToken: () => this.getToken(),
+      });
+      if (documents.some((document) => document.id === undefined || document.id === null)) {
+        throw new Error(exceptionMessage('dataidee_missing_identifier'));
+      }
+      const format = new FormatGeoJSON({
+        defaultDataProjection: this.map.getProjection(),
+        clampToGround: this.clampToGround,
+        elevation: this.elevation,
+      });
+      const features = format.read(
+        { type: 'FeatureCollection', features: documents },
+        { featureProjection: this.map.getProjection() },
+      );
+      // eslint-disable-next-line no-underscore-dangle
+      await Promise.all(features.map((feature) => feature.getImpl().isLoadCesiumFeature_));
+      if (this.destroyed_ || !this.map) {
+        throw new Error(exceptionMessage('dataidee_edit_layer_removed'));
+      }
+      this.facadeVector_.removeFeatures(this.facadeVector_.getFeatures(true));
+      this.loaded_ = true;
+      await this.addFeatures_(features, true, true);
+      const session = new DataIDEEEditingSession(this.facadeVector_, {
+        features: features.map((feature) => feature.getImpl().getFeature()),
+        capabilities,
+        store: createDataIDEEStore({
+          layer: this.facadeVector_,
+          keepZ: documents.some((document) => coordinatesHaveZ(document.geometry?.coordinates)),
+        }),
+        limits: { ...this.editingLimits_ },
+        layerImpl: this,
+        schema: capabilities.schema,
+      });
+      this.editingSession_ = session;
+      this.map.getMapImpl().scene.requestRender();
+      return {
+        features,
+        capabilities,
+        bbox: bbox.slice(),
+        limits: { ...this.editingLimits_ },
+        session,
+        complete,
+      };
+    } catch (error) {
+      this.editing_ = false;
+      this.viewport_?.invalidate();
+      throw error;
+    }
+  }
+
+  /**
+   * Termina la sesión de edición y, si se indica, vuelve a cargar la consulta de la capa.
+   * @param {Boolean} [refresh=true] Recarga la capa.
+   * @returns {Promise} Se resuelve al recargarla.
+   * @public
+   * @api
+   */
+  endEditing(refresh = true) {
+    this.editingSession_?.destroy();
+    this.editingSession_ = null;
+    this.editing_ = false;
+    this.viewport_?.invalidate();
+    this.requestRevision_ += 1;
+    if (!refresh || !this.map) return Promise.resolve();
+    return this.bboxStrategy_ ? this.updateSource_(false, true) : this.updateSource_(true, true);
+  }
+
+  /**
+   * Sesión de edición activa.
+   * @returns {DataIDEEEditingSession|null} Sesión.
+   * @public
+   * @api
+   */
+  getEditingSession() { return this.editingSession_ || null; }
+
+  getTransactions_() {
+    const collectionUrl = `${this.url}/collections/${encodeURIComponent(this.name)}`;
+    if (this.transactionCollectionUrl_ !== collectionUrl) {
+      this.transactions_ = new DataIDEETransactions({
+        url: this.url,
+        collection: this.name,
+        parameters: this.options.transactionParameters,
+        headers: this.options.transactionHeaders,
+        defaultProperties: this.options.dataideeDefaultProperties,
+        getToken: () => this.getToken(),
+        tokenLocation: this.vendorOptions_.tokenLocation,
+        decorateUrl: (url) => this.decorateUrl_(url),
+      });
+      this.transactionCollectionUrl_ = collectionUrl;
+    }
+    return this.transactions_;
+  }
+
+  createFeature(feature, options = {}) { return this.getTransactions_().create(feature, options); }
+
+  getEditingFeature(id) { return this.getTransactions_().getFeature(id); }
+
+  updateFeature(id, feature, method, etag, options = {}) {
+    return this.getTransactions_().update(id, feature, etag, method, options);
+  }
+
+  deleteFeature(id, etag) { return this.getTransactions_().delete(id, etag); }
 
   /**
    * Adaptador Cesium del MRE: rectángulo visible del globo en CRS84 sin normalizar.
@@ -283,7 +505,7 @@ class DataIDEE extends OGCAPIFeatures {
   // Let the request manager decide exact reuse instead of skipping contained viewports.
   // A hidden layer defers the request until it is shown again.
   loadViewport_() {
-    if (!this.map || !this.isVisible()) return;
+    if (this.editing_ || !this.map || !this.isVisible()) return;
     if (this.viewport_.hasChanged()) this.updateSource_(false);
   }
 
@@ -293,6 +515,7 @@ class DataIDEE extends OGCAPIFeatures {
   }
 
   addTo(map, addLayer = true) {
+    this.destroyed_ = false;
     if (this.requestManager_.disposed) {
       this.requestManager_ = new RequestManager(this.requestManagerOptions_);
     }
@@ -301,6 +524,11 @@ class DataIDEE extends OGCAPIFeatures {
   }
 
   destroy() {
+    this.destroyed_ = true;
+    this.editingSession_?.destroy();
+    this.editingSession_ = null;
+    this.editing_ = false;
+    this.preparingEditing_ = false;
     this.viewport_?.detach();
     this.requestRevision_ += 1;
     this.requestManager_.dispose();

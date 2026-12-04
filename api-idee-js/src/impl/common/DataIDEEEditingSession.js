@@ -22,19 +22,33 @@ function mergeFormDefaults(base, override) {
   return result;
 }
 
-/** Local transaction journal for one bounded DataIDEE edit session. */
+/**
+ * Objeto nativo (de la implementación) de un objeto geográfico de fachada.
+ * @param {IDEE.Feature|Object} feature Objeto de fachada u objeto nativo.
+ * @returns {Object} Objeto nativo.
+ */
+const nativeOf = (feature) => feature?.getImpl?.().getFeature?.() || feature;
+
+/**
+ * Local transaction journal for one bounded DataIDEE edit session.
+ *
+ * The session is independent of the map implementation: it works with the native features
+ * of the layer through a store adapter (OpenLayers or Cesium) with these operations:
+ * listen({ add, change, remove, clear }) returning the function that stops listening,
+ * serialize(native) (GeoJSON in EPSG:4326), restore(native, geojson), has(native),
+ * findById(key), getId(native), setId(native, id), setProperties(native, properties),
+ * unset(native, name), geometryType(native) (lower case), add(native) and remove(native).
+ */
 export default class DataIDEEEditingSession {
   constructor(layer, {
-    features, capabilities, format, projection, limits, layerImpl, schema,
+    features, capabilities, store, limits, layerImpl, schema,
   }) {
     this.layer_ = layer;
     this.layerImpl_ = layerImpl;
     this.schema_ = schema;
     this.preparedFeatures_ = new WeakSet();
-    this.source_ = layerImpl.olLayer.getSource();
+    this.store_ = store;
     this.capabilities_ = capabilities;
-    this.format_ = format;
-    this.projection_ = projection;
     this.limits_ = limits;
     this.original_ = new Map();
     this.pending_ = new Map();
@@ -45,42 +59,41 @@ export default class DataIDEEEditingSession {
     this.nextLocalId_ = 1;
     this.replaying_ = false;
     features.forEach((feature) => {
-      const id = feature.getId();
+      const id = this.store_.getId(feature);
       if (id === undefined || id === null) throw new Error(exceptionMessage('dataidee_missing_identifier'));
       this.original_.set(String(id), this.serialize_(feature));
       this.currentCosts_.set(String(id), this.cost_(this.original_.get(String(id))));
     });
     this.listeners_ = new Set();
-    this.onAdd_ = (event) => {
+    this.onAdd_ = (feature) => {
       try {
-        this.record(event.feature, true);
+        this.record(feature, true);
       } catch (error) {
         this.replaying_ = true;
-        this.source_.removeFeature(event.feature);
+        this.store_.remove(feature);
         this.replaying_ = false;
         this.notify_(error);
       }
     };
-    this.onChange_ = (event) => {
+    this.onChange_ = (feature) => {
       try {
-        this.record(event.feature);
+        this.record(feature);
       } catch (error) {
         this.notify_(error);
       }
     };
-    this.onRemove_ = (event) => this.remove(event.feature);
-    this.onClear_ = (event) => (event.features || []).forEach((feature) => this.remove(feature));
-    this.source_.on('addfeature', this.onAdd_);
-    this.source_.on('changefeature', this.onChange_);
-    this.source_.on('removefeature', this.onRemove_);
-    this.source_.on('clear', this.onClear_);
+    this.onRemove_ = (feature) => this.remove(feature);
+    this.onClear_ = (cleared) => (cleared || []).forEach((feature) => this.remove(feature));
+    this.unlisten_ = this.store_.listen({
+      add: this.onAdd_,
+      change: this.onChange_,
+      remove: this.onRemove_,
+      clear: this.onClear_,
+    });
   }
 
   serialize_(feature) {
-    const native = feature?.getImpl?.().getFeature?.() || feature;
-    return this.format_.getImpl().writeFeatureObject(native, {
-      featureProjection: this.projection_, defaultDataProjection: 'EPSG:4326',
-    });
+    return this.store_.serialize(nativeOf(feature));
   }
 
   stable_(value) {
@@ -151,20 +164,9 @@ export default class DataIDEEEditingSession {
   }
 
   restoreFeature_(feature, serialized) {
-    const restored = this.format_.getImpl().readFeature(JSON.stringify(serialized), {
-      featureProjection: this.projection_, dataProjection: 'EPSG:4326',
-    });
-    const native = feature?.getImpl?.().getFeature?.() || feature;
-    const original = restored?.getImpl?.().getFeature?.() || restored;
-    if (!native || !original) return;
-    Object.keys(native.getProperties()).forEach((name) => {
-      if (name !== native.getGeometryName()
-        && !Object.hasOwn(original.getProperties(), name)) native.unset(name);
-    });
-    const properties = original.getProperties();
-    delete properties[original.getGeometryName()];
-    native.setProperties(properties);
-    native.setGeometry(original.getGeometry());
+    const native = nativeOf(feature);
+    if (!native) return;
+    this.store_.restore(native, serialized);
   }
 
   isSupportedForm() {
@@ -177,7 +179,7 @@ export default class DataIDEEEditingSession {
         || exceptionMessage('dataidee_schema_unavailable'));
     }
     const native = feature?.getImpl?.().getFeature?.();
-    if (!native || (mode === 'update' && !this.source_.hasFeature(native))) {
+    if (!native || (mode === 'update' && !this.store_.has(native))) {
       throw new TypeError(exceptionMessage('dataidee_select_feature'));
     }
     const values = mode === 'create' ? {} : JSON.parse(JSON.stringify(feature.getAttributes?.() || {}));
@@ -205,7 +207,7 @@ export default class DataIDEEEditingSession {
       return [createDataIDEEIssue('', 'schemaUnavailable', { reason: this.capabilities_.form?.reason })];
     }
     const native = feature?.getImpl?.().getFeature?.();
-    if (!native || (mode === 'update' && !this.source_.hasFeature(native))) {
+    if (!native || (mode === 'update' && !this.store_.has(native))) {
       return [createDataIDEEIssue('', 'noFeature')];
     }
     const unsupported = this.capabilities_.form.unsupportedPaths || [];
@@ -315,7 +317,7 @@ export default class DataIDEEEditingSession {
     const key = this.getFeatureKey_(feature);
     const cost = this.validateCost_(key, candidate);
     Object.keys(currentProperties).forEach((name) => {
-      if (!Object.hasOwn(properties, name)) native.unset(name);
+      if (!Object.hasOwn(properties, name)) this.store_.unset(native, name);
     });
     feature.setAttributes(properties);
     this.currentCosts_.set(key, cost);
@@ -367,7 +369,7 @@ export default class DataIDEEEditingSession {
   }
 
   findFeature_(key) {
-    return this.source_.getFeatureById(key);
+    return this.store_.findById(key);
   }
 
   getFeatureKey_(feature) {
@@ -375,7 +377,7 @@ export default class DataIDEEEditingSession {
     const native = feature?.getImpl?.().getFeature?.() || feature;
     const localKey = this.localIds_.get(native);
     if (localKey) return localKey;
-    const id = native.getId();
+    const id = this.store_.getId(native);
     return id === undefined || id === null ? null : String(id);
   }
 
@@ -394,7 +396,7 @@ export default class DataIDEEEditingSession {
         this.restoreFeature_(feature, fallback);
       } else {
         this.replaying_ = true;
-        this.source_.removeFeature(feature);
+        this.store_.remove(feature);
         this.replaying_ = false;
       }
       return this.pending_.size;
@@ -420,7 +422,7 @@ export default class DataIDEEEditingSession {
     if (this.replaying_) return this.pending_.size;
     if (this.saving_) {
       this.replaying_ = true;
-      this.source_.addFeature(feature);
+      this.store_.add(feature);
       this.replaying_ = false;
       return this.pending_.size;
     }
@@ -473,7 +475,7 @@ export default class DataIDEEEditingSession {
     const issues = this.validateAttributes(feature, properties, { mode: 'create' });
     if (issues.length) throw Object.assign(new Error(issues[0].message), { issues });
     delete properties[this.capabilities_.form.idField?.name || ''];
-    const geometry = nativeFeature.getGeometry()?.getType()?.toLowerCase();
+    const geometry = this.store_.geometryType(nativeFeature);
     if (this.capabilities_.geometryTypes?.length
       && !this.capabilities_.geometryTypes.includes(geometry)) {
       throw new Error(exceptionMessage('dataidee_geometry_unsupported', { geometry }));
@@ -483,7 +485,7 @@ export default class DataIDEEEditingSession {
       const idValue = values[idName];
       const duplicateId = this.original_.has(String(idValue))
         || [...this.pending_.values()].some((item) => (
-          String(item.feature.getId()) === String(idValue)
+          String(this.store_.getId(item.feature)) === String(idValue)
         ));
       if (idValue !== undefined && idValue !== '' && duplicateId) {
         throw new Error(exceptionMessage('dataidee_duplicate_identifier'));
@@ -491,8 +493,8 @@ export default class DataIDEEEditingSession {
       let normalizedId = idValue;
       if (idValue === '') normalizedId = undefined;
       else if (this.capabilities_.idType === 'integer') normalizedId = Number(idValue);
-      nativeFeature.setId(normalizedId);
-    } else nativeFeature.setId(undefined);
+      this.store_.setId(nativeFeature, normalizedId);
+    } else this.store_.setId(nativeFeature, undefined);
     feature.setAttributes(properties);
     this.preparedFeatures_.add(nativeFeature);
     return feature;
@@ -502,11 +504,10 @@ export default class DataIDEEEditingSession {
     this.replaying_ = true;
     try {
       this.pending_.forEach((change, key) => {
-        const source = this.source_;
-        if (change.type === 'create') source.removeFeature(change.feature);
+        if (change.type === 'create') this.store_.remove(change.feature);
         else if (change.type === 'delete') {
           this.restoreFeature_(change.feature, this.original_.get(key));
-          source.addFeature(change.feature);
+          this.store_.add(change.feature);
         } else {
           const target = change.feature || this.findFeature_(key);
           if (target) this.restoreFeature_(target, this.original_.get(key));
@@ -586,8 +587,8 @@ export default class DataIDEEEditingSession {
           const serverId = saved?.id ?? (saved?.properties?.id);
           if (serverId !== undefined && serverId !== null) {
             this.replaying_ = true;
-            change.feature.setId(serverId);
-            if (saved.properties) change.feature.setProperties(saved.properties);
+            this.store_.setId(change.feature, serverId);
+            if (saved.properties) this.store_.setProperties(change.feature, saved.properties);
             this.replaying_ = false;
             committedKey = String(serverId);
             this.localIds_.set(change.feature, committedKey);
@@ -600,7 +601,7 @@ export default class DataIDEEEditingSession {
             throw new Error(exceptionMessage('dataidee_create_without_id'));
           }
         } else {
-          const id = change.feature.getId();
+          const id = this.store_.getId(change.feature);
           // eslint-disable-next-line no-await-in-loop
           const { feature: remote, etag } = await this.layer_.getEditingFeature(id);
           const original = this.original_.get(key);
@@ -676,10 +677,7 @@ export default class DataIDEEEditingSession {
   }
 
   destroy() {
-    this.source_.un('addfeature', this.onAdd_);
-    this.source_.un('changefeature', this.onChange_);
-    this.source_.un('removefeature', this.onRemove_);
-    this.source_.un('clear', this.onClear_);
+    this.unlisten_();
     this.listeners_.clear();
   }
 }

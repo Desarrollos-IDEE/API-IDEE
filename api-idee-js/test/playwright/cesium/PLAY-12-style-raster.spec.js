@@ -69,6 +69,11 @@ test.describe('IDEE.style.Raster en Cesium', () => {
       window.map = IDEE.map({
         container: 'map', controls: [], layers: [], center: [-3.7, 40.4], zoom: 6,
       });
+      const { scene } = window.map.getMapImpl();
+      scene.requestRenderMode = true;
+      scene.maximumRenderTimeChange = Infinity;
+      scene.globe.show = false;
+      scene.requestRender();
       window.inViewer = (layer) => {
         const native = layer.getImpl().getLayer();
         return !!native && window.map.getMapImpl().imageryLayers.contains(native);
@@ -77,7 +82,7 @@ test.describe('IDEE.style.Raster en Cesium', () => {
         const provider = layer.getImpl().getLayer().imageryProvider;
         const { tilingScheme } = provider;
         return Promise.all(points.map(async ([lon, lat]) => {
-          const position = window.Cesium.Cartographic.fromDegrees(lon, lat);
+          const position = Cesium.Cartographic.fromDegrees(lon, lat);
           const { x, y } = tilingScheme.positionToTileXY(position, level);
           const canvas = await provider.requestImage(x, y, level);
           const rect = tilingScheme.tileXYToRectangle(x, y, level);

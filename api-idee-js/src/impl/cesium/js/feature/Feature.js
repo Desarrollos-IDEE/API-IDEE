@@ -2,6 +2,7 @@
  * @module IDEE/impl/Feature
  */
 import FacadeFeature from 'IDEE/feature/Feature';
+import StyleFeature from 'IDEE/style/Feature';
 import { isNullOrEmpty, generateRandom, isString } from 'IDEE/util/Utils';
 import {
   Cartesian3,
@@ -17,13 +18,23 @@ import {
   Cartographic,
   HeightReference,
   JulianDate,
+  PolygonHierarchy,
 } from 'cesium';
 import {
   getValue,
 } from 'IDEE/i18n/language';
 import FormatGeoJSON from '../format/GeoJSON';
 import ImplUtils from '../util/Utils';
-import { forgetSource } from '../scene/elevation';
+import { forgetSource, markHasZ } from '../scene/elevation';
+import {
+  MULTI_TYPES,
+  clearParts,
+  getMultiType,
+  getParts,
+  isMultiType,
+  setDataGeometry,
+  setParts,
+} from './parts';
 
 /**
  * @classdesc
@@ -37,6 +48,68 @@ import { forgetSource } from '../scene/elevation';
 const alphaOf = (property) => {
   const color = property && typeof property.getValue === 'function' ? property.getValue() : property;
   return color ? color.alpha : undefined;
+};
+
+/**
+ * Gráficos de Cesium que puede tener una parte de un objeto geográfico.
+ * @const
+ * @type {Array<String>}
+ */
+const PART_GRAPHICS = ['point', 'billboard', 'model', 'polyline', 'polygon'];
+
+/**
+ * Posición de Cesium de una coordenada GeoJSON [lon, lat, altura?].
+ * @param {Array<Number>} coordinate Coordenada en grados.
+ * @returns {Cesium.Cartesian3} Posición.
+ */
+const toCartesian = ([lon, lat, height]) => Cartesian3.fromDegrees(lon, lat, height || 0);
+
+/**
+ * Indica si alguna coordenada de una geometría GeoJSON tiene Z.
+ * @param {Array} coordinates Coordenadas de la geometría.
+ * @returns {Boolean} Verdadero si alguna coordenada tiene tercera componente.
+ */
+const coordinatesHaveZ = (coordinates) => {
+  let hasZ = false;
+  if (Array.isArray(coordinates)) {
+    if (typeof coordinates[0] === 'number') {
+      hasZ = coordinates.length > 2;
+    } else {
+      hasZ = coordinates.some(coordinatesHaveZ);
+    }
+  }
+  return hasZ;
+};
+
+/**
+ * Cambia la geometría de una entidad (una parte) conservando sus gráficos y estilo.
+ * Los polígonos admiten agujeros; si el polígono tiene el contorno pegado al terreno
+ * (polilínea de la misma entidad), también se actualiza.
+ *
+ * @param {Cesium.Entity} entity Entidad.
+ * @param {String} type Point, LineString o Polygon.
+ * @param {Array} coordinates Coordenadas GeoJSON de la parte en grados.
+ */
+const setEntityGeometry = (entity, type, coordinates) => {
+  const target = entity;
+  if (type === 'Point') {
+    target.position = toCartesian(coordinates);
+    if (!target.point && !target.billboard && !target.model) target.point = new PointGraphics();
+  } else if (type === 'LineString') {
+    if (!target.polyline) target.polyline = new PolylineGraphics();
+    target.polyline.positions = coordinates.map(toCartesian);
+  } else if (type === 'Polygon') {
+    const [outer = [], ...holes] = coordinates;
+    const positions = outer.map(toCartesian);
+    if (!target.polygon) target.polygon = new PolygonGraphics();
+    target.polygon.hierarchy = new PolygonHierarchy(
+      positions,
+      holes.map((ring) => new PolygonHierarchy(ring.map(toCartesian))),
+    );
+    if (target.polyline && positions.length > 1) {
+      target.polyline.positions = positions.concat([positions[0]]);
+    }
+  }
 };
 
 class Feature {
@@ -85,7 +158,17 @@ class Feature {
             // eslint-disable-next-line no-underscore-dangle
             this.cesiumFeature_._id = generateRandom('apiIdee_feature_');
           }
-          if (feature.length > 1) {
+          const geometryType = geojsonVariable.geometry?.type;
+          setDataGeometry(this.cesiumFeature_, geojsonVariable.geometry);
+          if (isMultiType(geometryType)) {
+            const children = feature.slice(1);
+            children.forEach((child, index) => {
+              // eslint-disable-next-line no-underscore-dangle, no-param-reassign
+              child._id = `${this.cesiumFeature_.id}__part${index + 1}`;
+            });
+            setParts(this.cesiumFeature_, geometryType, children);
+            this.isOnlyFeature_ = false;
+          } else if (feature.length > 1) {
             feature.shift();
             this.othersEntities = feature;
             this.isOnlyFeature_ = false;
@@ -109,6 +192,30 @@ class Feature {
    */
   getFeature() {
     return this.cesiumFeature_;
+  }
+
+  /**
+   * Este método devuelve las entidades de Cesium del objeto geográfico: la principal y,
+   * si su geometría es multiparte, una por cada parte restante.
+   * @public
+   * @function
+   * @return {Array<Entity>} Entidades en el orden de las partes.
+   * @api
+   */
+  getParts() {
+    return getParts(this.cesiumFeature_);
+  }
+
+  /**
+   * Este método devuelve el tipo multiparte del objeto geográfico.
+   * @public
+   * @function
+   * @return {String|null} MultiPoint, MultiLineString, MultiPolygon o null si no es
+   * multiparte.
+   * @api
+   */
+  getMultiType() {
+    return getMultiType(this.cesiumFeature_);
   }
 
   /**
@@ -385,37 +492,68 @@ class Feature {
    * @api stable
    */
   setGeometry(geometry) {
-    forgetSource(this.cesiumFeature_);
-    const type = geometry.type.toLowerCase();
-    if (type === 'linestring') {
-      let coordinates = [];
-      geometry.coordinates.forEach((coord) => {
-        coordinates = coordinates.concat(coord);
-        coordinates = coordinates.flat();
+    const main = this.cesiumFeature_;
+    const { type } = geometry;
+    const partType = MULTI_TYPES[type] || type;
+    const partsCoordinates = isMultiType(type) ? geometry.coordinates : [geometry.coordinates];
+    if (!isNullOrEmpty(main) && Array.isArray(partsCoordinates) && partsCoordinates.length > 0) {
+      const current = this.getParts();
+      current.forEach(forgetSource);
+      const hasZ = coordinatesHaveZ(geometry.coordinates);
+      const entities = partsCoordinates.map((coordinates, index) => {
+        const entity = current[index] || this.createPart_(index);
+        setEntityGeometry(entity, partType, coordinates);
+        markHasZ(entity, hasZ);
+        return entity;
       });
-      if (coordinates.length % 2 === 0) {
-        this.cesiumFeature_.polyline.positions = Cartesian3.fromDegreesArray(coordinates);
-      } else {
-        this.cesiumFeature_.polyline.positions = Cartesian3.fromDegreesArrayHeights(coordinates);
-      }
-    } else if (type === 'point') {
-      if (geometry.coordinates.length % 2 === 0) {
-        this.cesiumFeature_.position = Cartesian3.fromDegreesArray(geometry.coordinates)[0];
-      } else {
-        this.cesiumFeature_.position = Cartesian3.fromDegreesArrayHeights(geometry.coordinates)[0];
-      }
-    } else if (type === 'polygon') {
-      let coordinates = [];
-      geometry.coordinates.forEach((coord) => {
-        coordinates = coordinates.concat(coord);
-        coordinates = coordinates.flat();
+      const collection = this.getLayerEntities_();
+      current.slice(entities.length).forEach((part) => {
+        if (collection?.contains(part)) collection.remove(part);
       });
-      if (coordinates.length % 2 === 0) {
-        this.cesiumFeature_.polygon.hierarchy = Cartesian3.fromDegreesArray(coordinates);
-      } else {
-        this.cesiumFeature_.polygon.hierarchy = Cartesian3.fromDegreesArrayHeights(coordinates);
+      if (collection?.contains(main)) {
+        entities.slice(1).filter((part) => !collection.contains(part))
+          .forEach((part) => collection.add(part));
       }
+      if (isMultiType(type)) {
+        setParts(main, type, entities.slice(1));
+      } else {
+        clearParts(main);
+      }
+      setDataGeometry(main, geometry);
     }
+  }
+
+  /**
+   * Crea una parte nueva de un objeto multiparte con los gráficos (y el estilo) de la
+   * entidad principal.
+   *
+   * @private
+   * @function
+   * @param {Number} index Posición de la parte.
+   * @return {Entity} Entidad de la parte.
+   */
+  createPart_(index) {
+    const main = this.cesiumFeature_;
+    const part = new Entity({
+      id: `${main.id}__part${index}`,
+      properties: main.properties,
+    });
+    PART_GRAPHICS.filter((name) => main[name]).forEach((name) => {
+      part[name] = main[name].clone();
+    });
+    return part;
+  }
+
+  /**
+   * Colección de entidades de la capa a la que pertenece el objeto geográfico.
+   *
+   * @private
+   * @function
+   * @return {Cesium.EntityCollection|undefined} Colección, si el objeto está en una capa.
+   */
+  getLayerEntities_() {
+    const layer = this.referenceFacadeLayer?.getImpl?.()?.getLayer?.();
+    return layer?.entities;
   }
 
   /**
@@ -441,9 +579,23 @@ class Feature {
     let cesiumCentroid;
     const cesiumFeature = this.getFeature();
     const geometry = ImplUtils.getGeometryEntity(cesiumFeature);
-    const center = geometry instanceof PointGraphics
+    let center = geometry instanceof PointGraphics
       ? cesiumFeature.position
       : ImplUtils.getCentroid(geometry);
+    const parts = this.getParts();
+    if (parts.length > 1) {
+      const time = JulianDate.now();
+      const centers = parts.map((part) => {
+        const partGeometry = ImplUtils.getGeometryEntity(part);
+        return partGeometry instanceof PointGraphics
+          ? part.position?.getValue(time) : ImplUtils.getCentroid(partGeometry);
+      }).filter((partCenter) => !isNullOrEmpty(partCenter));
+      center = centers.length === 0 ? null : Cartesian3.multiplyByScalar(
+        centers.reduce((sum, partCenter) => Cartesian3.add(sum, partCenter, sum), new Cartesian3()),
+        1 / centers.length,
+        new Cartesian3(),
+      );
+    }
     if (!isNullOrEmpty(center)) {
       const geom = new PointGraphics();
       cesiumCentroid = new Entity({
@@ -470,20 +622,35 @@ class Feature {
    */
   clearStyle() {
     if (!isNullOrEmpty(this.referenceFacadeLayer)) {
-      if ((this.cesiumFeature_.billboard || this.cesiumFeature_.model)
-        && !this.cesiumFeature_.point) {
-        this.cesiumFeature_.billboard = undefined;
-        this.cesiumFeature_.model = undefined;
-        this.cesiumFeature_.point = new PointGraphics({
-          color: Color.WHITE,
-          outlineColor: Color.BLACK,
-          pixelSize: 5,
-        });
-      }
-      const style = this.referenceFacadeLayer.getStyle();
-      if (!isNullOrEmpty(style)) {
-        this.facadeFeature_.setStyle(this.referenceFacadeLayer.getStyle());
-      }
+      this.getParts().forEach((entity) => {
+        const part = entity;
+        if ((part.billboard || part.model) && !part.point) {
+          part.billboard = undefined;
+          part.model = undefined;
+          part.point = new PointGraphics({
+            color: Color.WHITE,
+            outlineColor: Color.BLACK,
+            pixelSize: 5,
+          });
+        }
+      });
+      this.applyLayerStyle();
+    }
+  }
+
+  /**
+   * Este método aplica al objeto geográfico el estilo de su capa sin asignárselo como
+   * estilo propio.
+   * - ⚠️ Advertencia: Este método no debe ser llamado por el usuario.
+   *
+   * @public
+   * @function
+   * @param {IDEE.style.Feature} style Estilo de la capa; por defecto, el de su capa.
+   * @api
+   */
+  applyLayerStyle(style = this.referenceFacadeLayer?.getStyle()) {
+    if (style instanceof StyleFeature) {
+      style.applyToFeature(this.facadeFeature_);
     }
   }
 
@@ -508,26 +675,28 @@ class Feature {
     }
 
     if (!isNullOrEmpty(h)) {
-      const entity = this.cesiumFeature_;
       const time = JulianDate.now();
       const value = Number(h && typeof h.getValue === 'function' ? h.getValue(time) : h);
       const withHeight = (position) => {
         const { longitude, latitude } = Cartographic.fromCartesian(position);
         return Cartesian3.fromRadians(longitude, latitude, value);
       };
-      if (entity.polygon) {
-        entity.polygon.height = h;
-      } else if (entity.polyline && Number.isFinite(value)) {
-        entity.polyline.positions = (entity.polyline.positions?.getValue(time) || [])
-          .map(withHeight);
-        entity.polyline.clampToGround = false;
-      } else if (entity.position && Number.isFinite(value)) {
-        entity.position = withHeight(entity.position.getValue(time));
-        [entity.point, entity.billboard, entity.model].filter(Boolean).forEach((graphics) => {
-          // eslint-disable-next-line no-param-reassign
-          graphics.heightReference = HeightReference.NONE;
-        });
-      }
+      this.getParts().forEach((part) => {
+        const entity = part;
+        if (entity.polygon) {
+          entity.polygon.height = h;
+        } else if (entity.polyline && Number.isFinite(value)) {
+          entity.polyline.positions = (entity.polyline.positions?.getValue(time) || [])
+            .map(withHeight);
+          entity.polyline.clampToGround = false;
+        } else if (entity.position && Number.isFinite(value)) {
+          entity.position = withHeight(entity.position.getValue(time));
+          [entity.point, entity.billboard, entity.model].filter(Boolean).forEach((graphics) => {
+            // eslint-disable-next-line no-param-reassign
+            graphics.heightReference = HeightReference.NONE;
+          });
+        }
+      });
     }
   }
 

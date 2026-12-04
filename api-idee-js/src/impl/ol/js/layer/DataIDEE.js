@@ -15,10 +15,10 @@ import RequestManager, { RequestCancelledError } from '../../../common/RequestMa
 import DataIDEETransactions from '../../../common/DataIDEETransactions';
 import { isUnauthorizedError } from '../../../common/DataIDEERequest';
 import DataIDEEEditingSession from '../../../common/DataIDEEEditingSession';
+import loadEditingZone from '../../../common/DataIDEEEditingZone';
+import createDataIDEEStore from './DataIDEEStore';
 import normalizeDataIDEEOptions, { validateContextToken } from '../../../common/DataIDEEOptions';
-import {
-  CONTEXT_TOKEN_PARAMETER, createContextTokenSource, createUrlDecorator,
-} from '../../../common/DataIDEEContextToken';
+import { createContextTokenSource, createUrlDecorator } from '../../../common/DataIDEEContextToken';
 import DataIDEEViewport from '../../../common/DataIDEEViewport';
 import exceptionMessage from '../../../common/exceptionMessage';
 
@@ -328,128 +328,26 @@ class DataIDEE extends OGCAPIFeatures {
     this.preparingEditing_ = false;
     try {
       await Promise.allSettled([...this.pendingReads_]);
-      // The layer limit caps the zone, which may then be incomplete. Without a limit,
-      // or with one above the session budget, the whole zone is loaded and a zone
-      // larger than the budget is rejected.
-      const layerLimit = Number(this.limit);
-      const loadLimit = Number.isInteger(layerLimit) && layerLimit > 0
-        && layerLimit <= this.editingLimits_.maxFeatures ? layerLimit : null;
-      const pageSize = loadLimit
-        ? Math.min(this.editingLimits_.pageSize, loadLimit) : this.editingLimits_.pageSize;
-      let complete = true;
-      const readService = new ServiceDataIDEE({
-        url: this.url,
-        namespace: this.namespace,
-        name: this.name,
-        limit: pageSize,
-        offset: 0,
-        format: this.format,
-        id: null,
+      const { documents, complete } = await loadEditingZone({
+        createItemsUrl: (pageSize) => new ServiceDataIDEE({
+          url: this.url,
+          namespace: this.namespace,
+          name: this.name,
+          limit: pageSize,
+          offset: 0,
+          format: this.format,
+          id: null,
+          bbox,
+          conditional: this.conditional,
+          projection: this.map.getProjection(),
+        }, this.vendorOptions_).getItemsUrl(),
         bbox,
-        conditional: this.conditional,
-        projection: this.map.getProjection(),
-      }, this.vendorOptions_);
-      const collectionUrl = readService.getItemsUrl();
-      const seen = new Set();
-      let nextUrl = new URL(collectionUrl, window.location?.href || 'http://localhost/');
-      nextUrl.searchParams.set('bbox', bbox.join(','));
-      nextUrl.searchParams.set('limit', String(pageSize));
-      const documents = [];
-      let bytes = 0;
-      let coordinates = 0;
-      let lastPageStarted = 0;
-      // Each validated next link determines the following page, so requests stay sequential.
-      // eslint-disable-next-line no-await-in-loop
-      while (nextUrl) {
-        if (seen.has(nextUrl.href)) throw new Error(exceptionMessage('dataidee_pagination_repeated'));
-        seen.add(nextUrl.href);
-        const expectedCollection = new URL(collectionUrl);
-        const normalizedPath = (pathname) => pathname.split('/').map((part) => {
-          try { return decodeURIComponent(part); } catch (error) { return part; }
-        }).join('/').replace(/\/$/, '');
-        const expectedPath = normalizedPath(expectedCollection.pathname);
-        const nextPath = normalizedPath(nextUrl.pathname);
-        const validPath = nextPath === expectedPath || nextPath.startsWith(`${expectedPath}/`);
-        if (nextUrl.origin !== expectedCollection.origin || !validPath) {
-          throw new Error(exceptionMessage('dataidee_pagination_escaped'));
-        }
-        const pageUrl = new URL(nextUrl.href);
-        const ticket = window.IDEE?.config?.TICKET;
-        if (ticket) pageUrl.searchParams.set('ticket', ticket);
-        const waitMs = Math.max(0, this.readThrottleMs_ - (Date.now() - lastPageStarted));
-        if (waitMs > 0) {
-          // Honor the configured read interval while following pages sequentially.
-          // eslint-disable-next-line no-await-in-loop
-          await new Promise((resolve) => {
-            window.setTimeout(resolve, waitMs);
-          });
-        }
-        lastPageStarted = Date.now();
-        // eslint-disable-next-line no-await-in-loop
-        const response = await window.fetch(await this.decorateUrl_(pageUrl.href), {
-          cache: 'no-store',
-          headers: {
-            Accept: 'application/geo+json, application/json',
-            ...(this.getToken() ? { Authorization: `Bearer ${this.getToken()}` } : {}),
-          },
-        });
-        if (!response.ok) throw new Error(exceptionMessage('dataidee_edit_preparation_failed', { status: response.status }));
-        // eslint-disable-next-line no-await-in-loop
-        const text = await response.text();
-        bytes += new Blob([text]).size;
-        if (bytes > this.editingLimits_.maxBytes) {
-          throw new Error(exceptionMessage('dataidee_edit_size_limit'));
-        }
-        const page = JSON.parse(text);
-        if (page.type !== 'FeatureCollection' || !Array.isArray(page.features)) {
-          throw new Error(exceptionMessage('dataidee_incomplete_page'));
-        }
-        const next = page.links?.find((link) => link.rel === 'next')?.href;
-        const pageFeatures = loadLimit
-          ? page.features.slice(0, loadLimit - documents.length) : page.features;
-        const reachedLimit = loadLimit !== null
-          && documents.length + pageFeatures.length >= loadLimit;
-        if (reachedLimit && (pageFeatures.length < page.features.length || next)) {
-          complete = false;
-        }
-        documents.push(...pageFeatures);
-        if (documents.length > this.editingLimits_.maxFeatures) {
-          throw new Error(exceptionMessage('dataidee_edit_feature_limit'));
-        }
-        const count = (value) => {
-          if (!Array.isArray(value)) return 0;
-          if (typeof value[0] === 'number') return 1;
-          return value.reduce((sum, part) => sum + count(part), 0);
-        };
-        const supportedGeometry = new Set([
-          'Point', 'MultiPoint', 'LineString', 'MultiLineString', 'Polygon', 'MultiPolygon',
-        ]);
-        if (pageFeatures.some((feature) => !supportedGeometry.has(feature.geometry?.type))) {
-          throw new Error(exceptionMessage('dataidee_edit_geometry_type'));
-        }
-        const oversizedFeature = pageFeatures.find((feature) => (
-          count(feature.geometry?.coordinates) > this.editingLimits_.maxCoordinates
-          || new Blob([JSON.stringify(feature)]).size > this.editingLimits_.maxBytes
-        ));
-        if (oversizedFeature) {
-          throw new Error(exceptionMessage('dataidee_edit_feature_budget'));
-        }
-        coordinates += pageFeatures.reduce((sum, feature) => (
-          sum + count(feature.geometry?.coordinates)
-        ), 0);
-        if (coordinates > this.editingLimits_.maxCoordinates) {
-          throw new Error(exceptionMessage('dataidee_edit_coordinate_limit'));
-        }
-        if (next && !reachedLimit) {
-          nextUrl = new URL(next, nextUrl);
-          nextUrl.searchParams.delete(CONTEXT_TOKEN_PARAMETER);
-          const initialUrl = new URL(collectionUrl);
-          const pageTarget = nextUrl;
-          initialUrl.searchParams.forEach((value, key) => {
-            if (!['offset', 'page'].includes(key)) pageTarget.searchParams.set(key, value);
-          });
-        } else nextUrl = null;
-      }
+        layerLimit: this.limit,
+        limits: this.editingLimits_,
+        readThrottleMs: this.readThrottleMs_,
+        decorateUrl: (url) => this.decorateUrl_(url),
+        getToken: () => this.getToken(),
+      });
       const features = this.formater_.read(JSON.stringify({ type: 'FeatureCollection', features: documents }), {
         featureProjection: getProj(this.map.getProjection().code),
       });
@@ -463,8 +361,11 @@ class DataIDEE extends OGCAPIFeatures {
       const session = new DataIDEEEditingSession(this.facadeVector_, {
         features: source.getFeatures(),
         capabilities,
-        format: new FormatGeoJSON(),
-        projection: this.map.getMapImpl().getView().getProjection(),
+        store: createDataIDEEStore({
+          source,
+          format: new FormatGeoJSON(),
+          projection: this.map.getMapImpl().getView().getProjection(),
+        }),
         limits: { ...this.editingLimits_ },
         layerImpl: this,
         schema: capabilities.schema,

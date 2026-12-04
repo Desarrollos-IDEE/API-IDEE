@@ -33,13 +33,21 @@ const DIAGNOSIS_TIMEOUT = 5000;
 
 const readCesiumState = (page) => page.evaluate(() => new Promise((resolve) => {
   const scene = window.mapjs?.getMapImpl()?.scene;
+  const start = performance.now();
   let frames = 0;
-  const countFrame = () => { frames += 1; };
+  let firstFrame;
+  const countFrame = () => {
+    frames += 1;
+    if (firstFrame === undefined) firstFrame = Math.round(performance.now() - start);
+  };
   scene?.postRender.addEventListener(countFrame);
+  scene?.requestRender();
   setTimeout(() => {
     scene?.postRender.removeEventListener(countFrame);
-    const requests = window.Cesium?.RequestScheduler?.statistics;
+    const requests = typeof Cesium === 'undefined' ? undefined : Cesium.RequestScheduler.statistics;
     resolve({
+      pintaBajoDemanda: scene?.requestRenderMode,
+      msHastaFotogramaPedido: scene ? (firstFrame ?? 'ninguno en 2 s') : 'sin mapa',
       fotogramasEn2s: scene ? frames : 'sin mapa',
       teselasCargadas: scene?.globe?.tilesLoaded,
       peticionesCesiumActivas: requests?.numberOfActiveRequests,
@@ -121,6 +129,23 @@ export const openPage = async (page, impl) => {
     page.off('requestfinished', onDone);
     page.off('requestfailed', onDone);
   }
+};
+
+/**
+ * Oculta el globo de Cesium en las pruebas que no lo necesitan (paneles y diálogos que no
+ * comprueban teselas ni lo que se pinta): sin GPU, el globo ocupa la página varios segundos
+ * después de crear el mapa. En OpenLayers no hace nada.
+ *
+ * @param {Page} page Página de Playwright.
+ * @param {String} impl 'ol' o 'cesium'.
+ */
+export const hideGlobe = async (page, impl) => {
+  if (impl !== 'cesium') return;
+  await page.evaluate(() => {
+    const { scene } = window.mapjs.getMapImpl();
+    scene.globe.show = false;
+    scene.requestRender();
+  });
 };
 
 /**
@@ -265,7 +290,7 @@ export const renderedStyle = (page, impl, legend, name) => page.evaluate(
         fill: null, stroke: null, width: null, label: null,
       });
     }
-    const time = window.Cesium.JulianDate.now();
+    const time = Cesium.JulianDate.now();
     const value = (property) => (property && typeof property.getValue === 'function'
       ? property.getValue(time) : property);
     const color = (cesiumColor) => (cesiumColor ? css(cesiumColor.toCssColorString()) : null);

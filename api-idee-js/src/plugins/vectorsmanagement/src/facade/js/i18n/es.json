@@ -89,6 +89,7 @@
     "impl_analysiscontrol": "La implementación no puede crear controles de Analysis.",
     "impl_stylecontrol": "La implementación no puede crear controles de Style.",
     "impl_turfcontrol": "La implementación no puede crear controles de Turf.",
+    "impl": "La implementación no puede crear controles de VectorsManagement.",
     "emptylayer": "La capa de dibujo está vacía.",
     "geometrianoencontrar": "Geometría no reconocida.",
     "formatocoord": "Las coordenadas introducidas no tienen el formato correcto.",
@@ -167,6 +168,7 @@
     "help6": "añadir agujeros a geometrías poligonales:",
     "help7": "rotar geometrías:",
     "help8": "escalar geometrías. En esta acción existen unos accesos rápidos por teclado. Para dejar fijo un punto de escalado, se puede dejar presionada la tecla control, para escalar manteniendo la forma, la tecla Shift y si se mantienen las dos a la vez, mantiene la forma desde un punto:",
+    "help8_3d": "En la vista 3D (Cesium), girar, escalar y mover se hacen arrastrando sobre los elementos seleccionados: el giro y la escala se aplican respecto al centro de su extensión, que se marca con su recuadro, y la escala mantiene la forma.",
     "help9": "mover geometrías:",
     "help10": "añadir tabla de atributos:",
     "help11": "y eliminar las geometrías de una capa:",
@@ -182,6 +184,7 @@
   "tooltip": "Gestión de Vectores",
   "editing_edit": "Edición de capa remota",
   "editing_preparing": "Preparando la zona de edición…",
+  "editing_no_session": "La capa seleccionada no ha proporcionado una sesión de edición.",
   "editing_checking": "Consultando los permisos de edición…",
   "editing_not_allowed": "La colección no permite esta operación.",
   "editing_save": "Guardar",
@@ -207,6 +210,7 @@
   "help": "Ayuda",
   "style": "Estilo",
   "selectLayerDefault": "Seleccionar capa",
+  "unavailable_tool": "No disponible en la implementación actual del mapa",
   "selectionLayer": "Capa",
   "selectionFeature": "Feature",
   "creationLayer": "Capa",
@@ -286,6 +290,18 @@
   "triangulo": "Triángulo",
   "pentagono": "Pentágono",
   "hexagono": "Hexágono",
+  "irregular": "Irregular",
+  "srs": {
+    "geographic": "Geográficas",
+    "utmZone": "UTM huso"
+  },
+  "infoanalysis": {
+    "coordinates": "Coordenadas",
+    "distance": "Distancia",
+    "calculating": "Calculando...",
+    "area": "Área",
+    "surface": "Superficie"
+  },
   "close": "Cerrar",
   "fill": "Relleno",
   "stroke": "Trazo",
@@ -918,7 +934,8 @@
       "radiusZero": "La distancia no puede ser 0.",
       "negativeRadius": "Una distancia negativa solo se admite si todas las entidades son polígonos.",
       "geometry": "No se ha podido calcular la geometría de la entidad {feature} de «{layer}»: {msg}",
-      "featureNotSelected": "La entidad elegida de «{layer}» ya no está en su selección guardada. Elige otra."
+      "featureNotSelected": "La entidad elegida de «{layer}» ya no está en su selección guardada. Elige otra.",
+      "fieldCombine": "No se pueden combinar varios valores del campo «{field}»."
     },
     "fieldPolicies": {
       "distinct": "Valores distintos (lista)",

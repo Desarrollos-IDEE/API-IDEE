@@ -29,6 +29,13 @@ export default class Creationcontrol extends IDEE.impl.Control {
      * @type {SnapManager}
      */
     this.snapManager_ = new SnapManager(map);
+
+    /**
+     * Figure drawn by the draw regular interaction
+     * @private
+     * @type {{sides: Number, irregular: Boolean}|null}
+     */
+    this.figure_ = null;
   }
 
   /**
@@ -71,14 +78,16 @@ export default class Creationcontrol extends IDEE.impl.Control {
   }
 
   /**
-   * Removes all features of the drawing vector source
+   * Removes all features of a layer, including the drawn ones that its facade
+   * does not have yet
    *
    * @public
    * @function
-   * @api stable
+   * @param {IDEE.layer.Vector} layer
+   * @api
    */
-  clearVectorSource() {
-    this.vectorSource_.clear(true);
+  clearLayer(layer) {
+    layer.getImpl().getLayer().getSource().clear(true);
   }
 
   /**
@@ -120,7 +129,7 @@ export default class Creationcontrol extends IDEE.impl.Control {
     this.draw = this.newDrawInteraction(this.vectorSource_, geometry);
     this.addDrawEvent();
     olMap.addInteraction(this.draw);
-    this.snapManager_.enable(this.draw, () => this.facadeControl.getLayer(), snapOptions);
+    this.snapManager_.enable(this.draw, this.facadeControl, snapOptions);
   }
 
   /**
@@ -141,14 +150,16 @@ export default class Creationcontrol extends IDEE.impl.Control {
    * @public
    * @function
    * @param {Object} snapOptions snap options
+   * @param {{sides: Number, irregular: Boolean}} figure figure to draw
    * @api
    */
-  addFigureInteraction(snapOptions) {
+  addFigureInteraction(snapOptions, figure) {
     const olMap = this.facadeMap_.getMapImpl();
+    this.figure_ = { ...figure };
     this.drawRegular = this.newDrawFigureInteraction(this.vectorSource_);
     this.addDrawFigureEvent();
     olMap.addInteraction(this.drawRegular);
-    this.snapManager_.enable(this.drawRegular, () => this.facadeControl.getLayer(), snapOptions);
+    this.snapManager_.enable(this.drawRegular, this.facadeControl, snapOptions);
   }
 
   /**
@@ -182,26 +193,26 @@ export default class Creationcontrol extends IDEE.impl.Control {
    * @param {OLVectorSource} vectorSource -
    */
   newDrawFigureInteraction(vectorSource) {
-    const active = () => {
-      return !document.getElementById('m-vectorsmanagement-irregularFigure').checked;
-    };
     return new DrawRegular({
       canRotate: true,
-      sides: 4,
+      sides: this.figure_.sides,
       source: vectorSource,
-      squareCondition: active,
+      squareCondition: () => !this.figure_.irregular,
     });
   }
 
   /**
-   * Change sides draw regular interaction
+   * Changes the figure of the draw regular interaction
    * @public
    * @function
+   * @param {{sides: Number, irregular: Boolean}} figure figure to draw
    * @api
    */
-  changeFigure(e) {
-    const value = e.target.value;
-    this.drawRegular.setSides(parseInt(value, 10));
+  changeFigure(figure) {
+    this.figure_ = { ...figure };
+    if (this.drawRegular) {
+      this.drawRegular.setSides(figure.sides);
+    }
   }
 
   /**
@@ -275,18 +286,6 @@ export default class Creationcontrol extends IDEE.impl.Control {
     const Geometry = geometryConstructors[type];
     const geometry = new Geometry(coordinates);
     return IDEE.impl.Feature.feature2Facade(new ol.Feature({ geometry }));
-  }
-
-  /**
-   * Gets coordinates of a feature.
-   * @public
-   * @function
-   * @api
-   * @param {IDEE.Feature} feature
-   * @returns {Array} coordinates in map projection
-   */
-  getFeatureCoordinates(feature) {
-    return feature.getImpl().getFeature().getGeometry().getCoordinates();
   }
 
   /**

@@ -60,7 +60,8 @@
     "textHelp": {
       "text1": "La escala gráfica es una línea situada en el mapa, a menudo en el margen de la hoja, que se ha subdividido en segmentos para indicar las longitudes sobre el mapa de las unidades terrestres de distancia.",
       "text2": "Gracias a este elemento es posible medir la distancia real directamente sobre el mapa con la ayuda de una regla o un compás.",
-      "text3": "Fuente"
+      "text3": "Fuente",
+      "text4": "En la vista 3D, la escala se mide en la zona central de la vista y es aproximada: con la vista inclinada, la distancia que representa cambia de unas zonas a otras. Si no se ve el terreno en la vista, la escala se oculta."
     }
   },
   "attributions": {
@@ -312,6 +313,7 @@
     "timeline_method": "La implementación usada no puede crear controles TimeLine",
     "timeline_cesium": "La funcionalidad temporal de Timeline no está disponible en Cesium.",
     "scaleline_method": "La implementación usada no puede crear controles ScaleLine",
+    "scaleline_units": "Las unidades de la escala gráfica no son válidas (degrees, imperial, nautical, metric o us):",
     "wmcselector_method": "La implementación usada no puede crear controles WMCSelector",
     "geojson_method": "La implementación usada no puede crear objetos IDEE.impl.format.GeoJSON",
     "wkt_method": "La implementación usada no puede crear objetos IDEE.impl.format.WKT",
