@@ -11,6 +11,8 @@ import {
 import FilterFunction from 'IDEE/filter/Function';
 import { isFunction, isNullOrEmpty } from 'IDEE/util/Utils';
 import * as LayerType from 'IDEE/layer/Type';
+import { createElevationPolicy } from '../../../common/scene/elevationPolicies';
+import { forgetSource, markHasZ, placeEntity } from '../scene/elevation';
 import Profil from '../ext/Profil';
 import Control from './Control';
 
@@ -91,15 +93,6 @@ const toColor = (value, fallback) => (isNullOrEmpty(value) ? null
   : Color.fromCssColorString(String(value).trim())) ?? Color.fromCssColorString(fallback);
 
 /**
- * Posiciones en el suelo de unas coordenadas [lon, lat] en grados.
- * @private
- * @param {Array<Array<Number>>} coordinates Coordenadas.
- * @returns {Array<Cesium.Cartesian3>} Posiciones.
- */
-const toPositions = (coordinates) => coordinates
-  .map(([lon, lat]) => Cartesian3.fromDegrees(lon, lat));
-
-/**
  * Sentido de avance sobre el terreno a partir del calculado en grados: corrige la
  * longitud con el coseno de la latitud.
  * @private
@@ -141,54 +134,58 @@ const drawArrow = (fill, stroke) => {
 /**
  * @classdesc
  * Fuente de datos Cesium propia del recorrido: completo (pendiente, discontinuo), tramo
- * realizado, extremos de cada segmento y marcador orientado según el sentido de avance,
- * pegados al suelo. No forma parte de las capas de la API, de modo que no aparece en el
- * LayerSwitcher ni toca las capas de origen, y se mantiene sobre las demás fuentes de
- * datos.
+ * realizado, extremos de cada segmento y marcador orientado según el sentido de avance. Se
+ * colocan con la regla de altura de la capa de origen (la misma que usan sus entidades):
+ * pegados al suelo si no tiene Z o su modo es 'clamp' y, si no, a la altura de sus datos,
+ * siempre visibles sobre la capa. No forma parte de las capas de la API, de modo que no
+ * aparece en el LayerSwitcher ni toca las capas de origen, y se mantiene sobre las demás
+ * fuentes de datos.
  *
  * @private
  */
 class TrackLayer {
   /**
    * @param {Cesium.Viewer} viewer Visor.
-   * @param {Array<Array<Array<Number>>>} segments Segmentos del recorrido en grados.
+   * @param {Array<Array<Array<Number>>>} segments Segmentos del recorrido en grados, con la
+   * Z de origen como tercera componente si la tienen.
    * @param {Object} colors Colores {primary, secondary}.
+   * @param {Object|String} [elevation] Opciones de elevación de la capa de origen.
    */
-  constructor(viewer, segments, colors) {
+  constructor(viewer, segments, colors, elevation) {
     this.viewer_ = viewer;
+    this.segments_ = segments;
+    this.elevation_ = elevation;
+    this.hasZ_ = segments.some((segment) => segment
+      .some((coordinate) => Number.isFinite(coordinate[2])));
+    const policy = createElevationPolicy(elevation);
+    this.clamped_ = policy.resolve('LineString', this.hasZ_).clampToGround;
+    this.pointReference_ = HeightReference[policy.resolve('Point', this.hasZ_).heightReference];
     this.primary_ = toColor(colors?.primary, FALLBACK_COLORS.primary);
     this.secondary_ = toColor(colors?.secondary, FALLBACK_COLORS.secondary);
     this.arrow_ = drawArrow(this.primary_, this.secondary_);
     this.source_ = new CustomDataSource(TRACK_NAME);
     const { entities } = this.source_;
-    segments.filter((segment) => segment.length > 1).forEach((segment) => entities.add({
-      polyline: {
-        positions: toPositions(segment),
-        width: 3,
-        clampToGround: true,
-        material: new PolylineDashMaterialProperty({ color: this.secondary_, dashLength: 16 }),
-      },
-    }));
+    const dashed = () => new PolylineDashMaterialProperty({
+      color: this.secondary_, dashLength: 16,
+    });
+    segments.filter((segment) => segment.length > 1).forEach((segment) => this.place(entities.add({
+      polyline: this.polyline(segment.map((coordinate) => this.toPosition(coordinate)), 3, dashed),
+    })));
     segments.flatMap((segment) => [segment[0], segment[segment.length - 1]])
-      .forEach(([lon, lat]) => entities.add({
-        position: Cartesian3.fromDegrees(lon, lat),
+      .forEach((coordinate) => this.place(entities.add({
+        position: this.toPosition(coordinate),
         point: {
           pixelSize: 8,
           color: Color.WHITE,
           outlineColor: this.secondary_,
           outlineWidth: 2,
-          heightReference: HeightReference.CLAMP_TO_GROUND,
+          heightReference: this.pointReference_,
           disableDepthTestDistance: Number.POSITIVE_INFINITY,
         },
-      }));
+      })));
     this.travelled_ = segments.map(() => entities.add({
       show: false,
-      polyline: {
-        positions: [],
-        width: 5,
-        clampToGround: true,
-        material: this.primary_,
-      },
+      polyline: this.polyline([], 5, () => this.primary_),
     }));
     this.marker_ = entities.add({
       show: false,
@@ -196,7 +193,7 @@ class TrackLayer {
       billboard: {
         image: this.arrow_,
         alignedAxis: Cartesian3.UNIT_Z,
-        heightReference: HeightReference.CLAMP_TO_GROUND,
+        heightReference: this.pointReference_,
         disableDepthTestDistance: Number.POSITIVE_INFINITY,
       },
       point: {
@@ -205,7 +202,7 @@ class TrackLayer {
         color: this.primary_,
         outlineColor: this.secondary_,
         outlineWidth: 2,
-        heightReference: HeightReference.CLAMP_TO_GROUND,
+        heightReference: this.pointReference_,
         disableDepthTestDistance: Number.POSITIVE_INFINITY,
       },
     });
@@ -223,6 +220,75 @@ class TrackLayer {
   }
 
   /**
+   * Gráfico de línea del recorrido. Pegada al suelo según la regla de la capa; si no, con
+   * el mismo material cuando no supera la prueba de profundidad, para verse sobre la línea
+   * de la capa aunque coincida con ella.
+   * @param {Array<Cesium.Cartesian3>} positions Posiciones.
+   * @param {Number} width Ancho en píxeles.
+   * @param {Function} material Crea el material.
+   * @returns {Object} Opciones del gráfico de línea.
+   */
+  polyline(positions, width, material) {
+    return {
+      positions,
+      width,
+      clampToGround: this.clamped_,
+      material: material(),
+      depthFailMaterial: this.clamped_ ? undefined : material(),
+    };
+  }
+
+  /**
+   * Posición de una coordenada [lon, lat, z?]: a la altura de origen salvo pegada al suelo.
+   * @param {Array<Number>} coordinate Coordenada.
+   * @param {Number} [height] Altura; por defecto, la Z de la coordenada.
+   * @returns {Cesium.Cartesian3} Posición.
+   */
+  toPosition([lon, lat, z], height = z) {
+    return Cartesian3.fromDegrees(lon, lat, this.clamped_ || !Number.isFinite(height) ? 0 : height);
+  }
+
+  /**
+   * Coloca una entidad con las opciones de elevación de la capa de origen (desplazamiento,
+   * geoide o modo relativo), como sus propias entidades.
+   * @param {Cesium.Entity} entity Entidad.
+   * @returns {Cesium.Entity} Entidad.
+   */
+  place(entity) {
+    forgetSource(entity);
+    markHasZ(entity, this.hasZ_);
+    placeEntity(entity, this.elevation_).then(() => {
+      if (!this.viewer_.isDestroyed()) this.viewer_.scene.requestRender();
+    });
+    return entity;
+  }
+
+  /**
+   * Altura de origen de un punto del recorrido: la de su vértice o la interpolada en el tramo
+   * más próximo del segmento indicado (de todos, si no se indica).
+   * @param {Number|null} segment Índice del segmento.
+   * @param {Array<Number>} coordinate Coordenada [lon, lat].
+   * @returns {Number|undefined} Altura o undefined si no hay Z.
+   */
+  heightAt(segment, [lon, lat]) {
+    if (!this.hasZ_ || this.clamped_) return undefined;
+    const segments = Number.isInteger(segment) && this.segments_[segment]
+      ? [this.segments_[segment]] : this.segments_;
+    let best = { distance: Infinity, height: undefined };
+    segments.forEach((points) => points.forEach(([x1, y1, z1 = 0], index) => {
+      const [x2, y2, z2 = z1] = points[index + 1] ?? [x1, y1, z1];
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const length = dx * dx + dy * dy;
+      const t = length > 0
+        ? Math.min(1, Math.max(0, ((lon - x1) * dx + (lat - y1) * dy) / length)) : 0;
+      const distance = Math.hypot(x1 + t * dx - lon, y1 + t * dy - lat);
+      if (distance < best.distance) best = { distance, height: z1 + (z2 - z1) * t };
+    }));
+    return best.height;
+  }
+
+  /**
    * Coloca el recorrido sobre las demás fuentes de datos.
    */
   raise() {
@@ -232,29 +298,37 @@ class TrackLayer {
   }
 
   /**
-   * Actualiza el tramo realizado y el marcador. Un tramo sin longitud (todas sus posiciones
-   * iguales, como al empezar) no se dibuja.
+   * Actualiza el tramo realizado y el marcador, a la altura de origen del recorrido. Un
+   * tramo sin longitud (todas sus posiciones iguales, como al empezar) no se dibuja.
    * @param {Object} position Posición.
    * @param {Array<Number>|null} position.coordinate Posición actual o null para ocultarla.
    * @param {Array<Array<Array<Number>>>} position.travelled Tramo realizado por segmentos.
    * @param {Number|null} position.heading Sentido de avance en grados del mapa.
+   * @param {Number|null} position.segment Segmento de la posición actual.
    */
-  update({ coordinate, travelled, heading }) {
+  update({
+    coordinate, travelled, heading, segment,
+  }) {
     this.travelled_.forEach((entity, index) => {
       const part = travelled?.[index] ?? [];
       /* eslint-disable no-param-reassign */
       entity.show = part.some(([lon, lat]) => lon !== part[0][0] || lat !== part[0][1]);
-      if (entity.show) entity.polyline.positions = toPositions(part);
+      if (entity.show) {
+        entity.polyline.positions = part
+          .map((point) => this.toPosition(point, this.heightAt(index, point)));
+        this.place(entity);
+      }
       /* eslint-enable no-param-reassign */
     });
     this.marker_.show = !isNullOrEmpty(coordinate);
     if (this.marker_.show) {
-      const [lon, lat] = coordinate;
+      const [, lat] = coordinate;
       const oriented = Number.isFinite(heading);
-      this.marker_.position = Cartesian3.fromDegrees(lon, lat);
+      this.marker_.position = this.toPosition(coordinate, this.heightAt(segment, coordinate));
       this.marker_.billboard.show = oriented;
       this.marker_.point.show = !oriented;
       if (oriented) this.marker_.billboard.rotation = toGroundHeading(heading, lat) - Math.PI / 2;
+      this.place(this.marker_);
     }
     this.viewer_.scene.requestRender();
   }
@@ -281,7 +355,8 @@ class TrackLayer {
  *   no existe en Cesium, y además las capas Tiles3D;
  * - absolute y relative filtran WMS (CQL_FILTER) y las capas vectoriales con entidades en
  *   memoria;
- * - el recorrido se dibuja en una fuente de datos propia, pegado al suelo;
+ * - el recorrido se dibuja en una fuente de datos propia, con la regla de altura de su capa
+ *   de origen y siempre visible sobre ella;
  * - el perfil topográfico usa el panel de Cesium y pide las altitudes en EPSG:3857.
  *
  * @api
@@ -432,23 +507,25 @@ class Timeline extends Control {
   }
 
   /**
-   * Dibuja un recorrido completo en una fuente de datos propia, sin unir sus segmentos.
-   * Sustituye al anterior.
+   * Dibuja un recorrido completo en una fuente de datos propia, sin unir sus segmentos y
+   * con la regla de altura de su capa de origen. Sustituye al anterior.
    *
    * @public
    * @function
-   * @param {Array<Array<Array<Number>>>} segments Segmentos de coordenadas en grados.
+   * @param {Array<Array<Array<Number>>>} segments Segmentos de coordenadas en grados, con
+   * la Z de origen si la tienen.
    * @param {Object} options Opciones.
    * @param {Object} options.colors Colores {primary, secondary}.
+   * @param {IDEE.layer.Layer} [options.layer] Capa de origen.
    * @returns {Boolean} Verdadero si se ha dibujado.
    * @api
    */
-  showTrack(segments, { colors } = {}) {
+  showTrack(segments, { colors, layer } = {}) {
     this.hideTrack();
     const viewer = this.getViewer_();
     const parts = (segments ?? []).filter((segment) => segment.length > 0);
     if (isNullOrEmpty(viewer) || parts.length === 0) return false;
-    this.track_ = new TrackLayer(viewer, parts, colors);
+    this.track_ = new TrackLayer(viewer, parts, colors, layer?.getImpl?.()?.elevation);
     return true;
   }
 
@@ -461,6 +538,7 @@ class Timeline extends Control {
    * @param {Array<Number>|null} position.coordinate Posición actual o null para ocultarla.
    * @param {Array<Array<Array<Number>>>} position.travelled Tramo realizado por segmentos.
    * @param {Number|null} position.heading Sentido de avance en radianes.
+   * @param {Number|null} position.segment Segmento de la posición actual.
    * @api
    */
   updateTrack(position) {

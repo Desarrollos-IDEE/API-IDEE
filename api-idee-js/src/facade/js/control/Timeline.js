@@ -2000,7 +2000,8 @@ TrackMetric.SPHERICAL = new TrackMetric(true);
 /**
  * @classdesc
  * Recorrido normalizado, independiente del formato de origen y del motor cartográfico:
- * segmentos de muestras {coordinate, time, index, segment, offset}, donde "index" es la
+ * segmentos de muestras {coordinate, height, time, index, segment, offset}, donde
+ * "coordinate" es [x, y], "height" la Z de origen (null si no tiene), "index" la
  * posición en todo el recorrido y "offset" la distancia desde el inicio de su segmento,
  * medida con la TrackMetric de la proyección (metros en las geográficas y unidades del
  * mapa en el resto). Los segmentos nunca se unen entre sí.
@@ -2041,6 +2042,7 @@ class TrackPath {
         }
         const normalized = {
           coordinate: sample.coordinate,
+          height: sample.height ?? null,
           time: timeIssue ? null : sample.time,
           index,
           segment,
@@ -2062,6 +2064,15 @@ class TrackPath {
   static toTime(value) {
     if (isNullOrEmpty(value)) return null;
     return TimelineDates.toTimestamp(value);
+  }
+
+  /**
+   * Z de una coordenada de origen.
+   * @param {Array<Number>} coordinate Coordenada.
+   * @returns {Number|null} Altura o null si no tiene.
+   */
+  static heightOf(coordinate) {
+    return Number.isFinite(coordinate[2]) ? coordinate[2] : null;
   }
 
   /**
@@ -2131,7 +2142,11 @@ class TrackPath {
       .map((part, s) => part
         .map((coordinate, i) => ({ coordinate, time: times[s][i] }))
         .filter(({ coordinate }) => TrackPath.isCoordinate(coordinate))
-        .map(({ coordinate, time }) => ({ coordinate: [coordinate[0], coordinate[1]], time })))
+        .map(({ coordinate, time }) => ({
+          coordinate: [coordinate[0], coordinate[1]],
+          height: TrackPath.heightOf(coordinate),
+          time,
+        })))
       .filter((segment) => segment.length > 0);
     const allTimes = segments.flat().map(({ time }) => time);
     return new TrackPath({
@@ -2169,6 +2184,7 @@ class TrackPath {
     if (timed) items.sort((a, b) => (a.time - b.time) || (a.order - b.order));
     const samples = items.map(({ coordinate, time }) => ({
       coordinate: [coordinate[0], coordinate[1]],
+      height: TrackPath.heightOf(coordinate),
       time: timed ? time : null,
     }));
     return new TrackPath({
@@ -2235,11 +2251,12 @@ class TrackPath {
   }
 
   /**
-   * Coordenadas por segmento.
+   * Coordenadas por segmento, con la Z de origen como tercera componente si la tienen.
    * @returns {Array<Array<Array<Number>>>} Segmentos.
    */
   toCoordinates() {
-    return this.segments.map((samples) => samples.map(({ coordinate }) => coordinate));
+    return this.segments.map((samples) => samples.map(({ coordinate, height }) => (
+      height === null ? coordinate : [...coordinate, height])));
   }
 }
 
@@ -2699,13 +2716,14 @@ class TrackRenderer {
   /**
    * Datos de la posición que necesita la implementación.
    * @param {Object|null} position Posición.
-   * @returns {Object} {coordinate, travelled, heading}.
+   * @returns {Object} {coordinate, travelled, heading, segment}.
    */
   static toView(position) {
     return {
       coordinate: position?.coordinate ?? null,
       travelled: position?.travelled ?? [],
       heading: position?.heading ?? null,
+      segment: position?.segment ?? null,
     };
   }
 
@@ -2740,7 +2758,10 @@ class TrackRenderer {
       this.shown_ = false;
       return;
     }
-    this.shown_ = this.engine_.showTrack(this.path_.toCoordinates(), { colors: getTokenColors() });
+    this.shown_ = this.engine_.showTrack(this.path_.toCoordinates(), {
+      colors: getTokenColors(),
+      layer: this.path_.source.layer,
+    });
     if (this.shown_) this.engine_.updateTrack(TrackRenderer.toView(this.position_));
   }
 

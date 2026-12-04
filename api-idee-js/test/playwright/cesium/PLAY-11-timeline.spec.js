@@ -65,15 +65,21 @@ const cesiumTrack = (page) => page.evaluate(() => {
   const isDashed = (entity) => entity.polyline.material instanceof Cesium.PolylineDashMaterialProperty;
   const lines = values.filter((entity) => entity.polyline);
   const marker = values.find((entity) => entity.billboard);
+  const heightOf = (cartesian) => Math.round(Cesium.Cartographic.fromCartesian(cartesian).height);
+  const full = lines.filter(isDashed);
   return {
     top: index === dataSources.length - 1,
-    full: lines.filter(isDashed).map((entity) => entity.polyline.positions.getValue(now).map(toDegrees)),
+    full: full.map((entity) => entity.polyline.positions.getValue(now).map(toDegrees)),
     clamped: lines.every((entity) => entity.polyline.clampToGround.getValue(now) === true),
+    depthFail: lines.every((entity) => !!entity.polyline.depthFailMaterial),
+    height: full.length > 0 ? heightOf(full[0].polyline.positions.getValue(now)[0]) : null,
     ends: values.filter((entity) => entity.point && !entity.billboard).length,
     travelled: lines.filter((entity) => !isDashed(entity) && entity.show)
       .map((entity) => entity.polyline.positions.getValue(now).length),
     marker: marker.show ? {
       position: toDegrees(marker.position.getValue(now)),
+      height: heightOf(marker.position.getValue(now)),
+      reference: marker.billboard.heightReference.getValue(now),
       oriented: marker.billboard.show.getValue(now),
       rotation: Number.isFinite(marker.billboard.rotation?.getValue(now)),
     } : null,
@@ -92,6 +98,8 @@ const clickPosition = async (page, lonLat) => {
 };
 
 const round = (coordinate) => coordinate.map((value) => Number(value.toFixed(4)));
+
+const HEIGHT_REFERENCE_NONE = 0;
 
 test.describe.configure({ timeout: 60000 });
 
@@ -265,10 +273,23 @@ test.describe('IDEE.control.Timeline (Cesium)', () => {
     await expect.poll(() => cesiumTrack(page).then((track) => track?.full.map((part) => part.length)), WAIT)
       .toEqual([6, 8, 6]);
     const start = await cesiumTrack(page);
+    const sourceHeight = await page.evaluate(() => {
+      const feature = window.map.getGPX().find((layer) => layer.name === 'ruta_guadarrama')
+        .getFeatureById('trk-4');
+      const entity = feature.getImpl().getFeature();
+      const first = entity.polyline.positions.getValue(Cesium.JulianDate.now())[0];
+      return {
+        height: Math.round(Cesium.Cartographic.fromCartesian(first).height),
+        clamped: entity.polyline.clampToGround.getValue(Cesium.JulianDate.now()),
+      };
+    });
+    expect(sourceHeight).toEqual({ height: 1188, clamped: false });
     expect(start).toEqual(expect.objectContaining({
-      top: true, clamped: true, ends: 6, travelled: [],
+      top: true, clamped: false, depthFail: true, height: sourceHeight.height, ends: 6, travelled: [],
     }));
-    expect(start.marker).toEqual(expect.objectContaining({ oriented: true, rotation: true }));
+    expect(start.marker).toEqual(expect.objectContaining({
+      oriented: true, rotation: true, height: sourceHeight.height, reference: HEIGHT_REFERENCE_NONE,
+    }));
 
     await clickAction(page, 'forward', 5);
     const moved = await cesiumTrack(page);
@@ -333,6 +354,7 @@ test.describe('IDEE.control.Timeline (Cesium)', () => {
     await clickPosition(page, points.q1);
     await expect.poll(() => cesiumTrack(page).then((track) => track?.full), WAIT)
       .toEqual([[round(points.q1), round(points.q3)]]);
+    expect(await cesiumTrack(page)).toEqual(expect.objectContaining({ clamped: true, depthFail: false }));
 
     await clickPosition(page, line[1]);
     await expect.poll(() => trackOf(page).then((track) => track.key), WAIT).toBe('line:l1');
