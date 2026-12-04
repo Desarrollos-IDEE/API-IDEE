@@ -5,10 +5,13 @@ window.IDEE.plugin.Comparators = Comparators;
 
 IDEE.language.setLang('es');
 
-const map = IDEE.map({
+const is3D = IDEE.impl.Map.prototype.getImplementation() === 'cesium';
+
+let map = IDEE.map({
   container: 'mapjs',
   zoom: 6,
-  center: [-467062.8225, 4683459.6216],
+  center: is3D ? [-3.7, 40.4] : [-467062.8225, 4683459.6216],
+  controls: ['implementationswitcher'],
 });
 
 window.map = map;
@@ -41,6 +44,13 @@ const createPlugin = (options) => {
 const removePlugin = () => {
   if (mp) map.removePlugins(mp);
 };
+
+window.addEventListener('idee:implementationchange', ({ detail }) => {
+  map = detail.map;
+  window.map = map;
+  mp = map.getPlugins().find((plugin) => plugin.name === 'comparators') || null;
+  window.mp = mp;
+});
 
 const parseOrFalse = (input) => {
   const val = input.value.trim();
