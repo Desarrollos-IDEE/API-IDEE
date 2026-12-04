@@ -187,8 +187,11 @@ const setWMSCql = (layer, cql) => {
  * - removeTemporalFilter(layer): restaura el estado de filtrado previo de la capa.
  * - supportsTrackSource(layer): indica si las líneas o puntos de la capa pueden formar
  *   un recorrido.
- * - showTrack(segments, options): dibuja un recorrido completo, con sus segmentos.
- * - updateTrack(position): dibuja el tramo realizado y la posición actual.
+ * - showTrack(segments, options): dibuja un recorrido completo, con sus segmentos
+ *   ([x, y] o [x, y, z] con la Z de origen, que los motores 2D ignoran) y la capa de
+ *   origen en options.layer.
+ * - updateTrack(position): dibuja el tramo realizado y la posición actual
+ *   ({coordinate, travelled, heading, segment}).
  * - hideTrack(): retira el recorrido.
  * - supportsTopographicProfile(): indica si puede mostrar perfiles topográficos.
  * - showTopographicProfile(segments, options): muestra el perfil de unos segmentos de
@@ -305,7 +308,7 @@ class Timeline extends Control {
    * @public
    * @function
    * @param {Array<Array<Array<Number>>>} segments Segmentos de coordenadas en la
-   * proyección del mapa.
+   * proyección del mapa; la Z se ignora.
    * @param {Object} options Opciones.
    * @param {Object} options.colors Colores {primary, secondary}.
    * @returns {Boolean} Verdadero si se ha dibujado.
@@ -314,7 +317,8 @@ class Timeline extends Control {
   showTrack(segments, { colors } = {}) {
     this.hideTrack();
     const olMap = this.facadeMap_?.getMapImpl();
-    const parts = (segments ?? []).filter((segment) => segment.length > 0);
+    const parts = (segments ?? []).filter((segment) => segment.length > 0)
+      .map((segment) => segment.map(([x, y]) => [x, y]));
     if (isNullOrEmpty(olMap) || parts.length === 0) return false;
     this.track_ = new TrackLayer(olMap, parts, colors);
     return true;
