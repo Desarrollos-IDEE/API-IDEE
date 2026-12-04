@@ -33,6 +33,7 @@ import { findStyleProperties } from '../style/builder';
 import ItemExtentClipPolicy, { toExtentArray } from '../../../common/scene/ItemExtentClipPolicy';
 import { createEntityItems } from '../scene/adapters';
 import { placeEntity } from '../scene/elevation';
+import { getParts } from '../feature/parts';
 
 /**
  * @classdesc
@@ -163,6 +164,21 @@ class Vector extends Layer {
      * countPromise_. Define el número de promesas completadas.
      */
     this.countPromise_ = 0;
+
+    /**
+     * Objetos geográficos que se están añadiendo (las entidades de Cesium se crean de
+     * forma asíncrona). Se registran al llamar a addFeatures.
+     * @private
+     * @type {Set<IDEE.Feature>}
+     */
+    this.pendingAdds_ = new Set();
+
+    /**
+     * Objetos geográficos eliminados antes de terminar de añadirse: no se añaden.
+     * @private
+     * @type {WeakSet<IDEE.Feature>}
+     */
+    this.cancelledAdds_ = new WeakSet();
   }
 
   /**
@@ -437,6 +453,10 @@ class Vector extends Layer {
    * @api stable
    */
   addFeatures(features, update) {
+    features.forEach((feature) => {
+      this.pendingAdds_.add(feature);
+      this.cancelledAdds_.delete(feature);
+    });
     if (isNullOrEmpty(this.map)) {
       this.addFeatures_(features, update);
       return;
@@ -544,8 +564,10 @@ class Vector extends Layer {
       const othersEntities = [];
       features.forEach((newFeature) => {
         this.countPromise_ += 1;
+        this.pendingAdds_.delete(newFeature);
+        const cancelled = this.cancelledAdds_.delete(newFeature);
         const feature = this.features_.find((feature2) => feature2.equals(newFeature));
-        if (isNullOrEmpty(feature)) {
+        if (!cancelled && isNullOrEmpty(feature)) {
           if (newFeature.getImpl().othersEntities) {
             othersEntities.push(...newFeature.getImpl().othersEntities);
           }
@@ -557,33 +579,39 @@ class Vector extends Layer {
 
           // Modificar altura
           implFeature.setHeightGeometry(this.height);
-          placeEntity(implFeature.getFeature(), this.elevation);
-
           const entity = Feature.facade2Feature(newFeature);
-          this.prepareAutoRefreshFeature_(entity);
+          const parts = getParts(entity);
+          parts.forEach((part) => placeEntity(part, this.elevation));
+          parts.forEach((part) => this.prepareAutoRefreshFeature_(part));
 
           if (isNullOrEmpty(featureStyle)) {
             if (newFeature.getAttribute('vendor.api_idee.icon')) {
               // eslint-disable-next-line no-underscore-dangle, no-param-reassign
               newFeature.getImpl().hasPropertyIcon_ = true;
             }
-            newFeature.setStyle(styleLayer);
+            if (isNullOrEmpty(styleLayer)) {
+              implFeature.clearStyle();
+            } else {
+              implFeature.applyLayerStyle(styleLayer);
+            }
           } else if (!isNullOrEmpty(this.opacity_)) {
-            this.setOpacity(this.opacity_, [entity]);
+            this.setOpacity(this.opacity_, getParts(entity));
           }
 
-          if (isNullOrEmpty(this.getLayer())) {
-            this.on(EventType.ADDED_TO_MAP, () => {
-              this.getLayer().entities.add(entity);
-            });
-          } else {
-            this.getLayer().entities.add(entity);
+          const addParts = () => getParts(entity)
+            .filter((part) => !this.getLayer().entities.contains(part))
+            .forEach((part) => this.getLayer().entities.add(part));
+          const shown = this.matchesFilter_(newFeature);
+          if (shown && isNullOrEmpty(this.getLayer())) {
+            this.on(EventType.ADDED_TO_MAP, addParts);
+          } else if (shown) {
+            addParts();
           }
 
           newFeature.on(EventType.COMPLETED_CHANGE_STYLE_FEATURE, () => {
             if (!isNullOrEmpty(this.opacity_)) {
               // Modificar opacidad
-              this.setOpacity(this.opacity_, [entity]);
+              this.setOpacity(this.opacity_, getParts(entity));
             }
           });
 
@@ -647,6 +675,21 @@ class Vector extends Layer {
   }
 
   /**
+   * Indica si un objeto geográfico está en la capa o se está añadiendo a ella (las
+   * entidades de Cesium se crean de forma asíncrona, así que justo después de
+   * addFeatures todavía no aparecen en getFeatures).
+   *
+   * @function
+   * @public
+   * @param {IDEE.Feature} feature Objeto geográfico.
+   * @return {Boolean} Verdadero si la capa lo tiene o lo va a tener.
+   * @api
+   */
+  containsFeature(feature) {
+    return this.features_.includes(feature) || this.pendingAdds_.has(feature);
+  }
+
+  /**
    * Este método devuelve un objeto geográfico por su id.
    *
    * @function
@@ -669,6 +712,9 @@ class Vector extends Layer {
    * @api stable
    */
   removeFeatures(features) {
+    features.forEach((feature) => {
+      if (this.pendingAdds_.delete(feature)) this.cancelledAdds_.add(feature);
+    });
     this.features_ = this.features_.filter((f) => !(features.includes(f)));
     this.redraw();
     const style = this.facadeVector_.getStyle();
@@ -692,15 +738,29 @@ class Vector extends Layer {
       cesiumFeatures.removeAll();
 
       const features = this.facadeVector_.getFeatures();
-      features.forEach((feature) => {
-        feature.getImpl().setHeightGeometry(this.height);
-        placeEntity(feature.getImpl().getFeature(), this.elevation);
-      });
-      const entities = features.map(Feature.facade2Feature);
+      const entities = features.flatMap((feature) => getParts(Feature.facade2Feature(feature)));
+      features.forEach((feature) => feature.getImpl().setHeightGeometry(this.height));
       entities.forEach((entity) => {
+        placeEntity(entity, this.elevation);
         cesiumLayer.entities.add(entity);
       });
+      this.map?.getMapImpl()?.scene?.requestRender();
     }
+  }
+
+  /**
+   * Indica si una entidad cumple el filtro de la capa; sin filtro, todas lo cumplen.
+   * Las entidades que se añaden con un filtro activo solo se muestran si lo cumplen,
+   * como al redibujar.
+   *
+   * @function
+   * @protected
+   * @param {IDEE.Feature} feature Entidad.
+   * @returns {Boolean} Verdadero si se muestra.
+   */
+  matchesFilter_(feature) {
+    const filter = this.facadeVector_?.getFilter?.();
+    return isNullOrEmpty(filter) || filter.execute([feature]).length > 0;
   }
 
   /**
@@ -945,6 +1005,7 @@ class Vector extends Layer {
     // Eliminar el listener de tileLoadProgressEvent y lo pendiente de añadir
     this.removeTileLoadHandler_();
     this.pendingFeatures_ = [];
+    this.pendingAdds_.clear();
     if (!isNullOrEmpty(this.cesiumLayer)) {
       cesiumMap.dataSources.remove(this.cesiumLayer, true);
       this.cesiumLayer = null;

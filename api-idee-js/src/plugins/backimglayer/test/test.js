@@ -71,26 +71,23 @@ const mp = new BackImgLayer({
 // window.mp = mp;
 // window.BackImgLayer = BackImgLayer;
 
-const map = IDEE.map({
+let map = IDEE.map({
   container: 'mapjs',
-  controls: ['rotate', "measurebar*position='center-top-right'"],
+  controls: ['rotate', "measurebar*position='center-top-right'", 'implementationswitcher'],
   center: [-458756.9690741142, 4682774.665868655],
-  // Este layer OSM o wmstTestLayer se quitan al añadir el plugin, si son layer base, en este caso si fue configurado como transparente false.
-  // Parece ser por map.getBaseLayers().forEach((layer) => {layer.on(IDEE.evt.LOAD, map.removeLayers(layer));});.
-  // layers: ['OSM'],
-  // [wmstTestLayer0],
   zoom: 6,
 });
 
 window.map = map;
 
-map.addPlugin(
-  new IDEE.plugin.VectorsManagement({
-    position: 'left',
-  }),
-);
-
 let mp;
+
+window.addEventListener(IDEE.evt.IMPLEMENTATION_CHANGE, ({ detail }) => {
+  map = detail.map;
+  window.map = map;
+  mp = map.getPlugins().find((plugin) => plugin.name === 'backimglayer') || null;
+  window.mp = mp;
+});
 
 const createPlugin = (options) => {
   mp = new IDEE.plugin.BackImgLayer(options);

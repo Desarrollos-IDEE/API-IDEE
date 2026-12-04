@@ -144,6 +144,19 @@
     <div id="mapjs" class="container"></div>
     <script type="text/javascript" src="http://localhost:8080/api-idee/js/apiidee.ol.min.js"></script>
     <script type="text/javascript" src="http://localhost:8080/api-idee/js/configuration.js"></script>
+    <script type="text/javascript">
+        IDEE.config('implementationswitcher', (IDEE.config.implementationswitcher || []).map((implementation) => (
+            implementation.type === 'cesium' ? {
+                ...implementation,
+                plugins: {
+                    ...implementation.plugins,
+                    vectorsmanagement: {
+                        js: new URL('../dist/vectorsmanagement.cesium.min.js', window.location.href).href,
+                        css: new URL('../dist/vectorsmanagement.cesium.min.css', window.location.href).href,
+                    },
+                },
+            } : implementation)));
+    </script>
     <script type="text/javascript"
         src="http://localhost:8080/api-idee/plugins/layerswitcher/layerswitcher.ol.min.js"></script>
     <script type="text/javascript"

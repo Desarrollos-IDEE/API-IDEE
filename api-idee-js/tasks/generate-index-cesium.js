@@ -100,7 +100,7 @@ function generateExports(symbols, namespaces, imports) {
       nsdefs.push(`${ns[i]} = {};`);
     }
   }
-  blocks = imports.concat(['const IDEE = window[\'IDEE\'] = {};\nconst Cesium = window[\'cesium\'] = {}']
+  blocks = imports.concat(['const IDEE = window[\'IDEE\'] = {};']
     .concat(nsdefs.concat(blocks).sort()));
   blocks.push('');
   return blocks.join('\n');

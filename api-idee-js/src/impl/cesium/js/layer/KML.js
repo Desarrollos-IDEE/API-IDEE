@@ -307,6 +307,7 @@ class KML extends Vector {
       const othersEntities = [];
       features.forEach((newFeature) => {
         this.countPromise_ += 1;
+        this.pendingAdds_.delete(newFeature);
         const feature = this.features_.find((feature2) => feature2.equals(newFeature));
         if (isNullOrEmpty(feature)) {
           if (newFeature.getImpl().othersEntities) {
@@ -330,18 +331,23 @@ class KML extends Vector {
               // eslint-disable-next-line no-underscore-dangle, no-param-reassign
               newFeature.getImpl().hasPropertyIcon_ = true;
             }
-            newFeature.setStyle(styleLayer);
+            if (isNullOrEmpty(styleLayer)) {
+              newFeature.getImpl().clearStyle();
+            } else {
+              newFeature.getImpl().applyLayerStyle(styleLayer);
+            }
           }
 
           if (this.opacity_) {
             this.setOpacity(this.opacity_, [entity]);
           }
 
-          if (isNullOrEmpty(this.getLayer())) {
+          const shown = this.matchesFilter_(newFeature);
+          if (shown && isNullOrEmpty(this.getLayer())) {
             this.on(EventType.ADDED_TO_MAP, () => {
               this.getLayer().entities.add(entity);
             });
-          } else {
+          } else if (shown) {
             this.getLayer().entities.add(entity);
           }
 

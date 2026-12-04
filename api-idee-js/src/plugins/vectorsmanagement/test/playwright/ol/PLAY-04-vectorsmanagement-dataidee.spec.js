@@ -755,12 +755,27 @@ test('ending DataIDEE editing with pending changes asks in an API dialog', async
   await expect(choice).toBeHidden();
   expect(await page.evaluate(() => window.dataideeDemo.layer.getEditingSession()?.count)).toBe(1);
 
+  const askImplementationChange = () => page.evaluate(() => {
+    window.switchAnswer = undefined;
+    window.dataideeDemo.map.getPlugins().find((plugin) => plugin.name === 'vectorsmanagement')
+      .beforeImplementationChange().then((answer) => { window.switchAnswer = answer; });
+  });
+  const switchAnswer = () => page.evaluate(() => window.switchAnswer);
+  await askImplementationChange();
+  await expect(choice).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect.poll(switchAnswer).toBe(false);
+  expect(await page.evaluate(() => window.dataideeDemo.layer.getEditingSession()?.count)).toBe(1);
+
   await page.locator('#m-vectorsmanagement-editing-end').click();
   await choice.getByRole('button', { name: 'Descartar' }).click();
   // Ending the session closes its panel: opening it again starts a new one
   await expect(page.locator('#m-vectorsmanagement-editing')).toHaveCount(0);
   await expect(page.locator('#m-vectorsmanagement-edition')).not.toHaveClass(/activated/);
   expect(await page.evaluate(() => window.dataideeDemo.layer.getEditingSession())).toBeNull();
+  await askImplementationChange();
+  await expect.poll(switchAnswer).toBe(true);
+  await expect(choice).toBeHidden();
   expect(prompts).toEqual([]);
 });
 

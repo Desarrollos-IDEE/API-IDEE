@@ -9,12 +9,15 @@ import ControlBase from './Control';
 import { compileSync as compileTemplate } from '../util/Template';
 import Exception from '../exception/exception';
 import { getValue } from '../i18n/language';
+import { IMPLEMENTATION_CHANGE } from '../event/eventtype';
 import {
   isUndefined, isNullOrEmpty, isObject,
   isBoolean,
 } from '../util/Utils';
 import * as Dialog from '../dialog';
-import { getRegistry, captureState, restoreState } from '../util/ImplementationState';
+import {
+  getRegistry, captureState, restoreState, trackLayers, isLayerReference,
+} from '../util/ImplementationState';
 import {
   activateImplementation,
   getImplementations,
@@ -28,7 +31,6 @@ import {
  * @const
  * @type {string}
  */
-const CHANGE_EVENT = 'idee:implementationchange';
 
 /**
  * @typedef {Object} module:IDEE/control/ImplementationSwitcher~Options
@@ -55,7 +57,28 @@ const CHANGE_EVENT = 'idee:implementationchange';
  * `[{ id, type, title, js, css, plugins: { <nombre>: { js, css } } }]`. Sin `plugins`, los
  * ficheros de cada plugin se buscan en `${API_IDEE_URL}plugins/<nombre>/<nombre>.<type>.min.js`.
  *
- * Tras el cambio se lanza en `window` el evento `idee:implementationchange` con el mapa nuevo.
+ * Antes de cambiar, el control pregunta, uno a uno, a los plugins y controles del mapa que
+ * tengan el método `beforeImplementationChange()`. Cada uno decide qué hacer con su estado
+ * (por ejemplo, pedir al usuario que guarde los cambios pendientes) y devuelve, o resuelve,
+ * `false` para cancelar el cambio.
+ *
+ * Los plugins y los controles del núcleo se recrean con sus opciones. Uno con estado propio
+ * (por ejemplo, la opción elegida o el paso de la línea de tiempo) puede definir
+ * `getImplementationOptions()`, que devuelve las opciones con las que se recreará; en ese
+ * caso, sus capas (instancias de `IDEE.Layer`) también se recrean en el núcleo de destino. Las
+ * que este no admite llegan sin crear (ver `isUnavailableLayer`) y se recuperan al volver. Las
+ * capas del mapa que un plugin o un control vuelve a crear él mismo (por ejemplo, las de sus
+ * opciones) las devuelve su método `getImplementationLayers()`, y el cambio no las guarda
+ * como capas del mapa.
+ *
+ * Las capas que se cargan desde una fuente (GeoJSON, KML, GPX, WFS, OGC API y tablas de
+ * GeoPackage) conservan sus ediciones: si sus objetos han cambiado desde que se cargaron,
+ * se llevan al mapa nuevo.
+ *
+ * Tras el cambio se lanza en `window` el evento `IDEE.evt.IMPLEMENTATION_CHANGE`
+ * (`'idee:implementationchange'`) con el mapa nuevo. El mapa anterior se destruye: el código
+ * que guarde referencias al mapa o a sus plugins y las use después del cambio debe
+ * actualizarlas al recibir este evento.
  *
  * @property {Boolean} [collapsible=true] Indica si el control es colapsable.
  * @property {Boolean} [collapsed=true] Indica si el control está colapsado.
@@ -123,6 +146,7 @@ class ImplementationSwitcher extends ControlBase {
    * @api
    */
   createView(map) {
+    trackLayers(map);
     return new Promise((resolve) => {
       this.html = compileTemplate(template, {
         vars: {
@@ -174,6 +198,12 @@ class ImplementationSwitcher extends ControlBase {
     }
     this.switching_ = true;
 
+    if (!(await this.confirmChange_(map))) {
+      this.resetSelect_(previous);
+      this.switching_ = false;
+      return map;
+    }
+
     const registry = getRegistry();
     const source = window.IDEE;
     const message = `${getValue(ImplementationSwitcher.NAME).load_error} ${implementation.title || implementation.type}`;
@@ -223,10 +253,34 @@ class ImplementationSwitcher extends ControlBase {
     }
 
     this.switching_ = false;
-    window.dispatchEvent(new CustomEvent(CHANGE_EVENT, {
+    window.dispatchEvent(new CustomEvent(IMPLEMENTATION_CHANGE, {
       detail: { map: newMap, implementation: newMap.getImplementation(), previous },
     }));
     return newMap;
+  }
+
+  /**
+   * Pregunta a los plugins y controles del mapa con `beforeImplementationChange()` si se
+   * puede cambiar de implementación. Si uno devuelve `false` o falla, no se pregunta al resto.
+   *
+   * @private
+   * @function
+   * @param {IDEE.Map} map Mapa actual.
+   * @returns {Promise<Boolean>} Verdadero si todos aceptan el cambio.
+   */
+  confirmChange_(map) {
+    const participants = [...map.getPlugins(), ...map.getControls()]
+      .filter((item) => item && typeof item.beforeImplementationChange === 'function');
+    return participants.reduce((previous, item) => previous.then((accepted) => {
+      if (!accepted) return false;
+      return Promise.resolve()
+        .then(() => item.beforeImplementationChange())
+        .then((result) => result !== false, (error) => {
+          // eslint-disable-next-line no-console
+          console.error(error);
+          return false;
+        });
+    }), Promise.resolve(true));
   }
 
   /** Vuelve a marcar en el desplegable la implementación actual. @private */
@@ -261,6 +315,20 @@ class ImplementationSwitcher extends ControlBase {
    */
   static restoreState(state, container) {
     return restoreState(state, container);
+  }
+
+  /**
+   * Indica si un valor de las opciones de un plugin es una capa que el núcleo actual no ha
+   * podido crear al cambiar de implementación.
+   *
+   * @public
+   * @function
+   * @param {*} value Valor de las opciones del plugin.
+   * @returns {Boolean} Verdadero si la capa no está disponible en el núcleo actual.
+   * @api
+   */
+  static isUnavailableLayer(value) {
+    return isLayerReference(value);
   }
 
   /**
@@ -309,8 +377,9 @@ ImplementationSwitcher.NAME = 'implementationswitcher';
  * @const
  * @type {string}
  * @public
+ * @deprecated Usar IDEE.evt.IMPLEMENTATION_CHANGE.
  * @api
  */
-ImplementationSwitcher.CHANGE_EVENT = CHANGE_EVENT;
+ImplementationSwitcher.CHANGE_EVENT = IMPLEMENTATION_CHANGE;
 
 export default ImplementationSwitcher;

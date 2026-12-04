@@ -134,7 +134,7 @@ test.describe('Capas nuevas en Cesium', () => {
         const provider = layer.getImpl().getLayer().imageryProvider;
         const { tilingScheme } = provider;
         return Promise.all(points.map(async ([lon, lat]) => {
-          const position = window.Cesium.Cartographic.fromDegrees(lon, lat);
+          const position = Cesium.Cartographic.fromDegrees(lon, lat);
           const { x, y } = tilingScheme.positionToTileXY(position, level);
           const canvas = await provider.requestImage(x, y, level);
           const rect = tilingScheme.tileXYToRectangle(x, y, level);
@@ -320,7 +320,7 @@ test.describe('Capas nuevas en Cesium', () => {
         layers: window.map.getMBTilesVector().map((l) => l.name),
         maximumLevel: provider.maximumLevel,
         rectangle: [rect.west, rect.south, rect.east, rect.north]
-          .map((r) => window.Cesium.Math.toDegrees(r)),
+          .map((r) => Cesium.Math.toDegrees(r)),
         pixels: await window.tilePixels(window.layer, [1, 1, 2], [[128, 128], [10, 10]]),
       };
     });

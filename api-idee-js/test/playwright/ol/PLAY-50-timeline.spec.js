@@ -1,109 +1,22 @@
 /* eslint-disable max-len */
 import { test, expect } from '@playwright/test';
-import { routePng } from '../common/mocks';
+import {
+  GPX, ROUTES, ROUTE_INTERVALS, RANGE_INTERVALS, encodeIntervals, getParameters,
+  watchFeatureHandler, setRange, addTimeline, trackOf, trackDom, routeSegments, chooseValue,
+  clickAction, mockElevation, profilePanel, getState, timelineHelpers,
+} from '../common/timeline';
 
 /*
  * Control Timeline (OpenLayers): conservación de atributos, selector de capas por
  * posición en el visualizador, definiciones "TIPO*..." en intervals (GPX, WMS, WMTS,
  * KML...) para las tres modalidades, recorrido GET (layers + controls con intervals en
- * base64), filtrado temporal GPX por "time" y ciclo de vida.
- *
- * El GPX es el fixture local de CP-035: wpt-0 y rte-2 tienen time en 2020 y wpt-1 y
- * trk-3 en 2021.
+ * base64), filtrado temporal GPX por "time" y ciclo de vida. Los datos y las ayudas
+ * comunes con Cesium están en ../common/timeline.js.
  */
-const GPX = '/test/development/CP-0002-layers/fixtures/CP-035.gpx';
-const ROUTES = {
-  guadarrama: '/test/development/CP-0003-controls/fixtures/ruta-guadarrama.gpx',
-  penalara: '/test/development/CP-0003-controls/fixtures/ruta-penalara.gpx',
-};
-const ROUTE_INTERVALS = [
-  {
-    id: 'guadarrama', init: '2021-06-05T08:00:00Z', end: '2021-06-05T13:20:00Z', layer: 'ruta_guadarrama', attributeParam: 'time',
-  },
-  {
-    id: 'penalara', init: '2021-07-10T09:00:00Z', end: '2021-07-10T12:00:00Z', layer: 'ruta_penalara', attributeParam: 'time',
-  },
-];
 
-const encodeIntervals = (intervals) => Buffer.from(JSON.stringify(intervals), 'utf-8').toString('base64');
-
-const RANGE_INTERVALS = [
-  {
-    id: 'por-nombre',
-    init: '2020-01-01T00:00:00Z',
-    end: '2021-12-31T23:59:59Z',
-    layer: 'gpx_nombre',
-    attributeParam: 'time',
-  },
-  {
-    id: 'por-definicion',
-    init: '2020-01-01T00:00:00Z',
-    end: '2020-12-31T23:59:59Z',
-    layer: `GPX*gpx_definicion*${GPX}*true*true`,
-    attributeParam: 'time',
-  },
-  {
-    id: 'creada',
-    init: '2021-01-01T00:00:00Z',
-    end: '2021-12-31T23:59:59Z',
-    layer: `GPX*gpx_creada*${GPX}*true*true`,
-    attributeParam: 'time',
-  },
-];
-
-// Lo que api-idee-rest pasa a IDEE.map para ?layers=...&controls=...
-const getParameters = (timelineType, intervals, extra = '') => ({
-  layers: [`GPX*gpx_nombre*${GPX}*true*true`, `GPX*gpx_definicion*${GPX}*true*true`],
-  controls: [`timeline*timelineType=${timelineType};collapsible=false;collapsed=false${extra};intervals=base64~${encodeIntervals(intervals)}`],
-});
-
-const openPage = async (page) => {
-  const errors = [];
-  const warnings = [];
-  page.on('pageerror', (error) => errors.push(error));
-  page.on('console', (message) => {
-    if (message.type() === 'warning') warnings.push(message.text());
-  });
-  // Solo las imágenes de los servicios del IGN; las capacidades se descargan reales.
-  await routePng(page, (url) => /ign\.es/.test(url.hostname)
-    && /request=(getmap|gettile)/i.test(url.search));
-  await page.goto('/test/playwright/ol/basic-ol.html');
-  await page.evaluate(() => {
-    window.whenTimeline = (map) => new Promise((resolve) => {
-      const check = () => {
-        const timeline = map.getControls('timeline')[0];
-        if (timeline && timeline.getElement()?.isConnected) resolve(timeline);
-        else setTimeout(check, 50);
-      };
-      check();
-    });
-    window.whenGPXLoaded = (map) => new Promise((resolve) => {
-      const check = () => {
-        if (map.getGPX().every((layer) => layer.getFeatures(true).length > 0)) resolve();
-        else setTimeout(check, 50);
-      };
-      check();
-    });
-  });
-  return { errors, warnings };
-};
-
-const createGetMap = async (page, timelineType, intervals, extra) => page.evaluate(async (params) => {
-  window.map = IDEE.map({
-    container: 'map', center: [-412305, 4926696], zoom: 13, ...params,
-  });
-  window.timeline = await window.whenTimeline(window.map);
-  await window.whenGPXLoaded(window.map);
-  return window.map.getGPX().length;
-}, getParameters(timelineType, intervals, extra));
-
-const watchFeatureHandler = (page) => page.evaluate(() => {
-  const handler = window.map.getFeatureHandler();
-  let active = true;
-  handler.on(IDEE.evt.ACTIVATED, () => { active = true; });
-  handler.on(IDEE.evt.DEACTIVATED, () => { active = false; });
-  handler.isActive = () => active;
-});
+const {
+  openPage, createGetMap, createTrackMap, openRoutesMap,
+} = timelineHelpers('ol');
 
 const clickCoordinate = async (page, coordinate) => {
   const [x, y] = await page.evaluate((coord) => {
@@ -114,77 +27,6 @@ const clickCoordinate = async (page, coordinate) => {
   }, coordinate);
   await page.mouse.click(x, y);
 };
-
-const setRange = (page, init, end) => page.evaluate(([from, to]) => {
-  const element = window.timeline.getElement();
-  [['.m-timeline-date-init', from], ['.m-timeline-date-end', to]].forEach(([selector, value]) => {
-    const input = element.querySelector(selector);
-    input.value = value;
-    input.dispatchEvent(new Event('focusout'));
-  });
-}, [init, end]);
-
-const ROUTE_LAYERS = [`GPX*ruta_guadarrama*${ROUTES.guadarrama}*true*true`, `GPX*ruta_penalara*${ROUTES.penalara}*true*true`];
-
-const createTrackMap = (page, controls = 'timeline*timelineType=track;collapsible=false;collapsed=false;layerPosition=2') => page.evaluate(async (params) => {
-  window.map = IDEE.map({
-    container: 'map', center: [-445835, 4982151], zoom: 12, ...params,
-  });
-  window.timeline = await window.whenTimeline(window.map);
-  await window.whenGPXLoaded(window.map);
-  await new Promise((resolve) => {
-    const check = () => (window.timeline.getTrack() ? resolve() : setTimeout(check, 50));
-    check();
-  });
-}, { layers: ROUTE_LAYERS, controls: [controls] });
-
-const addTimeline = (page, options) => page.evaluate(async (config) => {
-  window.map.addControls(new IDEE.control.Timeline({ collapsible: false, collapsed: false, ...config }));
-  window.timeline = await window.whenTimeline(window.map);
-}, options);
-
-const openRoutesMap = (page) => page.evaluate(async (layers) => {
-  window.map = IDEE.map({
-    container: 'map', center: [-445835, 4982151], zoom: 12, layers,
-  });
-  await window.whenGPXLoaded(window.map);
-}, ROUTE_LAYERS);
-
-const trackOf = (page) => page.evaluate(() => {
-  const track = window.timeline.getTrack();
-  return track ? { ...track, layer: track.layer.name } : null;
-});
-
-const trackDom = (page) => page.evaluate(() => {
-  const tools = window.timeline.getElement().querySelector('.m-timeline-track-tools');
-  if (!tools) return null;
-  const query = (selector) => tools.querySelector(selector);
-  const progress = query('.m-timeline-track-progress');
-  const warning = query('.m-timeline-track-warning');
-  const expanded = query('.m-timeline-track-message');
-  return {
-    hidden: tools.hidden,
-    layers: [...query('.m-timeline-track-layer').options].map((option) => option.textContent),
-    layer: query('.m-timeline-track-layer').selectedOptions[0]?.textContent ?? null,
-    features: [...query('.m-timeline-track-feature').options]
-      .map((option) => `${option.parentElement.label}: ${option.textContent}`),
-    featuresHidden: query('.m-timeline-track-feature').hidden,
-    feature: query('.m-timeline-track-feature').value,
-    pick: query('.m-timeline-track-pick').getAttribute('aria-pressed'),
-    profile: query('.m-timeline-profile-button').hidden ? null : query('.m-timeline-profile-button').getAttribute('aria-pressed'),
-    progress: query('.m-timeline-track-progress-row').hidden ? null : {
-      max: Number(progress.max), value: Number(progress.value), disabled: progress.disabled,
-    },
-    status: query('.m-timeline-track-status').textContent,
-    message: warning.hidden ? '' : warning.title,
-    warning: {
-      icon: warning.classList.contains('g-cartografia-warning'),
-      label: warning.getAttribute('aria-label'),
-      expanded: warning.getAttribute('aria-expanded'),
-      text: expanded.checkVisibility() ? expanded.textContent : null,
-    },
-  };
-});
 
 const olTrack = (page) => page.evaluate(() => {
   const layer = window.map.getMapImpl().getLayers().getArray()
@@ -204,71 +46,6 @@ const olTrack = (page) => page.evaluate(() => {
     },
   };
 });
-
-const routeSegments = (page, name) => page.evaluate((featureName) => {
-  const feature = window.map.getGPX().flatMap((layer) => layer.getFeatures(true))
-    .find((f) => f.getAttribute('name') === featureName);
-  const { type, coordinates } = feature.getGeometry();
-  const parts = type === 'MultiLineString' ? coordinates : [coordinates];
-  return parts.map((part) => part.map(([x, y]) => [x, y]));
-}, name);
-
-const chooseValue = (page, selector, value) => page.evaluate(([css, option]) => {
-  const element = window.timeline.getElement().querySelector(css);
-  element.value = option;
-  element.dispatchEvent(new Event(element.tagName === 'INPUT' ? 'input' : 'change'));
-}, [selector, value]);
-
-const clickAction = (page, name, times = 1) => page.evaluate(([button, count]) => {
-  for (let i = 0; i < count; i += 1) {
-    window.timeline.getElement().querySelector(`[data-timeline-action="${button}"]`).click();
-  }
-}, [name, times]);
-
-const mockElevation = async (page, { status = 200, noData = false, hold = null } = {}) => {
-  const requests = [];
-  await page.route('**/processes/elevationProfile/execution', async (route) => {
-    const headers = {
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Headers': 'content-type',
-      'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    };
-    if (route.request().method() === 'OPTIONS') {
-      await route.fulfill({ status: 204, headers });
-      return;
-    }
-    const body = JSON.parse(route.request().postData());
-    requests.push(body.inputs);
-    if (hold) await hold(requests.length);
-    const values = noData ? null : JSON.parse(body.inputs.geom).features
-      .map(({ geometry }, index) => [...geometry.coordinates, 600 + index * 10]);
-    await route.fulfill({
-      status, headers, contentType: 'application/json', body: JSON.stringify({ values }),
-    }).catch(() => {});
-  });
-  return requests;
-};
-
-const profilePanel = (page) => page.evaluate(() => {
-  const element = document.querySelector('.ol-profil.m-timeline-profile-panel');
-  return element ? {
-    title: element.querySelector('p').textContent,
-    bar: parseFloat(element.querySelector('.ol-profilbar').style.left),
-    distance: element.querySelector('.point-info .dist').textContent,
-  } : null;
-});
-
-const getState = (page) => page.evaluate(() => ({
-  selected: window.timeline.getSelectedLayer()?.name ?? null,
-  selectable: window.timeline.getSelectableLayers()
-    .map((entry) => ({ id: entry.id, name: entry.name, position: entry.position })),
-  gpx: window.map.getGPX().map((layer) => ({
-    name: layer.name,
-    visible: layer.isVisible(),
-    total: layer.getFeatures(true).length,
-    shown: layer.getFeatures().map((feature) => feature.getId()).sort(),
-  })),
-}));
 
 test.describe('IDEE.control.Timeline (OpenLayers)', () => {
   test('conserva nombres, valores iniciales, tipos y accesibilidad de los atributos', async ({ page }) => {
@@ -1385,7 +1162,15 @@ test.describe('IDEE.control.Timeline (OpenLayers)', () => {
       const ms = (minute) => Date.parse(t(minute));
       const timesIssue = (coordTimes) => TrackPath.fromLine(line([[0, 0], [1, 0], [2, 0]], { coordTimes }), context).timeIssue;
       const order = (features) => TrackPath.fromPoints(features, { ...context, kind: 'points' });
+      const { metric: planar } = TrackPath.fromLine(line([[0, 0], [1, 0]]), context);
+      const TrackMetric = planar.constructor;
+      const degrees = { ...context, metric: TrackMetric.forProjection({ code: 'EPSG:4326', units: 'd' }) };
+      const geographic = TrackPath.fromLine(line([[-3, 40], [-3, 41], [-2, 41]]), degrees);
+      const geographicPoints = TrackPath.fromPoints([point([-3, 40]), point([-3, 41])], degrees);
       return {
+        metrics: [planar.spherical, TrackMetric.forProjection({ code: 'EPSG:3857', units: 'm' }).spherical, degrees.metric.spherical],
+        geographic: [geographic.segments[0].map(({ offset }) => Math.round(offset)), Math.round(geographic.length)],
+        geographicPoints: Math.round(geographicPoints.length),
         line: summary(TrackPath.fromLine(line([[0, 0, 1200], [3, 4, 1210], [3, 10, 1220]], { coordTimes: [t(0), t(1), t(2)] }), context)),
         multi: summary(TrackPath.fromLine(multi([[[0, 0], [0, 5], [Number.NaN, 1], null]], { coordTimes: null }), context)),
         segments: summary(TrackPath.fromLine(multi([[[0, 0], [0, 5]], [], [[100, 0], [100, 10]]]), context)),
@@ -1404,6 +1189,9 @@ test.describe('IDEE.control.Timeline (OpenLayers)', () => {
       };
     });
     const [m0, m1, m2, m5, m20, m30, m10] = result.ms;
+    expect(result.metrics).toEqual([false, false, true]);
+    expect(result.geographic).toEqual([[0, 111195, 195115], 195115]);
+    expect(result.geographicPoints).toBe(111195);
     expect(result.line).toEqual({
       size: 3, timed: true, issue: null, length: 11, segments: [[[0, 0, 0, 0, 0, m0], [3, 4, 1, 0, 5, m1], [3, 10, 2, 0, 11, m2]]],
     });
@@ -2075,7 +1863,7 @@ test.describe('IDEE.control.Timeline (OpenLayers)', () => {
     });
     expect(await page.evaluate(() => {
       // eslint-disable-next-line no-underscore-dangle
-      const { tab_: points } = window.timeline.getImpl().profile_;
+      const { tab_: points } = window.timeline.getImpl().profile_.chart_;
       return [...new Set(points.map((point) => point[5]))];
     })).toEqual([0, 1, 2]);
     expect((await trackDom(page)).profile).toBe('true');

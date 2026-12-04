@@ -54,7 +54,7 @@ El constructor se inicializa con un JSON con los siguientes atributos:
 - **download**: Indica si se incluye la herramienta de descarga de elementos y capas vectoriales (true/false). Por defecto: true. Es necesario tener añadida la herramienta de selección para poder añadir esta.
 - **edition**: Indica si se incluye la herramienta de edición de elementos (true/false). Por defecto: true. Es necesario tener añadida la herramienta de selección para poder añadir esta.
 - **help**: Indica si se incluye la herramienta de ayuda (true/false). Por defecto: true.
-- **style**: Indica si se incluye la herramienta de edición de estilos (true/false). Por defecto: true. Es necesario tener añadida la herramienta de selección para poder añadir esta.
+- **style**: Indica si se incluye la herramienta de edición de estilos (true/false). Por defecto: true. Es necesario tener añadida la herramienta de selección para poder añadir esta. Los estilos que crea el plugin (de capa, de objeto, de dibujo, de texto, de realce y del área de influencia) son `IDEE.style.Generic`; los objetos que ya tengan estilos simples (`IDEE.style.Point`, `Line` o `Polygon`) se siguen leyendo y editando.
 - **turf**: Indica si se incluye la herramienta de geoprocesos con Turf.js (true/false). Por defecto: true. Es necesario tener añadida la herramienta de selección para poder añadir esta. Requiere una versión de API-IDEE que publique Turf.js (`window.turf`). Ver [Geoprocesos con Turf.js](#geoprocesos-con-turfjs).
 - **snapping**: Configuración inicial del ajuste (snapping) que usan las herramientas de dibujo (`creation`) y de edición (`edition`). El usuario puede modificarla después desde la interfaz del plugin. Si ambas herramientas están desactivadas (`false`), este parámetro no tiene efecto. Valores posibles:
   - `true`: snapping activado con los valores por defecto. Es el valor por defecto.
@@ -83,7 +83,7 @@ El constructor se inicializa con un JSON con los siguientes atributos:
 
 # API-REST
 
-## Edición espacial DataIDEE (OpenLayers)
+## Edición espacial DataIDEE (OpenLayers y Cesium)
 
 La edición trabaja con una zona CRS84 fija. Antes de habilitarla carga las
 entidades de la zona hasta el `limit` de la capa: si quedan entidades fuera, la
@@ -315,12 +315,58 @@ Turf.js lo publica el núcleo de API-IDEE como variable global `turf`, igual que
 const buffered = turf.buffer(turf.point([-3.7, 40.4]), 500, { units: 'meters' });
 ```
 
+# Vista 3D (Cesium)
+
+Con el núcleo de Cesium (por ejemplo, al cambiar de implementación con el control
+`implementationswitcher`) están disponibles todas las herramientas del plugin: selección,
+dibujo, edición, estilo, análisis, geoprocesos con Turf.js, descarga, ayuda, añadir capa y
+la edición por sesión de DataIDEE. Los parámetros son los mismos que en OpenLayers. Si una
+implementación no ofrece una herramienta, su botón se muestra deshabilitado con el aviso
+«No disponible en la implementación actual del mapa».
+
+- **Alturas**: cada vértice que se dibuja o se edita guarda la altura del terreno bajo el
+  cursor (o de las teselas 3D, si las hay). Al mover, girar o escalar, los vértices se
+  vuelven a apoyar en el terreno. Sin terreno, la altura es la del elipsoide (0).
+- **Gestos**: los mismos que en OpenLayers (clic añade un vértice, doble clic termina, clic
+  y arrastre en las figuras). En la edición se mueve arrastrando los elementos
+  seleccionados, se gira con el tirador de la esquina del recuadro de la selección y se
+  escala con los tiradores de sus esquinas, respecto al centro del recuadro (Mayús mantiene
+  la proporción y Ctrl escala desde la esquina opuesta). Mientras se arrastra, los
+  elementos se transforman en vivo, también al editar sus vértices.
+- **Estilo**: como en OpenLayers, sin selección se edita el estilo de la capa y con
+  elementos seleccionados el de esos elementos. El estilo propio de un elemento prevalece
+  sobre el de su capa y se conserva al cambiar de implementación.
+- **Multipartes**: los objetos `MultiPoint`, `MultiLineString` y `MultiPolygon` (y los
+  polígonos con agujeros) se leen, se editan y se escriben como un solo objeto.
+- **Análisis**: las medidas, las altitudes y el perfil topográfico se calculan y se
+  consultan igual que en OpenLayers, con el mismo servicio de procesos (en 3D, las
+  coordenadas se envían en EPSG:3857) y el mismo panel del perfil.
+- **DataIDEE**: la zona fija de la sesión es la vista de la cámara. La Z que añaden las
+  herramientas 3D solo se envía si la colección ya tiene geometrías 3D; en una colección
+  2D se quita antes de guardar.
+- **Cambio de implementación**: las ediciones de las capas cargadas desde una fuente
+  (GeoJSON, KML, GPX, WFS, OGC API y tablas de GeoPackage) se conservan. Si hay una sesión
+  de DataIDEE con cambios sin guardar, el plugin pregunta antes de cambiar si se guardan,
+  se descartan o se cancela el cambio (método `beforeImplementationChange()`, al que llama
+  el control `implementationswitcher`).
+
+Limitaciones:
+
+- Las líneas y polígonos con altura se colocan según la política de elevación de la capa;
+  entre vértices pueden atravesar el terreno.
+- Las geometrías multiparte de las capas KML y KMZ mantienen su tratamiento anterior (una
+  entidad por parte).
+
 # Atajos de teclado
 
 | Atajo | Herramienta | Acción |
 |---|---|---|
 | Mantener pulsada **Ctrl** | Dibujo y edición | Desactiva temporalmente el snapping mientras se mantiene pulsada. |
+| **Ctrl + clic** | Selección | Añade o quita el objeto de la selección. |
+| **Mayús + clic** | Edición ("Editar geometría") | Añade o quita el objeto de los que se editan. |
 | **Alt + clic** sobre un vértice | Edición ("Editar geometría") | Elimina el vértice. |
+| **Doble clic** | Dibujo de líneas, polígonos y agujeros | Termina el dibujo. |
+| **Ctrl** al dibujar una figura | Dibujo ("Figura") | Centra la figura en el punto inicial; si es regular, gira con el cursor. |
 
 # Ejemplo de uso
 
@@ -388,6 +434,10 @@ npm start:cesium
 
 `test/dev.html` (http://localhost:6123/test/dev.html) carga el núcleo de API-IDEE, el Layerswitcher y PrintViewManagement desde el WAR desplegado en Tomcat (`http://localhost:8080/api-idee/`); el plugin se sirve desde el código fuente. `test/test.js` añade las capas de ejemplo de `test/turfsamples.js` para probar los geoprocesos de Turf.
 
+El mapa de `test/test.js`, el de los casos de prueba de `test/CP` y el de `test/prod.html` incluyen el control `implementationswitcher` para cambiar a mano entre OpenLayers y Cesium. Al cambiar a Cesium, el núcleo 3D se carga desde Tomcat y el plugin desde `dist/vectorsmanagement.cesium.min.js`, así que antes hay que compilarlo con `npm run build`. `test/prod.html` (`npm run test-build`) usa el núcleo de Tomcat y el plugin compilado en `dist/` en las dos implementaciones.
+
+Las pruebas Playwright del plugin están en `test/playwright/ol` y `test/playwright/cesium` (`npm run test:playwright-ol`, `npm run test:playwright-cesium` o `npm run test:all`). Usan los bundles compilados del núcleo (`dist/`) y del plugin.
+
 ## 📂 Estructura del código / *Code scaffolding*
 
 ```any
@@ -398,6 +448,13 @@ npm start:cesium
 ├── webpack-config 📁       # Webpack configs
 └── ...
 ```
+
+### Fachada e implementaciones
+
+- Cada control de `src/facade/js` importa su implementación con el alias `impl/<control>`, que webpack resuelve a `src/impl/ol/js` o a `src/impl/cesium/js`, y declara en `contracts.js` los métodos que necesita. Si la plataforma no los ofrece, la herramienta se deshabilita.
+- La fachada no conoce OpenLayers ni Cesium. Hace las peticiones a servicios externos, muestra los textos y los avisos, y calcula las medidas. Las utilidades de geometría independientes del motor están en `facade/js/geometryutils.js`.
+- Las implementaciones no importan nada de la fachada.
+- El código Cesium importa la librería de `'cesium'`. Las configuraciones Cesium la declaran externa (`externals: { cesium: 'Cesium' }`), así que el bundle usa la que publica el núcleo y no empaqueta otra copia. El `package.json` la declara como `peerDependency` opcional.
 ## 📌 Metodologías y pautas de desarrollo / *Methodologies and Guidelines*
 
 Metodologías y herramientas usadas en el proyecto para garantizar el Quality Assurance Code (QAC)

@@ -37,7 +37,7 @@
                                 <option value="center-top-right">Centro superior derecho (center-top-right)</option>
                                 <option value="center-bottom-left">Centro inferior izquierdo (center-bottom-left)
                                 </option>
-                                <option value="center-bottom-right">Centro inferior derecho (center-bottom-left)
+                                <option value="center-bottom-right">Centro inferior derecho (center-bottom-right)
                                 </option>
                                 <option value="down">Abajo (down)</option>
                             </select>
@@ -81,13 +81,18 @@
                         <script type="text/javascript">
                             const urlParams = new URLSearchParams(window.location.search);
                             IDEE.language.setLang(urlParams.get('language') || 'es');
-                            const map = IDEE.map({
+                            let map = IDEE.map({
                                 container: 'mapjs',
                                 zoom: 5,
                                 maxZoom: 20,
                                 minZoom: 4,
                                 center: [-467062.8225, 4683459.6216],
                                 controls: ['implementationswitcher']
+                            });
+                            window.map = map;
+                            window.addEventListener('idee:implementationchange', ({ detail }) => {
+                                map = detail.map;
+                                window.map = map;
                             });
 
                             const layerinicial = new IDEE.layer.WMS({
@@ -106,16 +111,14 @@
 
                             map.addLayers([layerinicial, layerUA]);
 
-                            const Rotate = IDEE.control.Rotate;
-
                             const create = (options) => {
-                                if (!map.hasControl(Rotate.NAME)) {
-                                    map.addControls(new Rotate(options));
+                                if (!map.hasControl(IDEE.control.Rotate.NAME)) {
+                                    map.addControls(new IDEE.control.Rotate(options));
                                 }
                             };
 
                             const remove = () => {
-                                const ctrls = map.getControls(Rotate.NAME);
+                                const ctrls = map.getControls(IDEE.control.Rotate.NAME);
                                 if (ctrls.length === 1) map.removeControls(ctrls);
                             };
 

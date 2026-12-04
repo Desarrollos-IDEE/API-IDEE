@@ -1,15 +1,18 @@
 /**
  * @module IDEE/control/CreationControl
  */
+import CreationImplControl from 'impl/creationcontrol';
 import template from '../../templates/creation';
 import { getValue } from './i18n/language';
-import { renderSnapOptions, getToolSnapOptions } from './snapoptions';
+import { renderSnapOptions, getToolSnapOptions, getSnapLayers } from './snapoptions';
 import openDataIDEEFormDialog from './dataideeformdialog';
+import { featureStyleValue, setFeatureStyleValue, styleForGeometry } from './featurestyle';
 import {
   DRAWING,
   SNAPPING,
+  createImplementation,
   implementsContracts,
-  requireImplementation,
+  supportsContracts,
 } from './contracts';
 
 const DEFAULT_FONT_COLOR = '#71a7d3';
@@ -18,7 +21,27 @@ const DEFAULT_SIZE = 12;
 const DEFAULT_COLOR = '#71a7d3';
 const DEFAULT_THICKNESS = 6;
 
+/**
+ * Contracts required from the platform implementation of the creation control
+ * (SNAPPING is optional).
+ * @const
+ * @type {Array<Array<String>>}
+ */
+const CONTRACTS = [DRAWING];
+
 export default class CreationControl extends IDEE.Control {
+  /**
+   * Indicates whether the platform of the build provides the implementation of this control.
+   *
+   * @public
+   * @function
+   * @returns {Boolean} true if the implementation fulfils the contracts of this control
+   * @api
+   */
+  static isSupported() {
+    return supportsContracts(CreationImplControl, CONTRACTS);
+  }
+
   /**
    * @classdesc
    * Main constructor of the class. Creates a PluginControl
@@ -28,18 +51,22 @@ export default class CreationControl extends IDEE.Control {
    * @extends {IDEE.Control}
    * @param {IDEE.Map} map
    * @param {VectorsManagementControl} managementControl
-   * @param {Object} impl platform implementation (DRAWING; SNAPPING optional)
    * @api stable
    */
-  constructor(map, managementControl, impl) {
+  constructor(map, managementControl) {
     // 1. checks if the implementation fulfils the contracts of this control
-    requireImplementation(impl, [DRAWING], 'exception.impl_creationcontrol');
+    const impl = createImplementation(
+      CreationImplControl,
+      CONTRACTS,
+      'exception.impl_creationcontrol',
+      map,
+    );
 
     // 2. implementation of this control
     super('Creation', impl);
 
     // facade control goes to impl as reference param
-    this.getImpl().facadeControl = this;
+    impl.facadeControl = this;
 
     this.map_ = map;
 
@@ -147,6 +174,9 @@ export default class CreationControl extends IDEE.Control {
           triangulo: getValue('triangulo'),
           pentagono: getValue('pentagono'),
           hexagono: getValue('hexagono'),
+          irregular: getValue('irregular'),
+          srsGeographic: getValue('srs.geographic'),
+          srsUtmZone: getValue('srs.utmZone'),
         },
       },
     });
@@ -166,7 +196,7 @@ export default class CreationControl extends IDEE.Control {
    */
   initializeLayers() {
     this.managementControl_.getFeatureSelection().getLayer();
-    this.layer_.getImpl().extract = false;
+    this.layer_.extract = false;
   }
 
   /**
@@ -192,7 +222,23 @@ export default class CreationControl extends IDEE.Control {
 
     this.template.querySelector('#m-vectormanagement-coordinates-draw').addEventListener('click', this.drawPointCoords.bind(this));
 
-    this.template.querySelector('#figuresSelector').addEventListener('change', (e) => this.getImpl().changeFigure(e));
+    const changeFigure = () => this.getImpl().changeFigure(this.getFigure_());
+    this.template.querySelector('#figuresSelector').addEventListener('change', changeFigure);
+    this.template.querySelector('#m-vectorsmanagement-irregularFigure').addEventListener('change', changeFigure);
+  }
+
+  /**
+   * Figura elegida en las herramientas de figuras.
+   * @private
+   * @function
+   * @returns {{sides: Number, irregular: Boolean}} Lados de la figura e indicación de si
+   * puede deformarse (irregular) en lugar de mantener sus proporciones.
+   */
+  getFigure_() {
+    return {
+      sides: parseInt(this.template.querySelector('#figuresSelector').value, 10),
+      irregular: this.template.querySelector('#m-vectorsmanagement-irregularFigure').checked,
+    };
   }
 
   suspendDrawingForAttributeForm_() {
@@ -226,7 +272,7 @@ export default class CreationControl extends IDEE.Control {
 
   clearDataIDEEPreview_() {
     if (this.dataideePreviewLayer_) {
-      this.dataideePreviewLayer_.getImpl().getLayer().getSource().clear(true);
+      this.getImpl().clearLayer(this.dataideePreviewLayer_);
     }
     this.setDrawingSourceForCurrentMode_();
   }
@@ -264,7 +310,7 @@ export default class CreationControl extends IDEE.Control {
     if (!editingType || editingType === type) return feature;
     return this.getImpl().createMultiGeometryFeature(
       editingType,
-      [this.getImpl().getFeatureCoordinates(feature)],
+      [feature.getGeometry().coordinates],
     );
   }
 
@@ -332,7 +378,7 @@ export default class CreationControl extends IDEE.Control {
         } else {
           this.addAndSelectFeature(this.feature);
         }
-        this.map_.setCenter(this.getImpl().getFeatureCoordinates(this.feature));
+        this.map_.setCenter(this.feature.getGeometry().coordinates);
         // this.setFeatureStyle(this.feature, 'Point');
       } else {
         IDEE.dialog.error(getValue('exception.formatocoord'));
@@ -414,8 +460,8 @@ export default class CreationControl extends IDEE.Control {
         this.getImpl().removeDrawInteraction();
       }
 
-      if ((this.feature !== undefined) && this.feature.getStyle() && this.feature.getStyle().get('label') !== undefined) {
-        this.feature.getStyle().set('fill.opacity', 0);
+      if (this.feature !== undefined && featureStyleValue(this.feature, 'label') !== undefined) {
+        setFeatureStyleValue(this.feature, 'fill.opacity', 0);
       }
 
       this.feature = undefined;
@@ -513,7 +559,7 @@ export default class CreationControl extends IDEE.Control {
         this.template.querySelector('#m-point-coordinates').classList.remove('closed');
       } else if (this.isFigureActive) {
         this.template.querySelector('#m-figuretools').classList.remove('closed');
-        this.getImpl().addFigureInteraction(snapOptions);
+        this.getImpl().addFigureInteraction(snapOptions, this.getFigure_());
       }
 
       if (geometry !== 'LocatedPoint' && geometry !== 'Figure') {
@@ -569,6 +615,18 @@ export default class CreationControl extends IDEE.Control {
    */
   getLayer() {
     return this.layer_;
+  }
+
+  /**
+   * Este método devuelve las capas vectoriales del mapa, distintas de la gestionada, a las
+   * que puede ajustarse el dibujo.
+   *
+   * @public
+   * @function
+   * @returns {Array<IDEE.layer.Vector>} Capas vectoriales.
+   */
+  getSnapLayers() {
+    return getSnapLayers(this.map_, this.layer_);
   }
 
   /**
@@ -666,10 +724,9 @@ export default class CreationControl extends IDEE.Control {
    * @api
    */
   hideTextPoint() {
-    if (this.geometry === 'Point'
-      && this.feature && this.feature.getStyle()
-      && this.feature.getStyle().get('label') !== undefined) {
-      this.feature.getStyle().set('fill.opacity', 0);
+    if (this.geometry === 'Point' && this.feature
+      && featureStyleValue(this.feature, 'label') !== undefined) {
+      setFeatureStyleValue(this.feature, 'fill.opacity', 0);
     }
   }
 
@@ -693,14 +750,13 @@ export default class CreationControl extends IDEE.Control {
   setTextStyle() {
     let fontProperties;
 
-    if ((this.feature.getStyle() !== null)
-      && this.feature.getStyle().get('label.font').split(' ')[0] === 'bold') {
+    if (String(featureStyleValue(this.feature, 'label.font') || '').split(' ')[0] === 'bold') {
       fontProperties = `bold ${DEFAULT_SIZE}px ${DEFAULT_FONT_FAMILY}`;
     } else {
       fontProperties = `${DEFAULT_SIZE}px ${DEFAULT_FONT_FAMILY}`;
     }
 
-    this.feature.setStyle(new IDEE.style.Point({
+    this.feature.setStyle(styleForGeometry('Point', {
       radius: 3,
       fill: {
         color: '#ff5733',
@@ -730,7 +786,7 @@ export default class CreationControl extends IDEE.Control {
     switch (geometryType) {
       case 'Point':
       case 'MultiPoint':
-        feature.setStyle(new IDEE.style.Point({
+        feature.setStyle(styleForGeometry(geometryType, {
           radius: DEFAULT_THICKNESS,
           fill: {
             color: DEFAULT_COLOR,
@@ -743,7 +799,7 @@ export default class CreationControl extends IDEE.Control {
         break;
       case 'LineString':
       case 'MultiLineString':
-        feature.setStyle(new IDEE.style.Line({
+        feature.setStyle(styleForGeometry(geometryType, {
           stroke: {
             color: DEFAULT_COLOR,
             width: DEFAULT_THICKNESS,
@@ -752,7 +808,7 @@ export default class CreationControl extends IDEE.Control {
         break;
       case 'Polygon':
       case 'MultiPolygon':
-        feature.setStyle(new IDEE.style.Polygon({
+        feature.setStyle(styleForGeometry(geometryType, {
           fill: {
             color: DEFAULT_COLOR,
             opacity: 0.2,
@@ -787,8 +843,8 @@ export default class CreationControl extends IDEE.Control {
    */
   destroy() {
     if (this.dataideePreviewLayer_) {
-      this.dataideePreviewLayer_.getImpl().getLayer().getSource().clear(true);
-      this.map_.getMapImpl().removeLayer(this.dataideePreviewLayer_.getImpl().getLayer());
+      this.getImpl().clearLayer(this.dataideePreviewLayer_);
+      this.map_.removeLayers(this.dataideePreviewLayer_);
       this.dataideePreviewLayer_ = null;
     }
   }

@@ -1,6 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { CORS, routePng } from '../common/mocks';
 import { createGeoPackage } from './fixtures/geopackage';
+import {
+  GPX, ROUTE_INTERVALS, ROUTE_LAYERS, setRange, chooseValue, timelineHelpers,
+} from '../common/timeline';
 
 /*
  * Control ImplementationSwitcher: cambia el mapa entre OpenLayers y Cesium en la misma
@@ -133,6 +136,7 @@ const summary = (page) => page.evaluate(() => {
     layers: userLayers.filter((l) => l.type !== 'LayerGroup').map(layer)
       .sort((a, b) => a.name.localeCompare(b.name)),
     group: map.getLayerGroup().map((g) => [g.name, g.getLayers().map((l) => l.name).sort()]),
+    groupedLayers: map.getAllLayerInGroup().map((l) => l.name).sort(),
     sections: map.getSections().map((s) => [s.title, s.getChildren().map((l) => l.name)]),
     controls: map.getControls().map((c) => c.name).sort(),
     config: IDEE.config.TEST_SWITCHER,
@@ -203,6 +207,35 @@ test.describe('IDEE.control.ImplementationSwitcher', () => {
       ]);
       window.map.getLayers().find((l) => l.name === 'gpx_local').predefinedStyles
         .push(new IDEE.style.Generic({ line: { stroke: { color: '#00ff00', width: 2 } } }));
+      const pointStyle = (color) => new IDEE.style.Generic({ point: { radius: 5, fill: { color } } });
+      const trazos = new IDEE.layer.Vector({ name: 'trazos', legend: 'trazos' });
+      window.map.addLayers(trazos);
+      trazos.addFeatures([new IDEE.Feature('t1', {
+        type: 'Feature', geometry: { type: 'Point', coordinates: [-411884, 4927603] }, properties: {},
+      })]);
+      trazos.getFeatureById('t1').setStyle(pointStyle('#123456'));
+      const puntos = window.map.getLayers().find((l) => l.name === 'puntos');
+      await new Promise((resolve) => {
+        const check = () => (puntos.getFeatureById('a') ? resolve() : setTimeout(check, 100));
+        check();
+      });
+      puntos.getFeatureById('a').setStyle(pointStyle('#654321'));
+      const sinId = new IDEE.layer.GeoJSON({
+        name: 'sin_id',
+        legend: 'sin_id',
+        source: {
+          type: 'FeatureCollection',
+          features: [1, 2].map((n) => ({
+            type: 'Feature', geometry: { type: 'Point', coordinates: [-3.5 - n / 10, 40.2] }, properties: { n },
+          })),
+        },
+      });
+      window.map.addLayers(sinId);
+      await new Promise((resolve) => {
+        const check = () => (sinId.getFeatures().length === 2 ? resolve() : setTimeout(check, 100));
+        check();
+      });
+      sinId.getFeatures().find((f) => f.getAttribute('n') === 1).setStyle(pointStyle('#abcdef'));
       const gpkg = new IDEE.layer.GeoPackage({ url: geopackage, name: 'paquete' });
       const loaded = new Promise((resolve) => { gpkg.once(IDEE.evt.LOAD_LAYERS, resolve); });
       window.map.addLayers(gpkg);
@@ -214,11 +247,37 @@ test.describe('IDEE.control.ImplementationSwitcher', () => {
         },
       }));
       places.setOpacity(0.6);
+      await new Promise((resolve) => {
+        const check = () => (places.getFeatures().length > 0 ? resolve() : setTimeout(check, 100));
+        check();
+      });
+      const toMap = (coordinates) => IDEE.utils.reproject(coordinates, 'EPSG:4326', 'EPSG:3857');
+      const a = puntos.getFeatureById('a');
+      a.setGeometry({ type: 'Point', coordinates: toMap([-3.6, 40.5]) });
+      a.setAttributes({ nombre: 'editado' });
+      puntos.addFeatures([new IDEE.Feature('b', {
+        type: 'Feature', geometry: { type: 'Point', coordinates: toMap([-3.8, 40.3]) }, properties: { nombre: 'nuevo' },
+      })]);
+      const hija = window.map.getAllLayerInGroup().find((l) => l.name === 'hija_puntos');
+      hija.removeFeatures([hija.getFeatureById('a')]);
+      hija.addFeatures([new IDEE.Feature('c', {
+        type: 'Feature', geometry: { type: 'Point', coordinates: toMap([-3.5, 40.6]) }, properties: {},
+      })]);
+      places.getFeatures()[0].setAttributes({ title: 'Editado' });
+      places.addFeatures([new IDEE.Feature('p2', {
+        type: 'Feature', geometry: { type: 'Point', coordinates: toMap([1, 1]) }, properties: { title: 'Nuevo' },
+      })]);
     }, { tiles: TILES, dataidee: DATAIDEE, geopackage: GEOPACKAGE });
     const localLayers = () => page.evaluate(() => {
-      const find = (name) => window.map.getLayers().find((l) => l.name === name);
+      const find = (name) => window.map.getLayers().concat(window.map.getAllLayerInGroup())
+        .find((l) => l.name === name);
       const extent = find('recortada').getMaxExtent();
       const places = find('paquete:places');
+      const round = (value) => Math.round(value * 1000) / 1000;
+      const contents = (name, attribute) => (find(name)?.toGeoJSON().features || [])
+        .map((f) => [String(f.id), ...f.geometry.coordinates.slice(0, 2).map(round),
+          f.properties?.[attribute] ?? null])
+        .sort((x, y) => x[0].localeCompare(y[0]));
       return {
         kmz: find('kmz_local').getFeatures().length > 0,
         gpx: find('gpx_local').getFeatures().length > 0,
@@ -227,6 +286,16 @@ test.describe('IDEE.control.ImplementationSwitcher', () => {
         gpkgStroke: places?.getStyle()?.getOptions()?.point?.stroke?.color,
         gpkgOpacity: places ? Math.round(places.getOpacity() * 100) / 100 : undefined,
         extent: Array.isArray(extent) ? extent.map((value) => Math.round(value)) : extent,
+        featureColors: [['puntos', 'a'], ['trazos', 't1']].map(([name, id]) => find(name)
+          ?.getFeatureById(id)?.getStyle()?.getOptions()?.point?.fill?.color),
+        withoutIds: (find('sin_id')?.getFeatures() || [])
+          .map((f) => [f.getAttribute('n'), f.getStyle()?.getOptions()?.point?.fill?.color ?? null])
+          .sort(),
+        edits: {
+          puntos: contents('puntos', 'nombre'),
+          hija: contents('hija_puntos').map(([id]) => id),
+          places: contents('paquete:places', 'title').map((feature) => feature[3]).sort(),
+        },
       };
     });
     const metres = {
@@ -237,17 +306,48 @@ test.describe('IDEE.control.ImplementationSwitcher', () => {
       gpkgStroke: '#000000',
       gpkgOpacity: 0.6,
       extent: [-1113195, 4163881, 556598, 5465442],
+      featureColors: ['#654321', '#123456'],
+      withoutIds: [[1, '#abcdef'], [2, null]],
+      edits: {
+        puntos: [['a', -3.6, 40.5, 'editado'], ['b', -3.8, 40.3, 'nuevo']],
+        hija: ['c'],
+        places: ['Editado', 'Nuevo'],
+      },
     };
     await expect.poll(localLayers, { timeout: CHANGE_TIMEOUT }).toEqual(metres);
     const before = await summary(page);
     expect(before.layers.map((l) => l.name))
       .toEqual([
-        'dataidee', 'gpx_local', 'kmz_local', 'oculta', 'paquete:places', 'puntos', 'recortada', 'unidades',
+        'dataidee', 'gpx_local', 'kmz_local', 'oculta', 'paquete:places', 'puntos', 'recortada', 'sin_id',
+        'trazos', 'unidades',
       ]);
+    expect(before.groupedLayers).toEqual(['hija_puntos', 'hija_xyz']);
     await expect.poll(() => contextTokens.length, { timeout: CHANGE_TIMEOUT }).toBeGreaterThan(0);
     let previousRequests = contextTokens.length;
 
+    await page.evaluate(() => {
+      window.guard = { allow: false, asked: 0 };
+      window.map.addPlugin({
+        name: 'guardia',
+        options: {},
+        addTo() {},
+        destroy() {},
+        beforeImplementationChange: () => {
+          window.guard.asked += 1;
+          return Promise.resolve(window.guard.allow);
+        },
+      });
+    });
+    await page.locator('select#m-implementationswitcher-select').selectOption({ index: 1 });
+    await expect.poll(() => page.evaluate(() => window.guard.asked)).toBe(1);
+    await expect(page.locator('select#m-implementationswitcher-select'))
+      .toHaveJSProperty('selectedIndex', 0);
+    expect(await page.evaluate(() => [window.changes.length, window.map.getImplementation()]))
+      .toEqual([0, 'ol']);
+    await page.evaluate(() => { window.guard.allow = true; });
+
     await switchTo(page, 1, 1);
+    expect(await page.evaluate(() => window.guard.asked)).toBe(2);
     await expect.poll(() => contextTokens.length, { timeout: CHANGE_TIMEOUT })
       .toBeGreaterThan(previousRequests);
     previousRequests = contextTokens.length;
@@ -318,6 +418,94 @@ test.describe('IDEE.control.ImplementationSwitcher', () => {
       window.map.getLayers().some((l) => l.name === 'capa')])).toEqual(['ol', true]);
     // El núcleo OL de la página se reutiliza: cada núcleo se descarga una sola vez
     expect(cores.sort()).toEqual(['cesium', 'ol']);
+  });
+
+  test('Timeline: conserva la capa, el rango, el recorrido y su posición, la velocidad y el panel; sus capas no se duplican', async ({ page }) => {
+    const { openPage } = timelineHelpers('ol');
+    const { errors } = await openPage(page);
+    await page.evaluate(async ({ layers, intervals }) => {
+      IDEE.config.baseLayer = [];
+      if (IDEE.config.terrain) IDEE.config.terrain.default = [];
+      window.changes = [];
+      window.addEventListener('idee:implementationchange', ({ detail }) => {
+        window.map = detail.map;
+        const { scene } = detail.map.getMapImpl();
+        if (scene) {
+          scene.requestRenderMode = true;
+          scene.maximumRenderTimeChange = Infinity;
+          scene.globe.show = false;
+          scene.requestRender();
+        }
+        window.changes.push(detail);
+      });
+      window.map = IDEE.map({
+        container: 'map', layers, controls: [], center: [-445835, 4982151], zoom: 12,
+      });
+      window.map.addControls(new IDEE.control.ImplementationSwitcher({ collapsed: false }));
+      window.map.addControls(new IDEE.control.Timeline({
+        timelineType: 'relative',
+        collapsible: true,
+        collapsed: false,
+        layerPosition: 2,
+        paramsDate: 'day',
+        intervals,
+        track: { layer: 'ruta_guadarrama', feature: 'trk-4' },
+      }));
+      window.timeline = await window.whenTimeline(window.map);
+      await window.whenGPXLoaded(window.map);
+      window.timeline.selectLayer('creada');
+      await window.whenGPXLoaded(window.map);
+    }, {
+      layers: ROUTE_LAYERS,
+      intervals: [...ROUTE_INTERVALS, {
+        id: 'creada', init: '2020-01-01T00:00:00Z', end: '2020-12-31T23:59:59Z', layer: `GPX*gpx_creada*${GPX}*true*true`, attributeParam: 'time',
+      }],
+    });
+    await setRange(page, '2020-01-01T00:00:00Z', '2020-06-30T00:00:00Z');
+    expect(await page.evaluate(() => window.timeline.selectTrack({ layer: 'ruta_penalara', feature: 'trk-4' }))).toBe(true);
+    await chooseValue(page, '.m-timeline-track-progress', '3');
+    await chooseValue(page, '.m-timeline-speed', '2');
+
+    const timelineState = () => page.evaluate(() => {
+      const timeline = window.map.getControls('timeline')[0];
+      window.timeline = timeline;
+      const track = timeline?.getTrack();
+      return timeline ? {
+        selected: timeline.getSelectedLayer()?.name ?? null,
+        shown: timeline.getSelectedLayer()?.getFeatures().map((feature) => feature.getId()).sort() ?? [],
+        date: { ...timeline.date },
+        speedDate: timeline.speedDate,
+        speed: timeline.getElement().querySelector('.m-timeline-speed').value,
+        collapsed: timeline.getPanel().isCollapsed(),
+        track: track ? { layer: track.layer.name, key: track.key, step: track.step } : null,
+        layers: window.map.getGPX().map((layer) => [layer.name, layer.isVisible()])
+          .sort(([a], [b]) => a.localeCompare(b)),
+      } : null;
+    });
+    const before = await timelineState();
+    expect(before).toEqual({
+      selected: 'gpx_creada',
+      shown: ['rte-2', 'wpt-0'],
+      date: { init: Date.parse('2020-01-01T00:00:00Z'), end: Date.parse('2020-06-30T00:00:00Z') },
+      speedDate: 1,
+      speed: '2',
+      collapsed: false,
+      track: { layer: 'ruta_penalara', key: 'line:trk-4', step: 3 },
+      layers: [['gpx_creada', true], ['ruta_guadarrama', false], ['ruta_penalara', false]],
+    });
+
+    await switchTo(page, 1, 1);
+    expect(await page.evaluate(() => window.map.getImplementation())).toBe('cesium');
+    await expect.poll(timelineState, { timeout: CHANGE_TIMEOUT }).toEqual(before);
+
+    await switchTo(page, 0, 2);
+    expect(await page.evaluate(() => window.map.getImplementation())).toBe('ol');
+    await expect.poll(timelineState, { timeout: CHANGE_TIMEOUT }).toEqual(before);
+
+    await page.evaluate(() => window.map.removeControls(window.map.getControls('timeline')));
+    expect(await page.evaluate(() => window.map.getGPX().map((layer) => [layer.name, layer.isVisible()])
+      .sort(([a], [b]) => a.localeCompare(b)))).toEqual([['ruta_guadarrama', true], ['ruta_penalara', true]]);
+    expect(errors).toEqual([]);
   });
 
   test('lo que la implementación de destino no admite se conserva y vuelve', async ({ page }) => {

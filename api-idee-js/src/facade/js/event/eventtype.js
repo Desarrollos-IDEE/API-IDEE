@@ -486,3 +486,13 @@ export const CHANGE_ROTATION = 'change:rotation';
  * @api
  */
 export const LOAD_ALL_TILES = 'load:alltiles';
+
+/**
+ * Evento de `window` que se produce al cambiar la implementación del mapa con el control
+ * ImplementationSwitcher. Su `detail` contiene el mapa nuevo (`map`), su implementación
+ * (`implementation`) y la anterior (`previous`).
+ * @public
+ * @type {string}
+ * @api
+ */
+export const IMPLEMENTATION_CHANGE = 'idee:implementationchange';

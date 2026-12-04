@@ -58,6 +58,8 @@ El constructor se inicializa con un JSON con los siguientes atributos:
 - **previews**: (Cuando layerOpts no se define) Rutas a las imagenes de previsualización de las capas separados por ','. Por defecto: 'https://componentes.idee.es/api-idee/plugins/backimglayer/images/svqmapa.png'.
 - **titles**: (Cuando layerOpts no se define) Titulos de las capas separados por ','. Por defecto: 'IGNBaseTodo'.
 - **layers**: (Cuando layerOpts no se define) Capas que se quieren cargar. Por defecto: ```WMTS*https://www.ign.es/wmts/ign-base?*IGNBaseTodo*GoogleMapsCompatible*Mapa IGN*false*image/jpeg*false*false*true```
+    - Las opciones se separan por ',' y las capas apiladas de una opción, por 'sumar'.
+    - Cada capa puede ser una capa rápida (`QUICK*<nombre>`), una cadena WMTS como la del ejemplo o la cadena REST de otro tipo de capa (XYZ, TMS, WMS...), tal como la devuelve `getRestLayer()`.
 
 # API-REST
 
@@ -177,6 +179,28 @@ Ejemplo de constructor:
 https://componentes.idee.es/api-idee?backimglayer=base64=eyJwb3NpdGlvbiI6IlRSIiwiY29sbGFwc2VkIjp0cnVlLCJjb2xsYXBzaWJsZSI6dHJ1ZSwidG9vbHRpcCI6IkNhcGFzIGRlIGZvbmRvIiwibGF5ZXJWaXNpYmlsaXR5Ijp0cnVlLCJjb2x1bW5zTnVtYmVyIjowLCJlbXB0eSI6dHJ1ZSwiaWRzIjoibWFwYSxoaWJyaWRvIiwidGl0bGVzIjoiTWFwYSxIaWJyaWRvIiwicHJldmlld3MiOiJodHRwczovL2NvbXBvbmVudGVzLmNuaWcuZXMvYXBpLWNvcmUvcGx1Z2lucy9iYWNraW1nbGF5ZXIvaW1hZ2VzL3N2cW1hcGEucG5nLGh0dHBzOi8vY29tcG9uZW50ZXMuY25pZy5lcy9hcGktY29yZS9wbHVnaW5zL2JhY2tpbWdsYXllci9pbWFnZXMvc3ZxaGlicmlkLnBuZyIsImxheWVycyI6IldNVFMqaHR0cHM6Ly93d3cuaWduLmVzL3dtdHMvaWduLWJhc2U/KklHTkJhc2VUb2RvKkdvb2dsZU1hcHNDb21wYXRpYmxlKk1hcGEgSUdOKmZhbHNlKmltYWdlL2pwZWcqZmFsc2UqZmFsc2UqdHJ1ZSxXTVRTKmh0dHBzOi8vd3d3Lmlnbi5lcy93bXRzL3Bub2EtbWE/Kk9JLk9ydGhvaW1hZ2VDb3ZlcmFnZSpHb29nbGVNYXBzQ29tcGF0aWJsZSpJbWFnZW4gKFBOT0EpKmZhbHNlKmltYWdlL3BuZypmYWxzZSpmYWxzZSp0cnVlIn0=
 ```
 
+
+# Vista 3D (Cesium)
+
+Con el núcleo de Cesium (por ejemplo, al cambiar de implementación con el control `implementationswitcher`) el plugin funciona igual y con los mismos parámetros que en OpenLayers.
+
+- **Orden de las capas**: las capas de la opción elegida quedan siempre por debajo de las capas del usuario; la primera capa de la opción es la base y las demás se apilan encima.
+- **Terreno**: cambiar la capa de fondo no quita el terreno.
+- **Opciones no disponibles**: si la implementación no puede cargar alguna capa de una opción (por ejemplo, la capa rápida `QUICK*BTN_Completa_MapLibre` en Cesium), la opción se muestra deshabilitada con el aviso «No disponible en la implementación actual del mapa». Si es la opción inicial, se muestra la primera disponible.
+- **Cambio de implementación**: se conservan la opción elegida, su visibilidad y las capas de `layerOpts` (métodos `getImplementationOptions()` y `getImplementationLayers()`, a los que llama el control `implementationswitcher`). El plugin vuelve a crear las capas de sus opciones, así que no se duplican. Las capas que la implementación de destino no admite se conservan y vuelven a estar disponibles al volver.
+- **API-REST**: `getAPIRest()` incluye como `layerId` la opción elegida en ese momento.
+- **Referencias al mapa**: al cambiar de implementación se crea un mapa nuevo con un plugin nuevo y el anterior se destruye. Si el código de la página guarda referencias al mapa o al plugin y las usa después del cambio, debe actualizarlas con el evento `IDEE.evt.IMPLEMENTATION_CHANGE` de `window`:
+
+```javascript
+window.addEventListener(IDEE.evt.IMPLEMENTATION_CHANGE, ({ detail }) => {
+  map = detail.map;
+  mp = map.getPlugins().find((plugin) => plugin.name === 'backimglayer');
+});
+```
+
+Limitaciones:
+
+- Si la opción elegida es la que se añade a partir de la capa base del mapa (parámetro `baseLayer` del mapa) y las opciones vienen de `ids`, `titles`, `previews` y `layers`, al cambiar de implementación se vuelve a la primera opción.
 
 # Eventos
 
@@ -318,6 +342,12 @@ npm start:ol
 npm start:cesium
 ```
 
+`test/dev.html` (`npm start`) carga el núcleo de API-IDEE desde el WAR desplegado en Tomcat (`http://localhost:8080/api-idee/`) y el plugin desde el código fuente. `test/prod.html` (`npm run test-build`) usa el núcleo de Tomcat y el plugin compilado en `dist/`.
+
+Los mapas de `test/test.js` y de `test/prod.html` incluyen el control `implementationswitcher` para cambiar a mano entre OpenLayers y Cesium. Al cambiar a Cesium, el núcleo 3D se carga desde Tomcat y el plugin desde `dist/backimglayer.cesium.min.js`, así que antes hay que compilarlo con `npm run build`.
+
+Las pruebas Playwright del plugin están en `test/playwright/ol` y `test/playwright/cesium` (`npm run test:playwright-ol`, `npm run test:playwright-cesium` o `npm run test:all`). Usan los bundles compilados del núcleo (`dist/`) y del plugin. Las pruebas comunes a las dos implementaciones están en `test/playwright/common`.
+
 ## 📂 Estructura del código / *Code scaffolding*
 
 ```any
@@ -328,6 +358,15 @@ npm start:cesium
 ├── webpack-config 📁       # Webpack configs
 └── ...
 ```
+
+### Fachada e implementaciones
+
+- `src/facade/js/backimglayer.js`: el plugin (opciones, botón, panel, ayuda y API-REST).
+- `src/facade/js/backimglayercontrol.js`: la vista (miniaturas, eventos y accesibilidad). Importa su implementación con el alias `impl/backimglayercontrol`, que webpack resuelve a `src/impl/ol/js` o a `src/impl/cesium/js`.
+- `src/facade/js/backgroundselection.js`: el modelo que elige, alterna y oculta las opciones y sustituye las capas de fondo del mapa. Solo usa la API de fachada del mapa, así que sirve para las dos implementaciones.
+- `src/facade/js/backgroundoptions.js`: la conversión entre los parámetros REST (`ids`, `titles`, `previews`, `layers`) y las opciones.
+- Las implementaciones OpenLayers y Cesium no necesitan código propio.
+
 ## 📌 Metodologías y pautas de desarrollo / *Methodologies and Guidelines*
 
 Metodologías y herramientas usadas en el proyecto para garantizar el Quality Assurance Code (QAC)

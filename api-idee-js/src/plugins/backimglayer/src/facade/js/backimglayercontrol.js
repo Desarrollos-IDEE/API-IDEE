@@ -2,27 +2,42 @@
  * @module IDEE/control/BackImgLayerControl
  */
 
+import BackImgLayerImplControl from 'impl/backimglayercontrol';
 import template from '../../templates/backimglayer';
 import { getValue } from './i18n/language';
+import { createRestOptions } from './backgroundoptions';
+import BackgroundSelection from './backgroundselection';
 
-/**
- * This parameter indicates the maximum base layers of plugin
- *
- * @type {number}
- * @const
- * @private
- */
-// const MAXIMUM_LAYERS = 5;
+const ACTIVE_CLASS = 'm-backimglayer-active';
 
 /**
  * @classdesc
- * Background layers selector api-idee control.
- * This control puts a set of layers in the background of the map.
+ * Background layers selector api-idee control (the plugin view). It shows the configured
+ * background options and delegates the layer switching to BackgroundSelection, which only uses
+ * the facade map API and therefore works with every implementation (OpenLayers, Cesium).
+ * Options whose layers cannot be created in the current implementation (for example MapLibre
+ * layers in Cesium) are shown disabled; if the initial option is one of them, the first available
+ * option is used.
+ *
+ * Public state kept for compatibility: `layers` (options), `flattedLayers` (all their layers),
+ * `activeLayer` (index of the last selected option) and `visible`.
  */
 export default class BackImgLayerControl extends IDEE.Control {
   /**
    * @constructor
    * @extends {IDEE.Control}
+   * @param {Object} options Control options.
+   * @param {IDEE.Map} options.map Map.
+   * @param {Boolean} options.visible Shows the selected option when the control is added.
+   * @param {Array<Object>} [options.layerOpts] Options { id, title, preview, layers }.
+   * @param {Number|null} options.layerId Initial option; null to use the map base layers.
+   * @param {String} options.ids Option ids separated by ','.
+   * @param {String} options.titles Option titles separated by ','.
+   * @param {String} options.previews Option previews separated by ','.
+   * @param {String} options.layers Option layers separated by ',' ('sumar' between stacked layers).
+   * @param {Boolean} options.empty Adds the "none" option.
+   * @param {Number} options.order Tab order.
+   * @param {Number} options.columnsNumber Number of columns of the previews.
    * @api stable
    */
   constructor({
@@ -38,55 +53,21 @@ export default class BackImgLayerControl extends IDEE.Control {
     order,
     columnsNumber,
   }) {
-    const impl = new IDEE.impl.Control();
-    super('BackImgLayer', impl);
-
-    map.getBaseLayers().forEach((layer) => {
-      layer.on(IDEE.evt.LOAD, map.removeLayers(layer));
-    });
-
-    this.layers = [];
-
-    if (layerOpts) {
-      this.layers = layerOpts;
-    } else {
-      const idsArray = ids.split(',');
-      const titlesArray = titles.split(',');
-      const previewArray = previews.split(',');
-      const layersArray = layers.split(',');
-
-      layersArray.forEach((baseLayer, idx) => {
-        let backgroundLayers = baseLayer.split('sumar');
-
-        backgroundLayers = backgroundLayers.map((urlLayer) => {
-          let aux = null;
-          if (/QUICK.*/.test(urlLayer)) {
-            aux = IDEE.getQuickLayers(urlLayer.replace('QUICK*', ''));
-          }
-          let apiIdeeLayer;
-          if (!IDEE.utils.isNullOrEmpty(aux)) {
-            apiIdeeLayer = aux;
-            if (typeof apiIdeeLayer === 'string') {
-              apiIdeeLayer = new IDEE.layer.WMTS(apiIdeeLayer);
-            }
-          } else {
-            apiIdeeLayer = new IDEE.layer.WMTS(urlLayer);
-          }
-          return apiIdeeLayer;
-        });
-
-        this.layers.push({
-          id: idsArray[idx],
-          title: titlesArray[idx],
-          preview: previewArray[idx],
-          layers: backgroundLayers,
-        });
-      });
+    if (IDEE.utils.isUndefined(BackImgLayerImplControl)
+      || (IDEE.utils.isObject(BackImgLayerImplControl)
+        && IDEE.utils.isNullOrEmpty(Object.keys(BackImgLayerImplControl)))) {
+      IDEE.exception(getValue('exception.impl'));
     }
+    const impl = new BackImgLayerImplControl();
+    super('BackImgLayer', impl);
+    impl.facadeControl = this;
 
-    this.flattedLayers = this.layers.reduce((current, next) => current.concat(next.layers), []);
-    this.activeLayer = -1;
-    /* this.idLayer saves active layer position on layers array */
+    this.selection_ = new BackgroundSelection(
+      map,
+      layerOpts || createRestOptions({
+        ids, titles, previews, layers,
+      }, map),
+    );
     this.idLayer = idLayer === null ? 0 : idLayer;
     this.visible = visible;
     this.empty = empty;
@@ -94,42 +75,16 @@ export default class BackImgLayerControl extends IDEE.Control {
     this.order = order;
 
     if (idLayer === null) {
-      this.selectRequestedBaseLayers_(map);
-    }
-  }
-
-  /**
-   * This function prepares the initial option from the layers received in the map
-   * "baseLayer" option.
-   *
-   * @private
-   * @function
-   * @param {IDEE.Map} map
-   */
-  selectRequestedBaseLayers_(map) {
-    const requested = map.getRequestedBaseLayers();
-    if (!IDEE.utils.isNull(requested)) {
-      if (requested.length === 0) {
+      const requested = this.selection_.addRequestedOption();
+      if (requested === -1) {
         this.idLayer = -1;
         this.visible = false;
-        return;
+      } else if (requested !== undefined) {
+        this.idLayer = requested;
       }
-      const restKey = (layers) => IDEE.utils
-        .getRestLayerResourceKey(layers.map((layer) => layer.getRestLayer()));
-      const key = restKey(requested);
-      let index = this.layers.findIndex(({ layers }) => {
-        return layers.length > 0 && restKey(layers) === key;
-      });
-      if (index < 0) {
-        const title = requested.map((layer) => layer.legend || layer.name).join(' + ');
-        index = this.layers.length;
-        this.layers.push({
-          id: 'baselayer', title, preview: '', layers: requested,
-        });
-        this.flattedLayers = this.flattedLayers.concat(requested);
-      }
-      this.idLayer = index;
     }
+    this.syncOptions_();
+    this.activeLayer = -1;
   }
 
   /**
@@ -141,7 +96,7 @@ export default class BackImgLayerControl extends IDEE.Control {
    * @api
    */
   getSelectedBaseLayers() {
-    return this.visible && this.activeLayer > -1 ? this.layers[this.activeLayer].layers : [];
+    return this.selection_.getSelectedBaseLayers();
   }
 
   /**
@@ -154,131 +109,124 @@ export default class BackImgLayerControl extends IDEE.Control {
    */
   createView(map) {
     this.map = map;
-    return new Promise((success, fail) => {
+    return new Promise((success) => {
       const html = IDEE.template.compileSync(template, {
         vars: {
-          layers: this.layers,
+          layers: this.layers.map((option, index) => ({
+            ...option,
+            unsupported: !this.selection_.isSupported(index),
+          })),
           columnsNumber: this.columnsNumber,
           empty: this.empty,
           translations: {
             headertitle: getValue('tooltip'),
             none: getValue('none'),
+            unsupported: getValue('unsupported'),
           },
         },
       });
       this.accessibilityTab(html);
       this.html = html;
       this.listen(html);
-      this.on(IDEE.evt.ADDED_TO_MAP, () => {
-        const visible = this.visible;
-        if (this.idLayer > -1) {
-          this.activeLayer = this.idLayer;
-          this.showBaseLayer({
-            currentTarget: {
-              parentElement: html,
-            },
-          }, this.layers[this.activeLayer], this.activeLayer);
-        }
-
-        if (visible === false) {
-          this.map.removeLayers(this.map.getBaseLayers());
-          this.html.querySelector('.m-backimglayer-active')?.classList.remove('m-backimglayer-active');
-          this.visible = false;
-        }
-
-        if (this.idLayer < 0) {
-          this.fire('backimglayer:activeChanges', [{ activeLayerId: -1 }]);
-        }
-      });
-
+      this.on(IDEE.evt.ADDED_TO_MAP, () => this.showInitialOption_(html));
       success(html);
     });
   }
 
+  showInitialOption_(html) {
+    const visible = this.visible;
+    const initial = this.idLayer > -1 ? this.selection_.firstSupported(this.idLayer) : -1;
+    this.selection_.removeLayers();
+    if (initial > -1) {
+      const event = { currentTarget: { parentElement: html } };
+      this.showBaseLayer(event, this.layers[initial], initial);
+    }
+    if (visible === false) {
+      this.selection_.deactivate();
+      this.html.querySelector(`.${ACTIVE_CLASS}`)?.classList.remove(ACTIVE_CLASS);
+      this.syncState_();
+    }
+    if (initial < 0) {
+      this.fire('backimglayer:activeChanges', [{ activeLayerId: -1 }]);
+    }
+  }
+
   /**
    * Method fire the click event on HTMLElement of *`empty layer`*
+   * @public
+   * @function
    * @param {HTMLElement} html
+   * @api
    */
   showEmptyLayer(html) {
-    const elem = html.querySelector('#backimglayer-previews div.m-backimglayer-active');
+    const elem = html.querySelector(`#backimglayer-previews div.${ACTIVE_CLASS}`);
     if (elem !== null) {
       elem.click();
     }
   }
 
   /**
-   * This function adds layer bound to the button clicked
+   * This function shows the option bound to the button clicked; if it is already active, it is
+   * hidden (and the "none" option is marked if it exists). Options that the current map
+   * implementation cannot load are ignored.
    *
    * @function
    * @public
    * @api
-   * @param {Event} e
-   * @param {} layersInfo
-   * @param {} i
+   * @param {Event} e Event of the option element (its parent contains every option).
+   * @param {Object} layersInfo Option { id, title, preview, layers }.
+   * @param {Number} i Index of the option.
    */
   showBaseLayer(e, layersInfo, i) {
-    this.removeLayers();
-    this.visible = false;
-    const { layers } = layersInfo;
-    const isActivated = e.currentTarget.parentElement
-      .querySelector(`#backimglayer-layer-${layersInfo.id}`)
-      .classList.contains('m-backimglayer-active');
-
-    layers.forEach((layer, index) => {
-      let sumIndex = index;
-      if (index !== 0) {
-        sumIndex += 16;
-      }
-
-      /* eslint-disable no-underscore-dangle */
-      if (layer.zindex_) {
-        layer.setZIndex(sumIndex);
-      }
-    });
-
-    e.currentTarget.parentElement.querySelectorAll('div[id^="backimglayer-layer-"]').forEach((imgContainer) => {
-      imgContainer.classList.remove('m-backimglayer-active');
-    });
-
-    if (!isActivated) {
-      this.visible = true;
-      this.activeLayer = i;
-      e.currentTarget.parentElement
-        .querySelector(`#backimglayer-layer-${layersInfo.id}`)
-        .classList.add('m-backimglayer-active');
-      // IDEE.proxy(false);
-      this.map.addLayers(layers);
-      // setTimeout(() => {
-      // IDEE.proxy(true);
-      /*
-        layers.forEach((l) => {
-          l.setVisible(true);
-        });
-        */
-      // }, 1000);
-    } else if (this.empty) {
-      e.currentTarget.parentElement
-        .querySelector('#backimglayer-layer-empty')
-        .classList.add('m-backimglayer-active');
-    }
-
+    if (!this.selection_.isSupported(i)) return;
+    this.selection_.toggle(i);
+    this.syncState_();
+    this.markActiveOption_(e.currentTarget.parentElement, layersInfo);
     this.fire('backimglayer:activeChanges', [{ activeLayerId: this.activeLayer }]);
   }
 
+  markActiveOption_(container, layersInfo) {
+    container.querySelectorAll('div[id^="backimglayer-layer-"]').forEach((option) => {
+      option.classList.remove(ACTIVE_CLASS);
+    });
+    if (this.visible) {
+      container.querySelector(`#backimglayer-layer-${layersInfo.id}`).classList.add(ACTIVE_CLASS);
+    } else if (this.empty) {
+      container.querySelector('#backimglayer-layer-empty').classList.add(ACTIVE_CLASS);
+    }
+  }
+
+  syncOptions_() {
+    this.layers = this.selection_.getOptions();
+    this.flattedLayers = this.selection_.getLayers();
+  }
+
+  syncState_() {
+    this.activeLayer = this.selection_.getActive();
+    this.visible = this.selection_.isVisible();
+  }
+
   /**
-   * This function removes this.layers from Map.
+   * This function indicates whether an option was added from the map "baseLayer" option because
+   * it did not match any configured option.
+   * @function
+   * @public
+   * @param {Number} index Index of the option.
+   * @returns {Boolean} True for the option added from the map base layers.
+   * @api
+   */
+  isRequestedOption(index) {
+    return this.selection_.isRequested(index);
+  }
+
+  /**
+   * This function removes the layers of every option and the map base layers.
    * @function
    * @public
    * @api
    */
   removeLayers() {
-    try {
-      this.map.removeLayers(this.flattedLayers);
-    } catch (err) { /* Continue */ }
-
-    try {
-      this.map.removeLayers(this.map.getBaseLayers());
-    } catch (err) { /* Continue */ }
+    this.selection_.removeLayers();
   }
 
   /**
@@ -289,7 +237,6 @@ export default class BackImgLayerControl extends IDEE.Control {
    * @api
    */
   listen(html) {
-    // eslint-disable-next-line no-param-reassign
     html.querySelectorAll('div[id^="backimglayer-layer-"]').forEach((b, i) => {
       if (b.id === 'backimglayer-layer-empty') {
         b.addEventListener('click', this.showEmptyLayer.bind(this, html));

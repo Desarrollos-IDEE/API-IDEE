@@ -14,6 +14,7 @@
                 <title>Visor base</title>
                 <link type="text/css" rel="stylesheet" href="assets/css/apiidee.ol.min.css">
                 <link href="plugins/vectorsmanagement/vectorsmanagement.ol.min.css" rel="stylesheet" />
+                <link href="plugins/layerswitcher/layerswitcher.ol.min.css" rel="stylesheet" />
                 <link href="plugins/sharemap/sharemap.ol.min.css" rel="stylesheet" />
                 </link>
                 <% Map<String, String[]> parameterMap = request.getParameterMap();
@@ -159,6 +160,7 @@
                 <script type="text/javascript" src="js/apiidee.ol.min.js"></script>
                 <script type="text/javascript" src="js/configuration.js"></script>
                 <script type="text/javascript" src="plugins/vectorsmanagement/vectorsmanagement.ol.min.js"></script>
+                <script type="text/javascript" src="plugins/layerswitcher/layerswitcher.ol.min.js"></script>
                 <script type="text/javascript" src="plugins/sharemap/sharemap.ol.min.js"></script>
                 <% String[] jsfiles=PluginsManager.getJSFiles(parameterMap); for (int i=0; i < jsfiles.length; i++) {
                     String jsfile=jsfiles[i]; %>
@@ -169,12 +171,21 @@
                             const urlParams = new URLSearchParams(window.location.search);
                             IDEE.language.setLang(urlParams.get('language') || 'es');
 
-                            const map = IDEE.map({
+                            let map = IDEE.map({
                                 container: 'mapjs',
-                                controls: ['rotate']
+                                controls: ['rotate', 'implementationswitcher']
                             });
+                            window.map = map;
+                            map.addPlugin(new IDEE.plugin.Layerswitcher({ collapsed: true, position: 'TL' }));
                             let mp, collapsed, collapsible;
                             create({});
+
+                            window.addEventListener('idee:implementationchange', ({ detail }) => {
+                                map = detail.map;
+                                window.map = map;
+                                mp = map.getPlugins().find((plugin) => plugin.name === 'vectorsmanagement');
+                                window.mp = mp;
+                            });
                             const selectPosicion = document.getElementById('selectPosicion');
                             const inputTooltip = document.getElementById('inputTooltip');
                             const selectCollapsed = document.getElementById('selectCollapsed');
@@ -273,6 +284,7 @@
 
                             function create(propiedades) {
                                 mp = new IDEE.plugin.VectorsManagement(propiedades);
+                                window.mp = mp;
                                 map.addPlugin(mp);
                             }
 

@@ -93,10 +93,10 @@ const createLayer = (page, type) => page.evaluate(({ layerType, host }) => {
       url: `${host}/ogc/collections/`, name: 'puntos', legend: 'OGC API',
     }),
     GenericVector: () => {
-      const source = new window.Cesium.CustomDataSource('generica');
+      const source = new Cesium.CustomDataSource('generica');
       source.entities.add({
         id: 'g1',
-        position: window.Cesium.Cartesian3.fromDegrees(-3.7, 40.4),
+        position: Cesium.Cartesian3.fromDegrees(-3.7, 40.4),
         point: { pixelSize: 8 },
       });
       return new IDEE.layer.GenericVector({ name: 'generica', legend: 'Genérica' }, {}, source);
@@ -141,6 +141,22 @@ test.describe('Capas vectoriales y 3D en Cesium', () => {
       await expect.poll(async () => (await dataSourceState(page)).inViewer, WAIT).toBe(true);
       await expect.poll(() => page.evaluate(() => window.layer.getFeatures().length), WAIT)
         .toBeGreaterThan(0);
+      if (type !== 'GenericVector') {
+        expect(await page.evaluate(() => window.layer.getFeatures()
+          .every((feature) => !feature.getStyle()))).toBe(true);
+      }
+      if (type === 'KML') {
+        const pointGraphics = () => page.evaluate(() => {
+          const entity = window.layer.getFeatures()
+            .find((feature) => feature.getGeometry().type === 'Point').getImpl().getFeature();
+          return { point: !!entity.point, billboard: !!entity.billboard };
+        });
+        expect(await pointGraphics()).toEqual({ point: false, billboard: true });
+        await page.evaluate(() => window.layer.getFeatures()
+          .find((feature) => feature.getGeometry().type === 'Point')
+          .setStyle(new IDEE.style.Generic({ point: { radius: 6, fill: { color: '#ff0000' } } })));
+        await expect.poll(pointGraphics, WAIT).toEqual({ point: true, billboard: false });
+      }
 
       await page.evaluate(() => window.layer.setVisible(false));
       expect(await dataSourceState(page)).toMatchObject({ show: false, visible: false });
@@ -188,6 +204,53 @@ test.describe('Capas vectoriales y 3D en Cesium', () => {
       expect((await dataSourceState(page)).inViewer).toBe(false);
       expect(await page.evaluate(() => window.map.getLayers().includes(window.layer))).toBe(false);
     });
+  });
+
+  test('Filtros: las entidades que se cargan (GPX) o se añaden (Vector y KML) con un filtro activo lo respetan', async ({ page }) => {
+    const entityCount = (name) => page.evaluate((layerName) => window.map.getLayers()
+      .find((layer) => layer.name === layerName).getImpl().getLayer().entities.values.length, name);
+    const loaded = (name) => page.evaluate((layerName) => window.map.getLayers()
+      .find((layer) => layer.name === layerName)?.getFeatures(true).length ?? 0, name);
+    await page.evaluate(() => {
+      window.hidden = new IDEE.filter.Function((feature) => feature.getAttribute('mostrar') === true);
+      window.filtered = [
+        new IDEE.layer.Vector({ name: 'vector', legend: 'Vector' }),
+        new IDEE.layer.GPX({ name: 'gpx', url: '/test/development/CP-0002-layers/fixtures/CP-035.gpx' }),
+        new IDEE.layer.KML({ name: 'kml', url: '/test/playwright/fixtures/kmz/basic.kml', extract: false }),
+      ];
+      window.filtered[0].setFilter(window.hidden);
+      window.filtered[1].setFilter(window.hidden);
+      window.map.addLayers(window.filtered);
+    });
+    await expect.poll(() => loaded('gpx'), WAIT).toBeGreaterThan(0);
+    await expect.poll(() => loaded('kml'), WAIT).toBeGreaterThan(0);
+    expect(await entityCount('gpx')).toBe(0);
+    const kmlFeatures = await loaded('kml');
+    await page.evaluate(() => {
+      const [vector, , kml] = window.filtered;
+      kml.setFilter(window.hidden);
+      const features = (prefix) => [
+        new IDEE.Feature(`${prefix}_oculta`, {
+          type: 'Feature', geometry: { type: 'Point', coordinates: [-3.7, 40.4] }, properties: { mostrar: false },
+        }),
+        new IDEE.Feature(`${prefix}_visible`, {
+          type: 'Feature', geometry: { type: 'Point', coordinates: [-3.6, 40.5] }, properties: { mostrar: true },
+        }),
+      ];
+      vector.addFeatures(features('v'));
+      kml.addFeatures(features('k'));
+    });
+    await expect.poll(() => loaded('vector'), WAIT).toBe(2);
+    await expect.poll(() => loaded('kml'), WAIT).toBe(kmlFeatures + 2);
+    await expect.poll(() => entityCount('vector'), WAIT).toBe(1);
+    await expect.poll(() => entityCount('kml'), WAIT).toBe(1);
+    expect(await page.evaluate(() => window.filtered.map((layer) => layer.getFeatures().length)))
+      .toEqual([1, 0, 1]);
+
+    await page.evaluate(() => window.filtered.forEach((layer) => layer.setFilter(null)));
+    await expect.poll(() => entityCount('vector'), WAIT).toBe(2);
+    expect(await entityCount('gpx')).toBeGreaterThan(0);
+    expect(await entityCount('kml')).toBeGreaterThan(1);
   });
 
   test('Tiles3D: alta, estilo, opacidad, rango de zoom, visibilidad, extensión y baja', async ({ page }) => {
@@ -295,8 +358,8 @@ test.describe('Capas vectoriales y 3D en Cesium', () => {
     // Los nombres de clase están minificados: se compara con las clases de Cesium
     const provider = () => page.evaluate(() => {
       const { terrainProvider } = window.map.getMapImpl();
-      if (terrainProvider instanceof window.Cesium.CesiumTerrainProvider) return 'CesiumTerrainProvider';
-      if (terrainProvider instanceof window.Cesium.EllipsoidTerrainProvider) return 'EllipsoidTerrainProvider';
+      if (terrainProvider instanceof Cesium.CesiumTerrainProvider) return 'CesiumTerrainProvider';
+      if (terrainProvider instanceof Cesium.EllipsoidTerrainProvider) return 'EllipsoidTerrainProvider';
       return 'otro';
     });
     expect(await provider()).toBe('CesiumTerrainProvider');
@@ -334,14 +397,13 @@ test.describe('Capas vectoriales y 3D en Cesium', () => {
     const label = () => page.evaluate(() => {
       const entity = window.layer.getFeatures()[0]?.getImpl().getFeature();
       if (!entity?.label) return null;
-      const time = window.Cesium.JulianDate.now();
+      const time = Cesium.JulianDate.now();
       const value = (property) => property?.getValue(time);
-      const { VerticalOrigin, HorizontalOrigin } = window.Cesium;
       return {
         text: value(entity.label.text),
         depth: value(entity.label.disableDepthTestDistance),
-        vertical: value(entity.label.verticalOrigin) === VerticalOrigin.BASELINE,
-        horizontal: value(entity.label.horizontalOrigin) === HorizontalOrigin.RIGHT,
+        vertical: value(entity.label.verticalOrigin) === Cesium.VerticalOrigin.BASELINE,
+        horizontal: value(entity.label.horizontalOrigin) === Cesium.HorizontalOrigin.RIGHT,
         far: value(entity.label.distanceDisplayCondition)?.far,
         nearScale: value(entity.label.scaleByDistance)?.nearValue,
       };
@@ -357,7 +419,7 @@ test.describe('Capas vectoriales y 3D en Cesium', () => {
     const outline = () => page.evaluate(() => {
       const entity = window.layer.getFeatures()[0]?.getImpl().getFeature();
       if (!entity) return null;
-      const time = window.Cesium.JulianDate.now();
+      const time = Cesium.JulianDate.now();
       const line = entity.polyline;
       return {
         line: !!line,
@@ -371,6 +433,20 @@ test.describe('Capas vectoriales y 3D en Cesium', () => {
     await expect.poll(outline, WAIT).toEqual({
       line: true, ground: true, width: 3, color: '#ff0000', polygonOutline: false, type: 'Polygon',
     });
+    const ownStyle = () => page.evaluate(() => !!window.layer.getFeatures()[0].getStyle());
+    expect(await ownStyle()).toBe(false);
+    await page.evaluate(() => window.layer.getFeatures()[0].setStyle(new IDEE.style.Generic({
+      polygon: { fill: { color: '#0000ff', opacity: '0.5' }, stroke: { color: '#ffff00', width: '2' } },
+    })));
+    await expect.poll(outline, WAIT).toMatchObject({ width: 2, color: '#ffff00' });
+    await page.evaluate(() => window.layer.setStyle(new IDEE.style.Generic({
+      polygon: { fill: { color: '#00ff00', opacity: 0.5 }, stroke: { color: '#ff00ff', width: 3 } },
+    })));
+    await page.evaluate(() => new Promise((resolve) => { setTimeout(resolve, 500); }));
+    expect(await outline()).toMatchObject({ width: 2, color: '#ffff00' });
+    await page.evaluate(() => window.layer.getFeatures()[0].clearStyle());
+    await expect.poll(outline, WAIT).toMatchObject({ width: 3, color: '#ff00ff' });
+    expect(await ownStyle()).toBe(false);
     await page.evaluate(() => window.layer.setStyle(new IDEE.style.Generic({
       polygon: {
         fill: { color: '#00ff00', opacity: 0.5 },
@@ -416,19 +492,21 @@ test.describe('Capas vectoriales y 3D en Cesium', () => {
       window.layer = new IDEE.layer.GeoJSON({ name: 'lineas3857', source: data });
       window.map.addLayers(window.layer);
     }, source);
-    await expect.poll(() => page.evaluate(() => window.layer.getFeatures().length), WAIT).toBe(3);
+    await expect.poll(() => page.evaluate(() => window.layer.getFeatures().length), WAIT).toBe(2);
 
     const features = await page.evaluate(() => window.layer.getFeatures()
       .map((feature) => [feature.getId(), feature.getGeometry()]));
-    expect(features.map(([id]) => id)).toEqual(['l1', 'm1', 'm1_2']);
-    features.forEach(([, geometry]) => {
-      expect(geometry.type).toBe('LineString');
-      expect(geometry.coordinates).toHaveLength(2);
-      geometry.coordinates.forEach(([lon, lat], index) => {
+    expect(features.map(([id, geometry]) => [id, geometry.type]))
+      .toEqual([['l1', 'LineString'], ['m1', 'MultiLineString']]);
+    const [[, single], [, multi]] = features;
+    [single.coordinates, ...multi.coordinates].forEach((coordinates) => {
+      expect(coordinates).toHaveLength(2);
+      coordinates.forEach(([lon, lat], index) => {
         expect(lon).toBeCloseTo(line[index][0], 5);
         expect(lat).toBeCloseTo(line[index][1], 5);
       });
     });
+    expect(multi.coordinates).toHaveLength(2);
 
     const elevated = {
       type: 'FeatureCollection',
@@ -466,14 +544,13 @@ test.describe('Capas vectoriales y 3D en Cesium', () => {
       window.map.addLayers(window.elevated);
     }, elevated);
     const placed = () => page.evaluate(() => {
-      const { Cartographic, HeightReference, JulianDate } = window.Cesium;
-      const time = JulianDate.now();
+      const time = Cesium.JulianDate.now();
       const entities = Object.fromEntries(window.elevated.getFeatures()
         .map((feature) => [feature.getId(), feature.getImpl().getFeature()]));
       if (!entities.z || !entities.l || !entities.a) return null;
-      const height = (position) => Math.round(Cartographic.fromCartesian(position).height);
-      const reference = (value) => Object.keys(HeightReference)
-        .find((key) => HeightReference[key] === value);
+      const height = (position) => Math.round(Cesium.Cartographic.fromCartesian(position).height);
+      const reference = (value) => Object.keys(Cesium.HeightReference)
+        .find((key) => Cesium.HeightReference[key] === value);
       return {
         point: [height(entities.z.position.getValue(time)),
           reference(entities.z.point.heightReference?.getValue(time))],
@@ -513,6 +590,23 @@ test.describe('Capas vectoriales y 3D en Cesium', () => {
       polygon: [undefined, undefined],
       geometryZ: 100,
     });
+    await page.evaluate(() => window.layer.setStyle(new IDEE.style.Generic({
+      line: {
+        fill: { color: '#00ff00', opacity: '0.5' },
+        stroke: { color: '#0000ff', width: '4', opacity: '1' },
+      },
+    })));
+    const lineStyle = () => page.evaluate(() => {
+      const time = Cesium.JulianDate.now();
+      const { polyline } = window.layer.getFeatures()[0].getImpl().getFeature();
+      const material = polyline.material.getValue(time);
+      return {
+        width: polyline.width.getValue(time),
+        color: material.color.toCssHexString(),
+        outline: material.outlineColor.toCssHexString(),
+      };
+    });
+    await expect.poll(lineStyle, WAIT).toEqual({ width: 4, color: '#00ff0080', outline: '#0000ff' });
     expect(errors).toEqual([]);
   });
 
@@ -527,7 +621,7 @@ test.describe('Capas vectoriales y 3D en Cesium', () => {
     const fill = () => page.evaluate(() => {
       const entity = window.layer.getFeatures()[0]?.getImpl().getFeature();
       return entity
-        ? entity.polygon.material.color.getValue(window.Cesium.JulianDate.now()).toCssHexString()
+        ? entity.polygon.material.color.getValue(Cesium.JulianDate.now()).toCssHexString()
         : null;
     });
     await expect.poll(fill, WAIT).not.toBeNull();
@@ -550,15 +644,15 @@ test.describe('Capas vectoriales y 3D en Cesium', () => {
     const point = () => page.evaluate(() => {
       const entity = window.points.getFeatures()[0]?.getImpl().getFeature();
       if (!entity?.point) return null;
-      const time = window.Cesium.JulianDate.now();
-      const { Cartesian3, VerticalOrigin } = window.Cesium;
+      const time = Cesium.JulianDate.now();
       return {
         pixelSize: entity.point.pixelSize?.getValue(time),
         text: entity.label?.text?.getValue(time),
         labelDepth: entity.label?.disableDepthTestDistance?.getValue(time),
-        labelCentered: entity.label?.verticalOrigin?.getValue(time) === VerticalOrigin.CENTER,
-        iconNorth: entity.billboard ? Cartesian3
-          .equals(entity.billboard.alignedAxis.getValue(time), Cartesian3.UNIT_Z) : null,
+        labelCentered: entity.label?.verticalOrigin?.getValue(time)
+          === Cesium.VerticalOrigin.CENTER,
+        iconNorth: entity.billboard ? Cesium.Cartesian3
+          .equals(entity.billboard.alignedAxis.getValue(time), Cesium.Cartesian3.UNIT_Z) : null,
         iconRotation: entity.billboard?.rotation?.getValue(time) ?? null,
         iconDepth: entity.billboard?.disableDepthTestDistance?.getValue(time) ?? null,
       };
@@ -634,7 +728,7 @@ test.describe('Capas vectoriales y 3D en Cesium', () => {
       }));
     }, source);
     const state = () => page.evaluate(() => {
-      const time = window.Cesium.JulianDate.now();
+      const time = Cesium.JulianDate.now();
       const entity = (layer, index = 0) => layer.getFeatures()[index]?.getImpl().getFeature();
       const heat = [0, 1].map((index) => entity(window.heat, index)?.point?.color?.getValue(time));
       const chart = entity(window.chart);
