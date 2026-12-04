@@ -82,13 +82,19 @@ export async function openLocalDataIDEE(page, mode = 'local', editingLimits = {}
 
 /**
  * Editor de una colección DataIDEE local:todos_los_tipos, con todos los tipos de campo. El
- * servicio lo simula el test con page.route antes de abrirla. Espera a que la capa cargue
- * sus 3 entidades.
+ * servicio lo simula el test con page.route antes de abrirla. Si la página ya está abierta,
+ * destruye el editor anterior y monta uno nuevo en ella sin volver a cargarla. Espera a que la
+ * capa cargue sus 3 entidades.
  * @param {Page} page Página de Playwright.
  */
 export async function openAllTypes(page) {
-  await page.goto(PAGE, { waitUntil: 'domcontentloaded' });
+  if (!page.url().endsWith(PAGE)) await page.goto(PAGE, { waitUntil: 'domcontentloaded' });
   await page.evaluate(() => {
+    const previous = window.allTypesEditor;
+    if (previous) {
+      previous.map.removePlugins(previous.map.getPlugins());
+      previous.map.destroy();
+    }
     IDEE.config('terrain', { ...IDEE.config.terrain, default: '' });
     IDEE.config('baseLayer', []);
     IDEE.config('MIN_ZOOM', '');

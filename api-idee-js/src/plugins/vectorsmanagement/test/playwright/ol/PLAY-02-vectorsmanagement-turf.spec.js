@@ -150,6 +150,7 @@ test.describe('VectorsManagement Turf: operaciones entre capas', () => {
     pageErrors = [];
     page.on('pageerror', (error) => pageErrors.push(error.message));
     await page.goto(PAGE, { waitUntil: 'domcontentloaded' });
+    await page.addStyleTag({ content: '.m-toasts-container { pointer-events: none; }' });
     await page.evaluate(() => {
       window.map = IDEE.map({ container: 'mapjs' });
       window.mp = new IDEE.plugin.VectorsManagement({ collapsed: false });
