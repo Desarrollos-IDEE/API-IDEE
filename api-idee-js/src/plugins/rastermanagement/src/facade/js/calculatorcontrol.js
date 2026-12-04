@@ -442,7 +442,8 @@ export default class CalculatorControl {
       name: safeName,
       legend: outputName,
     }, {
-      normalize: true,
+      convertToRGB: false,
+      nodata: 0,
     });
     this.parentControl_.map.addLayers(newLayer);
     this.parentControl_.refreshLayers();
