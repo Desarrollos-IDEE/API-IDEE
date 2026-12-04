@@ -50,3 +50,12 @@ div[id^="backimglayer-layer-"]>span {
 .m-backimglayer-active>span {
     font-weight: var(--idee-font-weight-bold);
 }
+
+div[id^="backimglayer-layer-"].m-backimglayer-unsupported {
+    cursor: not-allowed;
+    opacity: 0.5;
+}
+
+div[id^="backimglayer-layer-"].m-backimglayer-unsupported:hover {
+    border: 2px solid #ccc;
+}

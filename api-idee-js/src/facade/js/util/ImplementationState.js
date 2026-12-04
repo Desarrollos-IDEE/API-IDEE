@@ -17,10 +17,14 @@ import {
 import Style from '../style/Style';
 import StyleFeature from '../style/Feature';
 import Section from '../layer/Section';
+import Layer from '../layer/Layer';
 import { isObject, isString, reproject } from './Utils';
 
 /** Clave con la que se guarda un estilo serializado dentro de los parámetros. */
 const STYLE_KEY = '__ideeStyle';
+
+/** Clave con la que se guarda una capa dentro de las opciones de un plugin. */
+const LAYER_KEY = '__ideeLayer';
 
 /** Capas internas del mapa o de sus controles: las vuelve a crear quien las usa. */
 const INTERNAL_LAYERS = ['__draw__', 'selectLayer', '__timeline_empty_layer__'];
@@ -85,9 +89,10 @@ const isBinary = (value) => value instanceof Blob || value instanceof ArrayBuffe
 /**
  * Copia de datos planos: los estilos se serializan y se descartan las instancias de clases
  * (capas, objetos de OpenLayers o Cesium). Las funciones se conservan salvo en las opciones
- * del motor (`keepFunctions` falso), donde suelen depender de él.
+ * del motor (`keepFunctions` falso), donde suelen depender de él. Con `keepLayers` las capas
+ * se guardan con su captura para recrearlas en el núcleo de destino.
  */
-const toPlain = (value, keepFunctions = true, depth = 0) => {
+const toPlain = (value, keepFunctions = true, depth = 0, keepLayers = false) => {
   if (value === null || value === undefined) return value;
   if (depth > MAX_DEPTH) return DROP;
   if (typeof value === 'function') return keepFunctions ? value : DROP;
@@ -100,27 +105,46 @@ const toPlain = (value, keepFunctions = true, depth = 0) => {
     }
   }
   if (isBinary(value)) return value;
+  if (keepLayers && value instanceof Layer) {
+    // eslint-disable-next-line no-use-before-define
+    const entry = attempt(() => captureLayer(value), DROP);
+    return entry === DROP ? DROP : { [LAYER_KEY]: entry };
+  }
   if (Array.isArray(value)) {
-    return value.map((item) => toPlain(item, keepFunctions, depth + 1))
+    return value.map((item) => toPlain(item, keepFunctions, depth + 1, keepLayers))
       .filter((item) => item !== DROP);
   }
   if (!isPlainObject(value)) return DROP;
   return Object.entries(value).reduce((plain, [key, item]) => {
-    const copy = toPlain(item, keepFunctions, depth + 1);
+    const copy = toPlain(item, keepFunctions, depth + 1, keepLayers);
     // eslint-disable-next-line no-param-reassign
     if (copy !== DROP) plain[key] = copy;
     return plain;
   }, {});
 };
 
-/** Inversa de toPlain: los estilos serializados vuelven a ser estilos del núcleo actual. */
-const fromPlain = (value) => {
-  if (Array.isArray(value)) return value.map(fromPlain);
+/**
+ * Indica si un valor es una capa guardada con `toPlain(..., keepLayers)` que no se ha recreado.
+ *
+ * @function
+ * @param {*} value Valor.
+ * @returns {Boolean} Verdadero si es una capa guardada.
+ * @public
+ */
+export const isLayerReference = (value) => isPlainObject(value) && isPlainObject(value[LAYER_KEY]);
+
+/**
+ * Inversa de toPlain: los estilos serializados vuelven a ser estilos del núcleo actual y, con
+ * `reviveLayer`, las capas guardadas vuelven a ser capas.
+ */
+const fromPlain = (value, reviveLayer) => {
+  if (Array.isArray(value)) return value.map((item) => fromPlain(item, reviveLayer));
   if (isPlainObject(value)) {
     if (isString(value[STYLE_KEY])) return Style.deserialize(value[STYLE_KEY]);
+    if (typeof reviveLayer === 'function' && isLayerReference(value)) return reviveLayer(value);
     return Object.entries(value).reduce((copy, [key, item]) => {
       // eslint-disable-next-line no-param-reassign
-      copy[key] = fromPlain(item);
+      copy[key] = fromPlain(item, reviveLayer);
       return copy;
     }, {});
   }
@@ -580,8 +604,12 @@ export const captureState = (map) => {
   const geopackages = map.geopackages || [];
   const geopackageLayers = geopackages
     .flatMap((geopackage) => attempt(() => geopackage.getLayers(), []));
+  const ownerLayers = [...map.getPlugins(), ...map.getControls()]
+    .filter((owner) => typeof owner.getImplementationLayers === 'function')
+    .flatMap((owner) => attempt(() => owner.getImplementationLayers(), []) || []);
   const layers = map.getLayers()
     .filter((layer) => !isInternalLayer(layer)
+      && !ownerLayers.includes(layer)
       && !geopackageLayers.includes(layer)
       && !attempt(() => layer.getSection(), null)
       && !(typeof layer.getWMCParent === 'function' && attempt(() => layer.getWMCParent(), null)))
@@ -592,15 +620,22 @@ export const captureState = (map) => {
     .filter((value) => typeof value === 'function' && value.NAME)
     .map((value) => value.NAME);
   const pluginControls = map.getPlugins().flatMap((plugin) => plugin.controls || []);
+  const captureOptions = (owner) => {
+    const ownOptions = typeof owner.getImplementationOptions === 'function';
+    const options = ownOptions
+      ? attempt(() => owner.getImplementationOptions(), owner.options)
+      : owner.options;
+    return toPlain(options || {}, true, 0, ownOptions);
+  };
   const controls = map.getControls()
     .filter((control) => !control.parentPlugin && !pluginControls.includes(control)
       && coreControls.includes(control.name))
-    .map((control) => ({ name: control.name, options: toPlain(control.options || {}) }));
+    .map((control) => ({ name: control.name, options: captureOptions(control) }));
   const plugins = map.getPlugins().map((plugin) => ({
     key: getClassKey(window.IDEE.plugin, plugin)
       || getClassKey(window.M && window.M.plugin, plugin),
     name: plugin.name,
-    options: toPlain(plugin.options || {}),
+    options: captureOptions(plugin),
   }));
 
   // Lo aparcado en cambios anteriores se suma, sin repetir lo que ya está en el mapa
@@ -789,6 +824,13 @@ export const restoreState = (state, container) => {
     attempt(() => layer.setVisible(layerState.visible !== false));
   });
 
+  const reviveLayer = (reference) => attempt(() => {
+    const entry = reference[LAYER_KEY];
+    const layer = buildLayer(entry);
+    applyLayerState(layer, entry.state || {}, false);
+    return layer;
+  }, reference);
+
   state.controls.forEach((entry) => {
     const ControlClass = Object.values(IDEE.control || {})
       .find((value) => typeof value === 'function' && value.NAME === entry.name);
@@ -798,7 +840,7 @@ export const restoreState = (state, container) => {
     }
     if (map.hasControl(entry.name)) return;
     try {
-      map.addControls(new ControlClass(fromPlain(entry.options)));
+      map.addControls(new ControlClass(fromPlain(entry.options, reviveLayer)));
     } catch (error) {
       parked.controls.push(entry);
     }
@@ -812,7 +854,7 @@ export const restoreState = (state, container) => {
     }
     let plugin;
     try {
-      plugin = new PluginClass(fromPlain(entry.options));
+      plugin = new PluginClass(fromPlain(entry.options, reviveLayer));
       map.addPlugin(plugin);
     } catch (error) {
       // eslint-disable-next-line no-console

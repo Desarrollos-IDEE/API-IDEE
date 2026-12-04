@@ -1,7 +1,11 @@
 <div id="plugin-panel-content-backimglayer" class="m-plugin-panel-content" aria-label="Plugin backimglayer" role="menuitem">
     <div id="backimglayer-previews" style="--columns-number: {{columnsNumber}}">
         {{#each layers}}
+        {{#if this.unsupported}}
+        <div id="backimglayer-layer-{{this.id}}" class="m-backimglayer-unsupported" title="{{../translations.unsupported}}" role="button" tabindex="0" aria-disabled="true" aria-label="{{this.title}}. {{../translations.unsupported}}">
+        {{else}}
         <div id="backimglayer-layer-{{this.id}}" title="{{this.title}}" role="button" tabindex="0" aria-label="{{this.title}}">
+        {{/if}}
             {{#if this.preview}}
             <img src="{{this.preview}}" alt="{{this.title}}" tabindex="-1" />
             {{else}}

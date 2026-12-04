@@ -206,6 +206,53 @@ test.describe('Capas vectoriales y 3D en Cesium', () => {
     });
   });
 
+  test('Filtros: las entidades que se cargan (GPX) o se añaden (Vector y KML) con un filtro activo lo respetan', async ({ page }) => {
+    const entityCount = (name) => page.evaluate((layerName) => window.map.getLayers()
+      .find((layer) => layer.name === layerName).getImpl().getLayer().entities.values.length, name);
+    const loaded = (name) => page.evaluate((layerName) => window.map.getLayers()
+      .find((layer) => layer.name === layerName)?.getFeatures(true).length ?? 0, name);
+    await page.evaluate(() => {
+      window.hidden = new IDEE.filter.Function((feature) => feature.getAttribute('mostrar') === true);
+      window.filtered = [
+        new IDEE.layer.Vector({ name: 'vector', legend: 'Vector' }),
+        new IDEE.layer.GPX({ name: 'gpx', url: '/test/development/CP-0002-layers/fixtures/CP-035.gpx' }),
+        new IDEE.layer.KML({ name: 'kml', url: '/test/playwright/fixtures/kmz/basic.kml', extract: false }),
+      ];
+      window.filtered[0].setFilter(window.hidden);
+      window.filtered[1].setFilter(window.hidden);
+      window.map.addLayers(window.filtered);
+    });
+    await expect.poll(() => loaded('gpx'), WAIT).toBeGreaterThan(0);
+    await expect.poll(() => loaded('kml'), WAIT).toBeGreaterThan(0);
+    expect(await entityCount('gpx')).toBe(0);
+    const kmlFeatures = await loaded('kml');
+    await page.evaluate(() => {
+      const [vector, , kml] = window.filtered;
+      kml.setFilter(window.hidden);
+      const features = (prefix) => [
+        new IDEE.Feature(`${prefix}_oculta`, {
+          type: 'Feature', geometry: { type: 'Point', coordinates: [-3.7, 40.4] }, properties: { mostrar: false },
+        }),
+        new IDEE.Feature(`${prefix}_visible`, {
+          type: 'Feature', geometry: { type: 'Point', coordinates: [-3.6, 40.5] }, properties: { mostrar: true },
+        }),
+      ];
+      vector.addFeatures(features('v'));
+      kml.addFeatures(features('k'));
+    });
+    await expect.poll(() => loaded('vector'), WAIT).toBe(2);
+    await expect.poll(() => loaded('kml'), WAIT).toBe(kmlFeatures + 2);
+    await expect.poll(() => entityCount('vector'), WAIT).toBe(1);
+    await expect.poll(() => entityCount('kml'), WAIT).toBe(1);
+    expect(await page.evaluate(() => window.filtered.map((layer) => layer.getFeatures().length)))
+      .toEqual([1, 0, 1]);
+
+    await page.evaluate(() => window.filtered.forEach((layer) => layer.setFilter(null)));
+    await expect.poll(() => entityCount('vector'), WAIT).toBe(2);
+    expect(await entityCount('gpx')).toBeGreaterThan(0);
+    expect(await entityCount('kml')).toBeGreaterThan(1);
+  });
+
   test('Tiles3D: alta, estilo, opacidad, rango de zoom, visibilidad, extensión y baja', async ({ page }) => {
     const styleBeforeLoad = await page.evaluate((host) => {
       window.events = [];
