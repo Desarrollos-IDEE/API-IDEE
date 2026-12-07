@@ -1,7 +1,6 @@
 /**
  * @module IDEE/impl/control/Attributions
  */
-import DoubleClickZoom from 'ol/interaction/DoubleClickZoom';
 import { unByKey } from 'ol/Observable';
 import { isFunction } from 'IDEE/util/Utils';
 import Control from './Control';
@@ -28,10 +27,6 @@ const flattenLayers = (layers) => layers.flatMap((layer) => [layer,
  * visibles en el mapa. Permite al usuario acceder a información adicional sobre
  * las fuentes de datos cartográficos.
  *
- * @property {IDEE.Map} [map_] Referencia al mapa de fachada.
- * @property {ol.interaction.DoubleClickZoom} [dblClickInteraction_] Referencia a la interacción
- * de doble clic para zoom.
- *
  * @api
  * @extends {module:IDEE/impl/control/Control}
  */
@@ -45,12 +40,6 @@ class Attributions extends Control {
    */
   constructor(options = {}) {
     super(options);
-    /**
-     * Map of the plugin
-     * @private
-     * @type {IDEE.Map}
-     */
-    this.map_ = null;
 
     /**
      * Claves de los eventos registrados en el mapa OpenLayers.
@@ -72,29 +61,6 @@ class Attributions extends Control {
      * @type {WeakMap<ol.layer.Base, IDEE.layer.Layer>}
      */
     this.facadeLayers_ = new WeakMap();
-  }
-
-  /**
-   * Este método agrega el control al mapa.
-   *
-   * @public
-   * @function
-   * @param {IDEE.Map} map Mapa.
-   * @param {function} template Plantilla del control.
-   * @api stable
-   */
-  addTo(map, element) {
-    const olMap = map.getMapImpl();
-    olMap.getInteractions().forEach((interaction) => {
-      if (interaction instanceof DoubleClickZoom) {
-        this.dblClickInteraction_ = interaction;
-      }
-    });
-
-    super.addTo(map, element); // Llama al addTo de Control.js de impl
-    // this.facadeMap_ = map; // Referencia al mapa fachada (IDEE.Map)
-    // this.element = element; // Asigna la plantilla/elemento HTML al control
-    // map.getMapImpl().addControl(this); // Registro del objeto control en la colección OL
   }
 
   /**

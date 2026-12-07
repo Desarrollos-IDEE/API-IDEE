@@ -133,21 +133,6 @@ class OSM extends LayerBase {
     this.options = options;
 
     /**
-     * OSM hasAttributtion. Verdadero cuando el control de attribuciones se carga
-     */
-    this.hasAttributtion = false;
-
-    /**
-     * OSM haveOSMLayer. Existe alguna capa que necesite el attributions.
-     */
-    this.haveOSMLayer = false;
-
-    /**
-     * OSM haveOSMLayer. Existe alguna capa que necesite el attributions.
-     */
-    this.haveOSMLayer = false;
-
-    /**
      * OSM Attribution by dafault
      */
     if (typeof this.attribution !== 'string' || this.attribution.trim() === '') {
@@ -160,8 +145,7 @@ class OSM extends LayerBase {
 
     /** Cuando la capa es añadida al mapa, está necesita obligatoriamente los reconocimientos */
     this.on(EventType.ADDED_TO_MAP, () => {
-      this.hasAttributtion = this.map_.hasControl(Attributions.NAME);
-      if (!this.hasAttributtion) this.map_.addControls(Attributions.NAME);
+      if (!this.map_.hasControl(Attributions.NAME)) this.map_.addControls(Attributions.NAME);
     });
   }
 

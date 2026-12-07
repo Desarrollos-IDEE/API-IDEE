@@ -3738,12 +3738,7 @@ class Map extends Base {
         const panel = control.getPanel();
         // check if this control has panels and remove it if
         if (panel instanceof Panel) {
-          const panelControls = panel.getControls();
-          if (isArray(panelControls) && panelControls.legth === 1) {
-            this.removePanel(panel);
-          } else {
-            panel.removeControls(control);
-          }
+          panel.removeControls(control);
         }
       });
 

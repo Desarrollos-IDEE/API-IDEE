@@ -262,7 +262,7 @@ export default class IncicartoControl extends IDEE.Control {
 
     const layers = [];
     filtered.forEach((layer) => {
-      if (!(['kml', 'kmz'].includes(layer.type.toLowerCase()) && layer.name.toLowerCase() === 'attributions')) {
+      if (layer.displayInLayerSwitcher !== false) {
         const newLayer = layer;
         const geometry = !IDEE.utils.isNullOrEmpty(layer.geometry)
           ? layer.geometry

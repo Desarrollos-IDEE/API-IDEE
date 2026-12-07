@@ -1005,10 +1005,6 @@ class Attributions extends Control {
     this.rendering_ = false;
 
     this.renderPending_ = false;
-
-    this.onAddedToMap_ = () => this.onAddedToMap();
-
-    this.on(EventType.ADDED_TO_MAP, this.onAddedToMap_);
   }
 
   /**
@@ -1029,10 +1025,6 @@ class Attributions extends Control {
    */
   set collectionsAttributions_(attributions) {
     this.registry_.replace(attributions);
-  }
-
-  onAddedToMap() {
-    this.map.controlAttributions = this;
   }
 
   transformString(attrString) {
@@ -1066,10 +1058,7 @@ class Attributions extends Control {
     return new Promise((success) => {
       const html = compileTemplate(attributionsTemplate, {
         vars: {
-          collapsible: window.innerWidth < 769,
-          order: this.order,
           title: this.title,
-          tooltip: this.tooltip,
         },
       });
 
@@ -1093,8 +1082,6 @@ class Attributions extends Control {
       this.onMoveEnd(() => this.changeAttributions());
 
       this.tracker_.listen(NATIVE_ATTRIBUTIONS, () => this.changeAttributions());
-
-      this.accessibilityTab(html);
 
       this.changeAttributions();
       success(html);
@@ -1328,7 +1315,6 @@ class Attributions extends Control {
    * @api
    */
   getMapAttributions(featuresAttributions) {
-    this.updateBBoxFeature();
     const bbox = this.resolver_.bboxGeometry(this.map_);
     return this.resolver_.zoneAttributions(featuresAttributions, bbox);
   }
@@ -1423,7 +1409,7 @@ class Attributions extends Control {
       content: new Promise((success) => {
         const html = compileTemplate(myhelp, {
           vars: {
-            urlImages: `${IDEE.config.STATIC_RESOURCES_URL}facade/assets/images/help/${Attributions.NAME}`,
+            urlImages: `${IDEE.config.STATIC_RESOURCES_URL}/imagenes/controles`,
             translations: {
               help1: textHelp.text1,
               help2: textHelp.text2,
@@ -1512,7 +1498,6 @@ class Attributions extends Control {
   destroy() {
     this.tracker_.stop();
     this.zones_.destroy();
-    this.un(EventType.ADDED_TO_MAP, this.onAddedToMap_);
     if (this.map_ && this.map_.controlAttributions === this) this.map_.controlAttributions = null;
     this.view_ = null;
     this.natives_ = [];
