@@ -244,7 +244,7 @@ class AttributionResolver {
     const { scale_: scale } = this.settings_;
     const below = map.getScale() <= scale;
     return {
-      map, zoom: map.getZoom(), below, bbox: below ? this.bboxFeature(map) : null,
+      map, zoom: map.getZoom(), below, bbox: below ? this.bboxGeometry(map) : null,
     };
   }
 
@@ -280,33 +280,40 @@ class AttributionResolver {
   }
 
   /**
+   * Geometría GeoJSON con la extensión del mapa, en su proyección.
+   * @param {IDEE.Map} map Mapa.
+   * @returns {Object} Geometría.
+   */
+  bboxGeometry(map) {
+    const { x, y } = map.getBbox();
+    return {
+      type: 'Polygon',
+      coordinates: [[
+        [x.min, y.min], [x.min, y.max], [x.max, y.max], [x.max, y.min], [x.min, y.min],
+      ]],
+    };
+  }
+
+  /**
    * Objeto geográfico con la extensión del mapa.
    * @param {IDEE.Map} map Mapa.
    * @returns {IDEE.Feature} Objeto geográfico.
    */
   bboxFeature(map) {
-    const { x, y } = map.getBbox();
     return new Feature('bbox_feature', {
-      type: 'Feature',
-      properties: {},
-      geometry: {
-        type: 'Polygon',
-        coordinates: [[
-          [x.min, y.min], [x.min, y.max], [x.max, y.max], [x.max, y.min], [x.min, y.min],
-        ]],
-      },
+      type: 'Feature', properties: {}, geometry: this.bboxGeometry(map),
     });
   }
 
   /**
    * Atribuciones de los objetos geográficos que cortan una extensión, sin repetir.
    * @param {Array<IDEE.Feature>} features Objetos geográficos.
-   * @param {IDEE.Feature} bboxFeature Extensión.
+   * @param {Object} bbox Extensión: geometría GeoJSON u objeto geográfico.
    * @returns {Array<Object>} Atribuciones {name, url}.
    */
-  zoneAttributions(features, bboxFeature) {
+  zoneAttributions(features, bbox) {
     const { attributionParam_, urlParam_, defaultURL_ } = this.settings_;
-    return INTERSECT(bboxFeature).execute(features).map((feature) => ({
+    return INTERSECT(bbox).execute(features).map((feature) => ({
       name: feature.getAttribute(attributionParam_) || '',
       url: feature.getAttribute(urlParam_) || defaultURL_,
     })).filter((element, index, array) => array.findIndex((other) => other.name === element.name
@@ -970,6 +977,8 @@ class Attributions extends Control {
 
     this.natives_ = [];
 
+    this.nativeSignature_ = null;
+
     this.tracker_ = new LayerAttributionTracker({
       impl: () => this.getImpl(),
       ignore: (layer) => this.zones_.isZoneLayer(layer),
@@ -977,7 +986,10 @@ class Attributions extends Control {
         if (this.addLayerAttribution_(layer)) this.changeAttributions();
       },
       onRemove: (layer) => this.removeLayerAttribution_(layer),
-      onVisibility: (layer, visible) => this.changeVisibility(layer.idLayer, visible),
+      onVisibility: (layer, visible) => {
+        this.changeVisibility(layer.idLayer, visible);
+        if (this.view_ && this.refreshNatives_()) this.changeAttributions();
+      },
       onChange: (layer) => this.refreshLayerAttribution_(layer),
     });
 
@@ -1071,10 +1083,7 @@ class Attributions extends Control {
 
       this.onMoveEnd(() => this.changeAttributions());
 
-      this.tracker_.listen(NATIVE_ATTRIBUTIONS, (natives) => {
-        this.natives_ = natives ?? [];
-        this.changeAttributions();
-      });
+      this.tracker_.listen(NATIVE_ATTRIBUTIONS, () => this.changeAttributions());
 
       this.accessibilityTab(html);
 
@@ -1209,9 +1218,27 @@ class Attributions extends Control {
       }
       view.setDisplay(entry.id, this.registry_.isVisible(entry.id));
     });
+    this.refreshNatives_();
     view.addNative(this.resolver_.nativeAttributions(this.natives_));
     const mapLayer = context.below ? this.zones_.mapLayer() : null;
     view.addMap(this.resolver_.mapAttributions(context, mapLayer), this.layerName_);
+  }
+
+  /**
+   * Lee las atribuciones nativas de la implementación.
+   * @private
+   * @function
+   * @returns {Boolean} Verdadero si han cambiado.
+   */
+  refreshNatives_() {
+    const impl = this.getImpl();
+    const natives = this.map_ && impl && isFunction(impl.getNativeAttributions)
+      ? impl.getNativeAttributions(this.map_) ?? [] : [];
+    const signature = JSON.stringify(natives.map(({ html, layer }) => [layer?.idLayer, html]));
+    if (signature === this.nativeSignature_) return false;
+    this.natives_ = natives;
+    this.nativeSignature_ = signature;
+    return true;
   }
 
   /**
@@ -1293,7 +1320,8 @@ class Attributions extends Control {
    */
   getMapAttributions(featuresAttributions) {
     this.updateBBoxFeature();
-    return this.resolver_.zoneAttributions(featuresAttributions, this.bboxFeature_);
+    const bbox = this.resolver_.bboxGeometry(this.map_);
+    return this.resolver_.zoneAttributions(featuresAttributions, bbox);
   }
 
   /**
@@ -1449,6 +1477,7 @@ class Attributions extends Control {
     if (this.map_ && this.map_.controlAttributions === this) this.map_.controlAttributions = null;
     this.view_ = null;
     this.natives_ = [];
+    this.nativeSignature_ = null;
     super.destroy();
   }
 

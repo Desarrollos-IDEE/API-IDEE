@@ -107,6 +107,14 @@ export default function registerAttributionsTests(engine) {
       };
       if (mapEngine === 'ol') {
         window.setNative = (layer, html) => layer.getImpl().getLayer().getSource().setAttributions(html);
+      } else {
+        window.setNative = (layer, html) => {
+          const viewer = window.mapjs.getMapImpl();
+          const Credit = viewer.creditDisplay.constructor.cesiumCredit.constructor;
+          const provider = layer.getImpl().getLayer().imageryProvider;
+          Object.defineProperty(provider, 'credit', { value: new Credit(html), configurable: true });
+          viewer.scene.requestRender();
+        };
       }
     }, { tiles: TILES, mapEngine: engine });
     return errors;
