@@ -417,16 +417,7 @@ export const getPanelForControl = (control, map, params = {}) => {
  * @returns {Object} Constructores por nombre de control.
  */
 const getControlBuilders = (map) => ({
-  [Attributions.NAME]: (options) => {
-    const collectionsAttributions = options.collectionsAttributions ?? [];
-    // eslint-disable-next-line no-underscore-dangle, no-param-reassign
-    map._attributionsMap = [...map._attributionsMap, ...collectionsAttributions];
-    return new Attributions({
-      ...options,
-      collectionsAttributions: collectionsAttributions.map((l) => (typeof l !== 'string'
-        ? { ...l, id: l.id ?? l.idLayer } : l)),
-    });
-  },
+  [Attributions.NAME]: (options) => new Attributions(options),
   [Scale.NAME]: (options) => new Scale(options),
   [ScaleLine.NAME]: (options) => new ScaleLine(options),
   [MeasureBar.NAME]: (options) => new MeasureBar(options),

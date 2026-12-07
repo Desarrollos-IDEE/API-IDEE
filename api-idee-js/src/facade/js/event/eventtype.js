@@ -384,6 +384,14 @@ export const CHANGE_PROJ = 'change:proj';
 export const CHANGE_STYLE = 'change:style';
 
 /**
+ * Evento que se produce cuando se ha cambiado la atribución de una capa.
+ * @public
+ * @type {string}
+ * @api
+ */
+export const CHANGE_ATTRIBUTION = 'change:attribution';
+
+/**
  * Evento que se produce cuando se ha cambiado el zoom.
  * @public
  * @type {string}

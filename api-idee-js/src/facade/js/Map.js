@@ -292,12 +292,7 @@ class Map extends Base {
      */
     this.geopackages = [];
 
-    // Attribution Map
-    // + El evento se añade aquí antes de llamar a addLayers
-    this.evtSetAttributions_();
-    this.evtRemoveAttributions_();
-    this.controlAttributions = null; // Contiene el control de atribuciones
-    this._attributionsMap = [];
+    this.controlAttributions = null;
 
     impl.on(EventType.COMPLETED, () => {
       this._finishedMapImpl = true;
@@ -533,50 +528,42 @@ class Map extends Base {
    * @api
    */
   createAttribution(options = {}, control = null) {
-    // Comprobar si existe el control
-    if (this.getControls().some(({ name }) => name === Attributions.NAME)) {
+    if (this.getAttributionsControl_()) {
       return;
     }
-    const {
-      tooltip,
-      position,
-      scale,
-      collectionsAttributions = [],
-      order,
-    } = options;
+    const { position } = options;
+    let panelPosition = Position.isValid(position) ? position : undefined;
+    if (isString(Position[position])) panelPosition = Position[position];
     try {
-      const atribucionControl = !isNullOrEmpty(control) ? control : new Attributions({
-        map: this,
-        scale,
-        collectionsAttributions: collectionsAttributions.map((l) => (typeof l !== 'string'
-          ? { ...l, id: l.id ?? l.idLayer } : l)),
-        order,
-      });
-      const panelClassName = [
-        'm-attributions',
-        atribucionControl.inlineText ? 'm-attributions-inline' : '',
-        atribucionControl.translucentPanel ? 'm-attributions-translucent' : '',
-      ].filter(Boolean).join(' ');
-      const panel = new CollapsiblePanel(Attributions.NAME, {
-        collapsible: true,
-        position: Position[position] || Position.LEFT,
-        className: panelClassName,
-        collapsedButtonClass: 'g-cartografia-comentarios',
-        tooltip: tooltip || getValue(Attributions.NAME).title,
-        order,
-      });
-      this.addPanels(panel);
-      panel.addControls(atribucionControl);
-      this.getImpl().addControls([atribucionControl]);
-      this.controlAttributions = atribucionControl;
-
-      if (collectionsAttributions) {
-        this._attributionsMap = [...this._attributionsMap, ...collectionsAttributions];
-      }
+      const attributions = isNullOrEmpty(control)
+        ? new Attributions({ ...options, position: panelPosition }) : control;
+      this.addControls(attributions);
+      this.controlAttributions = attributions;
     } catch (e) {
       // eslint-disable-next-line no-console
       console.warn(e);
     }
+  }
+
+  /**
+   * Control de atribuciones del mapa.
+   * @private
+   * @function
+   * @returns {IDEE.control.Attributions|undefined} Control.
+   */
+  getAttributionsControl_() {
+    return this.controlAttributions
+      ?? this.getControls().find(({ name }) => name === Attributions.NAME);
+  }
+
+  /**
+   * Atribuciones añadidas al mapa, sin las de las capas. Equivale a getAttributions().
+   * @public
+   * @function
+   * @returns {Array<Object>} Atribuciones.
+   */
+  get _attributionsMap() {
+    return this.getAttributions(false);
   }
 
   /**
@@ -597,7 +584,7 @@ class Map extends Base {
       return;
     }
 
-    const controlAttributions = this.getControls().find(({ name }) => name === Attributions.NAME);
+    const controlAttributions = this.getAttributionsControl_();
     if (!controlAttributions) { return; }
     const addAttribution = typeof attribuccion === 'string'
       ? { attribuccion } : { ...attribuccion };
@@ -605,10 +592,6 @@ class Map extends Base {
     addAttribution.id = idLayer ?? addAttribution.id ?? Attributions.generateId();
 
     controlAttributions.addAttributions(addAttribution);
-
-    if (_addMapAttribution) {
-      this._attributionsMap.push(addAttribution);
-    }
   }
 
   /**
@@ -619,26 +602,21 @@ class Map extends Base {
    * @api
    */
   removeAttribution(id) {
-    if (id && this.controlAttributions) {
-      const attributions = this.controlAttributions.getAttributions();
-      let filterAttributions = attributions.filter((attribution) => attribution.id !== id);
-      filterAttributions = filterAttributions.filter((attribution) => attribution.name !== id);
-
-      this.controlAttributions.setAttributions(filterAttributions);
-    }
+    if (id) this.getAttributionsControl_()?.removeAttribution(id);
   }
 
   /**
    * Método que devuelve las attribuciones del Mapa.
    * @function
-   * @returns {Boolean} Verdadero devuelve todas las attribuciones.
+   * @param {Boolean} allAttributions Verdadero devuelve todas las atribuciones, también
+   * las de las capas; falso, solo las añadidas al mapa o al control.
+   * @returns {Array<Object>} Atribuciones.
    * @api
    */
   getAttributions(allAttributions) {
-    if (allAttributions) {
-      return this.controlAttributions.getAttributions();
-    }
-    return this._attributionsMap;
+    const control = this.getAttributionsControl_();
+    if (!control) return [];
+    return allAttributions ? control.getAttributions() : control.getManualAttributions();
   }
 
   /**
@@ -5750,23 +5728,10 @@ class Map extends Base {
    *
    * @public
    * @function
+   * @deprecated El control Attributions sigue las capas del mapa.
    * @api
    */
-  evtSetAttributions_() {
-    // getAttributions
-    this.on(EventType.ADDED_LAYER, (layersEvt) => {
-      const control = this.getControls().some((c) => c.name === 'attributions');
-      if (!control) { return; }
-
-      Attributions.flattenLayers(layersEvt).forEach((layer) => {
-        if (layer.attribution && layer.name !== '__draw__') {
-          const attribuccion = typeof layer.attribution === 'string' ? layer.attribution
-            : { ...layer.attribution, name: layer.attribution.name ?? layer.name };
-          this.addAttribution(attribuccion, false, layer.idLayer);
-        }
-      });
-    });
-  }
+  evtSetAttributions_() {}
 
   /**
    * Método para eliminar las atribuciones de las capas.
@@ -5774,23 +5739,10 @@ class Map extends Base {
    *
    * @public
    * @function
+   * @deprecated El control Attributions sigue las capas del mapa.
    * @api
    */
-  evtRemoveAttributions_() {
-    this.on(EventType.REMOVED_LAYER, (layersEvt) => {
-      const controlAttributions = this.getControls().find(({ name }) => name === Attributions.NAME);
-
-      if (!layersEvt || !controlAttributions) {
-        return;
-      }
-
-      Attributions.flattenLayers(layersEvt).forEach(({ attribution, name, idLayer }) => {
-        if (attribution && name !== '__draw__' && !isNullOrEmpty(idLayer)) {
-          this.removeAttribution(idLayer);
-        }
-      });
-    });
-  }
+  evtRemoveAttributions_() {}
 
   /**
    * Esta función actualiza el estado de la instancia del mapa.

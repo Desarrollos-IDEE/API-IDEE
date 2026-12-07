@@ -5,11 +5,13 @@ import { CORS, routePng } from './mocks';
 /*
  * Control Attributions, común a OpenLayers y Cesium: atribuciones de texto, HTML y objeto de
  * varias capas (añadidas antes y después del control), visibilidad, grupos, baja de capas,
- * atribuciones por zona por debajo de la escala y ciclo de vida del control. Las teselas y
- * el GeoJSON de las zonas se simulan en hosts .test.
+ * cambios de atribución, atribuciones por zona por debajo de la escala, atribución del mapa
+ * (fichero por zona, capa propia, valor por defecto y configuración global), API del mapa y
+ * ciclo de vida del control. Las teselas y los GeoJSON de las zonas se simulan en hosts .test.
  */
 const TILES = 'https://teselas.attributions.test';
 const ZONES = 'https://datos.attributions.test/zonas.geojson';
+const MAP_ZONES = 'https://datos.attributions.test/mapa.geojson';
 const CENTERS = {
   ol: { center: [-411884, 4927603], scaleCenter: [-411884, 4927603] },
   cesium: { center: [-3.7, 40.4], scaleCenter: [-3.7, 40.4] },
@@ -42,6 +44,19 @@ const ZONES_GEOJSON = {
   ],
 };
 
+const polygon = (west, east, south = 39.5, north = 41.5) => ({
+  type: 'Polygon', coordinates: [[[west, south], [east, south], [east, north], [west, north], [west, south]]],
+});
+
+const MAP_ZONES_GEOJSON = {
+  type: 'FeatureCollection',
+  features: [
+    { type: 'Feature', properties: { organismo: 'Organismo Oeste', enlace: 'https://org-oeste.attributions.test/' }, geometry: polygon(-4.5, -3.7) },
+    { type: 'Feature', properties: { organismo: 'Organismo sin enlace' }, geometry: polygon(-3.7, -2.9) },
+    { type: 'Feature', properties: { organismo: 'Lejano', enlace: 'https://lejos.attributions.test/' }, geometry: polygon(-16, -15, 28, 29) },
+  ],
+};
+
 /** Texto e identificador de cada atribución del panel, en orden. */
 export const panelEntries = (page) => page.evaluate(() => [...document
   .querySelectorAll('#m-attributions-container .attributionElements')]
@@ -49,8 +64,15 @@ export const panelEntries = (page) => page.evaluate(() => [...document
     id: element.id,
     text: element.textContent.replace(/\s+/g, ' ').trim(),
     shown: element.style.display !== 'none',
+    map: element.classList.contains('m-attributions-map'),
     links: [...element.querySelectorAll('a')].map((link) => link.getAttribute('href')),
   })));
+
+/** Atribuciones del panel sin la del mapa. */
+const layerEntries = async (page) => (await panelEntries(page)).filter((entry) => !entry.map);
+
+/** Atribución del mapa en el panel, o null. */
+const mapEntry = async (page) => (await panelEntries(page)).find((entry) => entry.map) ?? null;
 
 /**
  * Registra las pruebas del control Attributions para un motor.
@@ -93,13 +115,21 @@ export default function registerAttributionsTests(engine) {
   }, { mapCenter: center, mapZoom: zoom });
 
   const addControl = (page, options = {}) => page.evaluate(async (controlOptions) => {
-    window.control = new IDEE.control.Attributions({ collapsed: false, ...controlOptions });
+    const { layerVariable, ...rest } = controlOptions;
+    window.control = new IDEE.control.Attributions({
+      collapsed: false, ...rest, ...(layerVariable ? { layer: window[layerVariable] } : {}),
+    });
     window.mapjs.addControls(window.control);
     await new Promise((resolve) => {
       const check = () => (window.control.getElement?.()?.isConnected ? resolve() : setTimeout(check, 50));
       check();
     });
   }, options);
+
+  const zoomTo = (page, zoom) => page.evaluate(({ mapCenter, mapZoom }) => {
+    window.mapjs.setCenter({ x: mapCenter[0], y: mapCenter[1] });
+    window.mapjs.setZoom(mapZoom);
+  }, { mapCenter: scaleCenter, mapZoom: zoom });
 
   test.describe(`IDEE.control.Attributions (${engine})`, () => {
     test.describe.configure({ timeout: engine === 'cesium' ? 90000 : 30000 });
@@ -137,8 +167,8 @@ export default function registerAttributionsTests(engine) {
           window.xyz('despues', 'Texto añadido después'),
         ]);
       });
-      await expect.poll(async () => (await panelEntries(page)).length).toBe(5);
-      const entries = await panelEntries(page);
+      await expect.poll(async () => (await layerEntries(page)).length).toBe(5);
+      const entries = await layerEntries(page);
       const ids = await page.evaluate(() => Object.fromEntries(window.mapjs.getLayers()
         .filter((layer) => layer.attribution).map((layer) => [layer.name, layer.idLayer])));
       const byId = Object.fromEntries(entries.map((entry) => [entry.id, entry]));
@@ -192,17 +222,17 @@ export default function registerAttributionsTests(engine) {
         window.c = window.xyz('c', 'Solo texto');
         window.mapjs.addLayers([window.a, window.b, window.c]);
       });
-      await expect.poll(async () => (await panelEntries(page)).length).toBe(3);
+      await expect.poll(async () => (await layerEntries(page)).length).toBe(3);
       await page.evaluate(() => window.mapjs.removeLayers([window.a, window.c]));
       const ids = await page.evaluate(() => [window.b.idLayer]);
-      await expect.poll(async () => (await panelEntries(page)).map((entry) => entry.id)).toEqual(ids);
+      await expect.poll(async () => (await layerEntries(page)).map((entry) => entry.id)).toEqual(ids);
       expect(errors).toEqual([]);
     });
 
     test('por debajo de la escala muestra las atribuciones de las zonas visibles, sin repetirlas', async ({ page }) => {
       const errors = await openPage(page);
       await createMap(page, 6);
-      await addControl(page);
+      await addControl(page, { url: false });
       await page.evaluate((url) => {
         window.mapjs.addLayers(window.xyz('pnoa', {
           name: 'Ortofoto', url: 'https://pnoa.attributions.test/', contentAttributions: url, contentType: 'geojson',
@@ -210,13 +240,12 @@ export default function registerAttributionsTests(engine) {
       }, ZONES);
       await expect.poll(() => page.evaluate(() => window.mapjs.getLayers()
         .find((layer) => /_attributions$/.test(layer.name))?.getFeatures().length ?? 0), { timeout: 20000 }).toBe(3);
+      // eslint-disable-next-line no-underscore-dangle
       expect(await page.evaluate(() => window.control.scale_)).toBe(10000);
-      await page.evaluate(({ mapCenter }) => {
-        window.mapjs.setCenter({ x: mapCenter[0], y: mapCenter[1] });
-        window.mapjs.setZoom(17);
-      }, { mapCenter: scaleCenter });
-      await expect.poll(async () => (await panelEntries(page)).flatMap((entry) => entry.links), { timeout: 20000 })
+      await zoomTo(page, 17);
+      await expect.poll(async () => (await layerEntries(page)).flatMap((entry) => entry.links), { timeout: 20000 })
         .toEqual(['https://pnoa.attributions.test/', 'https://oeste.attributions.test/', 'https://este.attributions.test/']);
+      expect((await mapEntry(page)).links).toEqual(['https://www.ign.es/']);
       expect(errors).toEqual([]);
     });
 
@@ -239,7 +268,7 @@ export default function registerAttributionsTests(engine) {
         window.capa.setVisible(false);
         window.capa.setVisible(true);
       });
-      await expect.poll(async () => (await panelEntries(page)).length).toBe(1);
+      await expect.poll(async () => (await layerEntries(page)).length).toBe(1);
       expect(await page.evaluate(() => document.querySelectorAll('#m-attributions-container').length)).toBe(1);
       await page.evaluate(() => window.mapjs.removeControls(window.control));
       expect(await page.evaluate(() => ({
@@ -247,6 +276,128 @@ export default function registerAttributionsTests(engine) {
         panels: document.querySelectorAll('#m-attributions-container').length,
       }))).toEqual({ control: null, panels: 0 });
       await page.evaluate(() => window.capa.setVisible(false));
+      expect(errors).toEqual([]);
+    });
+
+    test('atribución del mapa: la de por defecto y, por debajo de la escala, las zonas del fichero, cargado solo entonces', async ({ page }) => {
+      const errors = await openPage(page);
+      const requests = [];
+      await page.route(MAP_ZONES, (route) => {
+        requests.push(route.request().url());
+        return route.fulfill({
+          status: 200, headers: CORS, contentType: 'application/geo+json', body: JSON.stringify(MAP_ZONES_GEOJSON),
+        });
+      });
+      await createMap(page);
+      await addControl(page, {
+        url: MAP_ZONES,
+        type: 'geojson',
+        layerName: 'zonas_mapa',
+        scale: 20000,
+        attributionParam: 'organismo',
+        urlParam: 'enlace',
+        urlAttribute: 'Texto final',
+        defaultAttribution: 'Organismo por defecto',
+        defaultURL: 'https://defecto.attributions.test/',
+      });
+      await expect.poll(() => mapEntry(page)).toEqual(expect.objectContaining({
+        text: 'Organismo por defecto, Texto final', links: ['https://defecto.attributions.test/'],
+      }));
+      expect(requests).toEqual([]);
+      expect(await page.evaluate(() => window.mapjs.getLayers().some((layer) => layer.name === 'zonas_mapa'))).toBe(false);
+      await zoomTo(page, 17);
+      await expect.poll(() => mapEntry(page), { timeout: 20000 }).toEqual(expect.objectContaining({
+        text: 'Organismo Oeste, Organismo sin enlace, Texto final',
+        links: ['https://org-oeste.attributions.test/', 'https://defecto.attributions.test/'],
+      }));
+      expect(requests).toHaveLength(1);
+      expect(await page.evaluate(() => {
+        const layer = window.mapjs.getLayers().find((mapLayer) => mapLayer.name === 'zonas_mapa');
+        return { display: layer.displayInLayerSwitcher, opacity: layer.getOpacity() };
+      })).toEqual({ display: false, opacity: 0 });
+      await zoomTo(page, 6);
+      await expect.poll(async () => (await mapEntry(page)).links).toEqual(['https://defecto.attributions.test/']);
+      await page.evaluate(() => window.mapjs.removeControls(window.control));
+      expect(await page.evaluate(() => window.mapjs.getLayers().some((layer) => layer.name === 'zonas_mapa'))).toBe(false);
+      expect(errors).toEqual([]);
+    });
+
+    test('atribución del mapa: configuración global, capa propia y sin atribución por defecto', async ({ page }) => {
+      const errors = await openPage(page);
+      await page.evaluate(() => IDEE.config('attributions', {
+        defaultAttribution: 'Desde configuración', defaultURL: 'https://config.attributions.test/', url: false,
+      }));
+      await createMap(page);
+      await addControl(page);
+      expect(await mapEntry(page)).toEqual(expect.objectContaining({
+        text: 'Desde configuración, Gobierno de España', links: ['https://config.attributions.test/'],
+      }));
+      await page.evaluate((url) => {
+        window.mapjs.removeControls(window.control);
+        window.zonasUsuario = new IDEE.layer.GeoJSON({ name: 'zonas_usuario', url });
+      }, ZONES);
+      await addControl(page, { layerVariable: 'zonasUsuario', defaultAttribution: false });
+      expect(await mapEntry(page)).toBeNull();
+      await zoomTo(page, 17);
+      await expect.poll(() => mapEntry(page), { timeout: 20000 }).toEqual(expect.objectContaining({
+        text: 'Vuelo Oeste, Vuelo Este, Gobierno de España',
+        links: ['https://oeste.attributions.test/', 'https://este.attributions.test/'],
+      }));
+      expect(await page.evaluate(() => [window.zonasUsuario.displayInLayerSwitcher, window.zonasUsuario.getOpacity()]))
+        .toEqual([false, 0]);
+      expect(errors).toEqual([]);
+    });
+
+    test('la atribución de una capa se puede cambiar y el mapa delega en el control para añadir, quitar y consultar', async ({ page }) => {
+      const errors = await openPage(page);
+      await createMap(page);
+      await page.evaluate(async () => {
+        window.mapjs.createAttribution({
+          position: 'RIGHT', collapsed: false, defaultAttribution: false, collectionsAttributions: ['<p>Colección</p>'],
+        });
+        await new Promise((resolve) => {
+          const check = () => (window.mapjs.controlAttributions?.getElement?.()?.isConnected
+            ? resolve() : setTimeout(check, 50));
+          check();
+        });
+        window.capa = window.xyz('capa');
+        window.mapjs.addLayers(window.capa);
+      });
+      expect(await page.evaluate(() => window.mapjs.controlAttributions.position)).toBe('right');
+      expect((await layerEntries(page)).map(({ text }) => text)).toEqual(['Colección']);
+      const id = await page.evaluate(() => window.capa.idLayer);
+      await page.evaluate(() => window.capa.setAttribution('Atribución nueva'));
+      expect((await layerEntries(page)).find((entry) => entry.id === id)?.text).toBe('Atribución nueva');
+      await page.evaluate(() => {
+        window.capa.attribution = { name: 'Otra fuente', url: 'https://otra.attributions.test/' };
+      });
+      expect((await layerEntries(page)).filter((entry) => entry.id === id).map(({ links }) => links))
+        .toEqual([['https://otra.attributions.test/']]);
+      const api = await page.evaluate(() => {
+        window.mapjs.addAttribution('<p>Manual</p>');
+        window.mapjs.addAttribution({ name: 'Manual objeto', url: 'https://manual.attributions.test/' });
+        const describe = (list) => list.map(({ attribuccion, name }) => name ?? attribuccion);
+        const manual = describe(window.mapjs.getAttributions());
+        const all = describe(window.mapjs.getAttributions(true));
+        // eslint-disable-next-line no-underscore-dangle
+        const view = describe(window.mapjs._attributionsMap);
+        const { id: manualId } = window.mapjs.getAttributions().find(({ attribuccion }) => attribuccion === '<p>Manual</p>');
+        window.mapjs.removeAttribution(manualId);
+        window.mapjs.removeAttribution('Manual objeto');
+        return {
+          manual, all, view, afterRemove: describe(window.mapjs.getAttributions()),
+        };
+      });
+      expect(api).toEqual({
+        manual: ['<p>Colección</p>', '<p>Manual</p>', 'Manual objeto'],
+        all: ['<p>Colección</p>', 'Otra fuente', '<p>Manual</p>', 'Manual objeto'],
+        view: ['<p>Colección</p>', '<p>Manual</p>', 'Manual objeto'],
+        afterRemove: ['<p>Colección</p>'],
+      });
+      expect((await layerEntries(page)).map((entry) => entry.id)).toEqual([expect.any(String), id]);
+      await page.evaluate(() => window.capa.setAttribution(''));
+      expect((await layerEntries(page)).map(({ text }) => text)).toEqual(['Colección']);
+      expect(await page.evaluate(() => window.mapjs.getAttributions(true).length)).toBe(1);
       expect(errors).toEqual([]);
     });
   });
