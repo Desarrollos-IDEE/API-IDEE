@@ -2,6 +2,7 @@
  * @module IDEE/impl/control/Attributions
  */
 import DoubleClickZoom from 'ol/interaction/DoubleClickZoom';
+import { unByKey } from 'ol/Observable';
 import Control from './Control';
 
 /**
@@ -34,6 +35,13 @@ class Attributions extends Control {
      * @type {IDEE.Map}
      */
     this.map_ = null;
+
+    /**
+     * Claves de los eventos registrados en el mapa OpenLayers.
+     * @private
+     * @type {Array<ol.EventsKey>}
+     */
+    this.eventKeys_ = [];
   }
 
   /**
@@ -60,14 +68,23 @@ class Attributions extends Control {
   }
 
   /**
-   * Register events in ol.Map of IDEE.Map
+   * Registra un evento del mapa OpenLayers.
+   *
    * @public
    * @function
+   * @param {String} type Tipo de evento ('moveend').
+   * @param {IDEE.Map} map Mapa.
+   * @param {Function} callback Función que se ejecuta con el evento.
+   * @returns {Function} Da de baja el evento.
+   * @api
    */
   registerEvent(type, map, callback) {
-    const olMap = map.getMapImpl();
-
-    olMap.on(type, callback);
+    const key = map.getMapImpl().on(type, callback);
+    this.eventKeys_.push(key);
+    return () => {
+      unByKey(key);
+      this.eventKeys_ = this.eventKeys_.filter((item) => item !== key);
+    };
   }
 
   /**
@@ -78,6 +95,8 @@ class Attributions extends Control {
    * @api stable
    */
   destroy() {
+    unByKey(this.eventKeys_);
+    this.eventKeys_ = [];
     super.destroy();
   }
 }

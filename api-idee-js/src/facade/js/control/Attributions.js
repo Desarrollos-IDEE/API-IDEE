@@ -11,7 +11,7 @@ import { compileSync as compileTemplate } from '../util/Template';
 import { getValue } from '../i18n/language';
 import { INTERSECT } from '../filter/Module';
 import {
-  isUndefined, isNullOrEmpty, isObject, isBoolean,
+  isUndefined, isNullOrEmpty, isObject, isBoolean, isString, isFunction,
 } from '../util/Utils';
 import Feature from '../feature/Feature';
 import GeoJSON from '../layer/GeoJSON';
@@ -121,7 +121,8 @@ class Attributions extends Control {
 
     this.layer_ = options.layer;
 
-    this.scale_ = Number.parseInt(options.scale, 10) ?? 10000;
+    const scale = Number.parseInt(options.scale, 10);
+    this.scale_ = Number.isFinite(scale) ? scale : 10000;
 
     this.attributionParam_ = options.attributionParam ?? 'atribucion';
 
@@ -135,18 +136,28 @@ class Attributions extends Control {
 
     this.title = options.title ?? this.tooltip;
 
-    this.collectionsAttributions_ = (options.collectionsAttributions ?? []).map((attr) => {
-      if (typeof attr === 'string') {
-        return this.transformString(attr);
-      }
-      return attr;
-    });
+    this.collectionsAttributions_ = (options.collectionsAttributions ?? [])
+      .map((attr) => this.normalizeAttribution(attr));
 
     this.inlineText = isBoolean(options.inlineText) ? options.inlineText : false;
 
     this.translucentPanel = isBoolean(options.translucentPanel) ? options.translucentPanel : false;
 
-    this.on(EventType.ADDED_TO_MAP, this.onAddedToMap.bind(this));
+    this.layerListeners_ = new Map();
+
+    this.attributionLayers_ = [];
+
+    this.zoneListeners_ = new Map();
+
+    this.removeMoveEnd_ = null;
+
+    this.onAddedToMap_ = () => this.onAddedToMap();
+
+    this.onLayersAdded_ = (layers) => {
+      Attributions.flattenLayers(layers).forEach((layer) => this.watchLayer(layer));
+    };
+
+    this.on(EventType.ADDED_TO_MAP, this.onAddedToMap_);
   }
 
   onAddedToMap() {
@@ -156,9 +167,80 @@ class Attributions extends Control {
   transformString(attrString) {
     return {
       attribuccion: attrString,
-      id: window.crypto.randomUUID
-        ? window.crypto.randomUUID() : new Date().getTime(),
+      id: Attributions.generateId(),
     };
+  }
+
+  /**
+   * Identificador para una atribución que no lo trae.
+   * @public
+   * @function
+   * @returns {String} Identificador.
+   */
+  static generateId() {
+    return window.crypto.randomUUID
+      ? window.crypto.randomUUID() : `attribution_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+  }
+
+  /**
+   * Capas de una lista, con los hijos de los grupos.
+   * @public
+   * @function
+   * @param {Array<IDEE.layer.Layer>|IDEE.layer.Layer} layers Capas.
+   * @returns {Array<IDEE.layer.Layer>} Capas.
+   */
+  static flattenLayers(layers) {
+    return [].concat(layers ?? []).filter(Boolean).flatMap((layer) => {
+      const children = layer.type === 'LayerGroup' && isFunction(layer.getLayers)
+        ? Attributions.flattenLayers(layer.getLayers()) : [];
+      return [layer, ...children];
+    });
+  }
+
+  /**
+   * Atribución con identificador: una cadena se convierte en {attribuccion, id} y un objeto
+   * sin identificador se copia con uno nuevo.
+   * @public
+   * @function
+   * @param {String|Object} attribution Atribución.
+   * @param {String} [id] Identificador que se aplica (el de la capa).
+   * @returns {Object} Atribución.
+   */
+  normalizeAttribution(attribution, id) {
+    if (isString(attribution)) {
+      return { attribuccion: attribution, id: id ?? Attributions.generateId() };
+    }
+    if (!isNullOrEmpty(id)) return { ...attribution, id };
+    if (isNullOrEmpty(attribution.id)) return { ...attribution, id: Attributions.generateId() };
+    return attribution;
+  }
+
+  /**
+   * Sigue la visibilidad de una capa para mostrar u ocultar su atribución.
+   * @public
+   * @function
+   * @param {IDEE.layer.Layer} layer Capa.
+   */
+  watchLayer(layer) {
+    if (this.layerListeners_.has(layer) || !isFunction(layer.on)) return;
+    const listener = ({ visibility }) => this.changeVisibility(layer.idLayer, visibility);
+    layer.on(LAYER_VISIBILITY_CHANGE, listener);
+    this.layerListeners_.set(layer, listener);
+    if (layer.attribution && isFunction(layer.isVisible)) {
+      this.changeVisibility(layer.idLayer, layer.isVisible());
+    }
+  }
+
+  /**
+   * Elementos del panel con un identificador.
+   * @public
+   * @function
+   * @param {String} id Identificador.
+   * @returns {Array<HTMLElement>} Elementos.
+   */
+  findElements(id) {
+    if (isNullOrEmpty(id) || isNullOrEmpty(this.html_)) return [];
+    return [...this.html_.querySelectorAll(`[id="${window.CSS.escape(String(id))}"]`)];
   }
 
   /**
@@ -173,15 +255,7 @@ class Attributions extends Control {
   createView(map) {
     this.map_ = map;
 
-    this.map_.on(ADDED_LAYER, (layers) => {
-      layers.forEach((layer) => {
-        if (layer.attribution) {
-          layer.on(LAYER_VISIBILITY_CHANGE, ({ visibility, layer: l }) => {
-            this.changeVisibility(l.idLayer, visibility);
-          });
-        }
-      });
-    });
+    this.map_.on(ADDED_LAYER, this.onLayersAdded_);
 
     return new Promise((success, fail) => {
       const html = compileTemplate(attributionsTemplate, {
@@ -209,40 +283,24 @@ class Attributions extends Control {
       });
 
       this.accessibilityTab(html);
-      // this.map_.getLayers().forEach((layer) => {
-      //   if (layer.attribution) {
-      //     if (typeof layer.attribution === 'string') {
-      //       this.addHTMLContent(layer.attribution, layer.id);
-      //     } else {
-      //       this.addAttributions(layer.attribution);
-      //     }
 
-      //     this.changeVisibility(layer.id, layer.isVisible());
-      //   }
-      // });
-
-      this.map_.getLayers().forEach((layer) => {
-        if (layer.attribution) {
-          const attribution = layer.attribution;
-          const attrObj = typeof attribution === 'string'
-            ? { attribuccion: attribution, id: layer.idLayer ?? layer.id }
-            : attribution;
-
-          this.addAttributions(attrObj);
-          this.changeVisibility(layer.idLayer ?? layer.id, layer.isVisible());
+      Attributions.flattenLayers(this.map_.getLayers()).forEach((layer) => {
+        if (layer.attribution && layer.name !== '__draw__') {
+          const attribution = isString(layer.attribution) ? layer.attribution
+            : { ...layer.attribution, name: layer.attribution.name ?? layer.name };
+          this.addAttributions(this.normalizeAttribution(attribution, layer.idLayer));
         }
+        this.watchLayer(layer);
       });
       success(html);
     });
   }
 
   changeVisibility(idLayer, isVisible) {
-    if (idLayer) {
-      const layerElm = this.html_.querySelector(`#${idLayer}`);
-      if (layerElm && layerElm.style) {
-        this.html_.querySelector(`#${idLayer}`).style.display = isVisible ? 'block' : 'none';
-      }
-    }
+    this.findElements(idLayer).forEach((element) => {
+      // eslint-disable-next-line no-param-reassign
+      element.style.display = isVisible ? 'block' : 'none';
+    });
   }
 
   /**
@@ -272,10 +330,12 @@ class Attributions extends Control {
   createVectorLayer(id, url, type) {
     let layer = this.layer_;
     if (!(layer instanceof GeoJSON)) {
+      if (isNullOrEmpty(url)) return;
       const optionsLayer = {
         name: `${id}_attributions`,
         url,
         legend: `${id}_attributions`,
+        extract: false,
       };
 
       if (type === 'geojson') {
@@ -284,15 +344,21 @@ class Attributions extends Control {
         layer = new KMZ(optionsLayer, { displayInLayerSwitcher: false });
       } else if (type === 'kml') {
         layer = new KML(optionsLayer, { displayInLayerSwitcher: false });
-      } else if (this.type === 'topojson') {
-        // TODO: Implement in api-idee IDEE.layer.TopoJSON
+      } else {
+        return;
       }
     }
 
-    if (this.map_.getLayers({ name: layer }).length < 1) {
+    if (!this.map_.getLayers().some((mapLayer) => mapLayer === layer
+      || (!isNullOrEmpty(layer.name) && mapLayer.name === layer.name))) {
       this.map_.addLayers(layer);
       layer.displayInLayerSwitcher = false;
-      layer.setVisible(false);
+      layer.setOpacity(0);
+      this.map_.getFeatureHandler().removeLayer(layer);
+      const onLoad = () => this.changeAttributions();
+      layer.on(EventType.LOAD, onLoad);
+      this.zoneListeners_.set(layer, onLoad);
+      if (layer !== this.layer_) this.attributionLayers_.push(layer);
     }
   }
 
@@ -316,11 +382,15 @@ class Attributions extends Control {
 
       if (/<[a-z][\s\S]*>/i.test(layer.attribuccion)) {
         this.addHTMLContent(layer.attribuccion, layer.id);
-        this.map_.getLayers().forEach((mapLayer) => {
-          if (mapLayer.idLayer === layer.id) {
-            this.changeVisibility(mapLayer.idLayer, mapLayer.isVisible());
-          }
+        this.applyLayerVisibility(layer.id);
+        return;
+      }
+
+      if (layer.collectionsAttributions) {
+        layer.collectionsAttributions.forEach((collectionAttribution) => {
+          this.addHTMLContent(collectionAttribution, layer.id);
         });
+        this.applyLayerVisibility(layer.id);
         return;
       }
 
@@ -364,13 +434,20 @@ class Attributions extends Control {
       // ---
 
       this.addContent(mapAttributions);
-
-      this.map_.getLayers().forEach((mapLayer) => {
-        if (mapLayer.idLayer === layer.id) {
-          this.changeVisibility(mapLayer.idLayer, mapLayer.isVisible());
-        }
-      });
+      this.applyLayerVisibility(layer.id);
     });
+  }
+
+  /**
+   * Aplica a una atribución la visibilidad de la capa del mapa con ese identificador.
+   * @public
+   * @function
+   * @param {String} id Identificador de la atribución (el de su capa).
+   */
+  applyLayerVisibility(id) {
+    const layer = Attributions.flattenLayers(this.map_.getLayers())
+      .find((mapLayer) => mapLayer.idLayer === id);
+    if (layer) this.changeVisibility(layer.idLayer, layer.isVisible());
   }
 
   /**
@@ -435,7 +512,12 @@ class Attributions extends Control {
       }
 
       link.setAttribute('tabindex', this.order);
-      const text = attrOpt.description ? attrOpt.description : `${attrOpt.name}, ${this.urlAttribute}`;
+      let text = attrOpt.attribuccion ?? '';
+      if (attrOpt.description) {
+        text = attrOpt.description;
+      } else if (attrOpt.name) {
+        text = `${attrOpt.name}, ${this.urlAttribute}`;
+      }
       link.innerHTML = text || '';
       link.setAttribute('title', text || '');
       return link;
@@ -461,7 +543,11 @@ class Attributions extends Control {
    * @api
    */
   addHTMLContent(html, id) {
-    this.html_.innerHTML += `<section id="${id}" class="attributionElements">${html}</section>`;
+    const section = document.createElement('section');
+    section.id = id;
+    section.classList.add('attributionElements');
+    section.innerHTML = html;
+    this.html_.append(section);
   }
 
   /**
@@ -473,7 +559,7 @@ class Attributions extends Control {
   clearContent() {
     if (!isNullOrEmpty(this.html_)) {
       const html = this.html_;
-      html.querySelectorAll('.attributionElements').forEach((child) => html.removeChild(child));
+      html.querySelectorAll('.attributionElements').forEach((child) => child.remove());
     }
   }
 
@@ -505,8 +591,8 @@ class Attributions extends Control {
         name: feature.getAttribute(this.attributionParam_) || '',
         url: feature.getAttribute(this.urlParam_) || this.defaultURL_,
       };
-    }).filter((element, index, array) => /* remove repeat elements */ array
-      .map((e) => e.attribution).indexOf(element.attribution) === index);
+    }).filter((element, index, array) => array.findIndex((other) => other.name === element.name
+      && other.url === element.url) === index);
   }
 
   /**
@@ -517,23 +603,24 @@ class Attributions extends Control {
    * @api
    */
   addAttributions(attribuccionParams) {
-    if (this.collectionsAttributions_.some(({ id }) => attribuccionParams === id
-      || id === attribuccionParams.id)) {
+    if (isNullOrEmpty(attribuccionParams)) return;
+    const params = this.normalizeAttribution(attribuccionParams);
+    if (this.collectionsAttributions_.some(({ id }) => id === params.id)) {
       return;
     }
 
-    if (/<[a-z][\s\S]*>/i.test(attribuccionParams.attribuccion)) {
-      this.addHTMLContent(attribuccionParams.attribuccion, attribuccionParams.id);
-      this.collectionsAttributions_.push(attribuccionParams);
-    } else if (attribuccionParams.collectionsAttributions) {
-      attribuccionParams.collectionsAttributions.forEach((collectionAttribution) => {
-        this.collectionsAttributions_.push(attribuccionParams);
-        this.addHTMLContent(collectionAttribution, attribuccionParams.id);
+    if (/<[a-z][\s\S]*>/i.test(params.attribuccion)) {
+      this.addHTMLContent(params.attribuccion, params.id);
+      this.collectionsAttributions_.push(params);
+    } else if (params.collectionsAttributions) {
+      this.collectionsAttributions_.push(params);
+      params.collectionsAttributions.forEach((collectionAttribution) => {
+        this.addHTMLContent(collectionAttribution, params.id);
       });
     } else {
-      this.collectionsAttributions_.push(attribuccionParams);
-      this.addContent([attribuccionParams]);
-      const { id, contentType, contentAttributions } = attribuccionParams;
+      this.collectionsAttributions_.push(params);
+      this.addContent([params]);
+      const { id, contentType, contentAttributions } = params;
       this.createVectorLayer(id, contentAttributions, contentType);
     }
   }
@@ -582,12 +669,8 @@ class Attributions extends Control {
    * @public
    */
   onMoveEnd(callback) {
-    this.impl_.registerEvent('moveend', this.map_, (e) => callback(e));
-    // if (this.impl_ && typeof this.impl_.registerEvent === 'function') {
-    //   this.impl_.registerEvent('moveend', this.map_, (e) => callback(e));
-    // } else {
-    //   console.log('FALLÓ onMoveEnd');
-    // }
+    this.removeMoveEnd_?.();
+    this.removeMoveEnd_ = this.impl_.registerEvent('moveend', this.map_, (e) => callback(e)) ?? null;
   }
 
   /**
@@ -650,7 +733,7 @@ class Attributions extends Control {
    * @param {Array} attr Atribuciones.
    */
   setAttributions(attr) {
-    this.collectionsAttributions_ = attr;
+    this.collectionsAttributions_ = (attr ?? []).map((item) => this.normalizeAttribution(item));
     this.changeAttributions();
   }
 
@@ -661,9 +744,20 @@ class Attributions extends Control {
    * @api
    */
   destroy() {
+    this.removeMoveEnd_?.();
+    this.removeMoveEnd_ = null;
+    this.layerListeners_.forEach((listener, layer) => layer.un(LAYER_VISIBILITY_CHANGE, listener));
+    this.layerListeners_.clear();
+    this.zoneListeners_.forEach((listener, layer) => layer.un(EventType.LOAD, listener));
+    this.zoneListeners_.clear();
+    this.un(EventType.ADDED_TO_MAP, this.onAddedToMap_);
+    if (this.map_) {
+      this.map_.un(ADDED_LAYER, this.onLayersAdded_);
+      if (this.attributionLayers_.length > 0) this.map_.removeLayers(this.attributionLayers_);
+      if (this.map_.controlAttributions === this) this.map_.controlAttributions = null;
+    }
+    this.attributionLayers_ = [];
     super.destroy();
-    this.un(EventType.ADDED_TO_MAP, this.onAddedToMap.bind(this));
-    if (this.map_) this.map_.un(ADDED_LAYER);
   }
 
   /**

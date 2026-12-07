@@ -423,14 +423,8 @@ const getControlBuilders = (map) => ({
     map._attributionsMap = [...map._attributionsMap, ...collectionsAttributions];
     return new Attributions({
       ...options,
-      collectionsAttributions: collectionsAttributions.map((l) => {
-        if (typeof l !== 'string') {
-          const attr = l;
-          attr.id = l.idLayer;
-          return attr;
-        }
-        return l;
-      }),
+      collectionsAttributions: collectionsAttributions.map((l) => (typeof l !== 'string'
+        ? { ...l, id: l.id ?? l.idLayer } : l)),
     });
   },
   [Scale.NAME]: (options) => new Scale(options),

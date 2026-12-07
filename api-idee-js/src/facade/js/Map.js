@@ -548,19 +548,14 @@ class Map extends Base {
       const atribucionControl = !isNullOrEmpty(control) ? control : new Attributions({
         map: this,
         scale,
-        collectionsAttributions: collectionsAttributions.map((l) => {
-          if (typeof l !== 'string') {
-            const attr = l;
-            attr.id = l.idLayer;
-            return attr;
-          }
-          return l;
-        }),
+        collectionsAttributions: collectionsAttributions.map((l) => (typeof l !== 'string'
+          ? { ...l, id: l.id ?? l.idLayer } : l)),
         order,
       });
       const panelClassName = [
         'm-attributions',
         atribucionControl.inlineText ? 'm-attributions-inline' : '',
+        atribucionControl.translucentPanel ? 'm-attributions-translucent' : '',
       ].filter(Boolean).join(' ');
       const panel = new CollapsiblePanel(Attributions.NAME, {
         collapsible: true,
@@ -604,21 +599,10 @@ class Map extends Base {
 
     const controlAttributions = this.getControls().find(({ name }) => name === Attributions.NAME);
     if (!controlAttributions) { return; }
-    let addAttribution = null;
+    const addAttribution = typeof attribuccion === 'string'
+      ? { attribuccion } : { ...attribuccion };
 
-    if (typeof attribuccion === 'string') {
-      addAttribution = {};
-      addAttribution.attribuccion = attribuccion;
-    } else if (attribuccion && controlAttributions) {
-      addAttribution = attribuccion;
-    }
-
-    if (!idLayer) {
-      addAttribution.id = window.crypto.randomUUID
-        ? window.crypto.randomUUID() : new Date().getTime();
-    } else {
-      addAttribution.id = idLayer;
-    }
+    addAttribution.id = idLayer ?? addAttribution.id ?? Attributions.generateId();
 
     controlAttributions.addAttributions(addAttribution);
 
@@ -5774,18 +5758,10 @@ class Map extends Base {
       const control = this.getControls().some((c) => c.name === 'attributions');
       if (!control) { return; }
 
-      let layers = layersEvt;
-      if (!Array.isArray(layers)) {
-        layers = [layers];
-      }
-      layers.forEach((layer) => {
-        if (layer.attribution && layers.name !== '__draw__') {
-          const attribuccion = layer.attribution;
-
-          if (typeof attribuccion !== 'string' && !attribuccion.name) {
-            attribuccion.name = layer.name;
-          }
-
+      Attributions.flattenLayers(layersEvt).forEach((layer) => {
+        if (layer.attribution && layer.name !== '__draw__') {
+          const attribuccion = typeof layer.attribution === 'string' ? layer.attribution
+            : { ...layer.attribution, name: layer.attribution.name ?? layer.name };
           this.addAttribution(attribuccion, false, layer.idLayer);
         }
       });
@@ -5808,25 +5784,9 @@ class Map extends Base {
         return;
       }
 
-      let layers = layersEvt;
-
-      if (!Array.isArray(layersEvt)) {
-        layers = [layersEvt];
-      }
-
-      layers.forEach(({ attribution, name }) => {
-        if (name === '__draw__') {
-          return;
-        }
-        if (/<[a-z][\s\S]*>/i.test(attribution)) {
-          // eslint-disable-next-line no-underscore-dangle
-          const removeAttr = controlAttributions
-            .collectionsAttributions_.filter((attr) => attr.attribuccion === attribution);
-          if (removeAttr.length > 0) {
-            this.removeAttribution(removeAttr[0].id);
-          }
-        } else if (attribution) {
-          this.removeAttribution(attribution.id);
+      Attributions.flattenLayers(layersEvt).forEach(({ attribution, name, idLayer }) => {
+        if (attribution && name !== '__draw__' && !isNullOrEmpty(idLayer)) {
+          this.removeAttribution(idLayer);
         }
       });
     });

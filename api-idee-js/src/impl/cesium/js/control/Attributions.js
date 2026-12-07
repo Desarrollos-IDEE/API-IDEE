@@ -47,14 +47,19 @@ class Attributions extends Control {
    * @param {String} type Tipo de evento ('moveend').
    * @param {IDEE.Map} map Mapa.
    * @param {Function} callback Función que se ejecuta con el evento.
+   * @returns {Function|undefined} Da de baja el evento.
    * @api
    */
   registerEvent(type, map, callback) {
     const cameraEvent = CAMERA_EVENTS[type];
-    if (cameraEvent) {
-      const { camera } = map.getMapImpl();
-      this.removeListeners_.push(camera[cameraEvent].addEventListener(() => callback()));
-    }
+    if (!cameraEvent) return undefined;
+    const { camera } = map.getMapImpl();
+    const remove = camera[cameraEvent].addEventListener(() => callback());
+    this.removeListeners_.push(remove);
+    return () => {
+      remove();
+      this.removeListeners_ = this.removeListeners_.filter((item) => item !== remove);
+    };
   }
 
   /**
