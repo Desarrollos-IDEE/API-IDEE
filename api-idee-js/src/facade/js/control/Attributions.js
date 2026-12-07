@@ -11,18 +11,811 @@ import { compileSync as compileTemplate } from '../util/Template';
 import { getValue } from '../i18n/language';
 import { INTERSECT } from '../filter/Module';
 import {
-  isUndefined, isNullOrEmpty, isObject, isBoolean, isString, isFunction,
+  isUndefined, isNullOrEmpty, isObject, isBoolean, isString, isFunction, isArray,
 } from '../util/Utils';
 import Feature from '../feature/Feature';
 import GeoJSON from '../layer/GeoJSON';
 import KML from '../layer/KML';
 import KMZ from '../layer/KMZ';
 import Vector from '../layer/Vector';
-import {
-  LAYER_VISIBILITY_CHANGE, ADDED_LAYER, REMOVED_LAYER, CHANGE_ATTRIBUTION,
-} from '../event/eventtype';
 import Exception from '../exception/exception';
 import * as Position from '../ui/position';
+
+/**
+ * Patrón de las atribuciones de texto que contienen HTML.
+ * @const
+ * @type {RegExp}
+ */
+const HTML_PATTERN = /<[a-z][\s\S]*>/i;
+
+/**
+ * Evento de la implementación que avisa de cambios en las atribuciones nativas.
+ * @const
+ * @type {String}
+ */
+const NATIVE_ATTRIBUTIONS = 'nativeattributions';
+
+/**
+ * Identificador de las atribuciones nativas que no pertenecen a ninguna capa de fachada.
+ * @const
+ * @type {String}
+ */
+const NATIVE_ID = 'm-attributions-native';
+
+/**
+ * Capas de las reglas de atribución del IGN.
+ * @const
+ * @type {Array<String>}
+ */
+const IGN_RULE_LAYERS = ['OI.OrthoimageCoverage', 'EL.GridCoverageDSM', 'IGNBaseTodo', 'LC.LandCoverSurfaces'];
+
+/**
+ * Atribución del Sistema Cartográfico Nacional.
+ * @const
+ * @type {Object}
+ */
+const SCNE = { name: 'Sistema Cartográfico Nacional', url: 'http://www.scne.es/' };
+
+/**
+ * Clases de las capas de atribuciones por zona según el tipo de fichero.
+ * @const
+ * @type {Object}
+ */
+const ZONE_LAYER_TYPES = { geojson: GeoJSON, kml: KML, kmz: KMZ };
+
+/**
+ * Atribución del panel: normaliza cualquier origen (capa, collectionsAttributions o API)
+ * a un objeto con identificador, sin modificar el original, y decide cómo se pinta.
+ */
+class AttributionEntry {
+  /**
+   * Identificador para una atribución que no lo trae.
+   * @returns {String} Identificador.
+   */
+  static generateId() {
+    return window.crypto.randomUUID
+      ? window.crypto.randomUUID() : `attribution_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+  }
+
+  /**
+   * Atribución con identificador: una cadena se convierte en {attribuccion, id} y un objeto
+   * sin identificador se copia con uno nuevo (o con su idLayer).
+   * @param {String|Object} attribution Atribución.
+   * @param {String} [id] Identificador que se aplica (el de la capa).
+   * @returns {Object} Atribución.
+   */
+  static normalize(attribution, id) {
+    if (isString(attribution)) {
+      return { attribuccion: attribution, id: id ?? AttributionEntry.generateId() };
+    }
+    if (!isNullOrEmpty(id)) return { ...attribution, id };
+    if (isNullOrEmpty(attribution.id)) {
+      return { ...attribution, id: attribution.idLayer ?? AttributionEntry.generateId() };
+    }
+    return attribution;
+  }
+
+  /**
+   * Atribución de una capa, con el identificador de la capa y, si es un objeto sin
+   * nombre, el nombre de la capa.
+   * @param {IDEE.layer.Layer} layer Capa.
+   * @returns {Object|null} Atribución, o null si la capa no tiene.
+   */
+  static fromLayer(layer) {
+    const { attribution } = layer;
+    if (!attribution || layer.name === '__draw__') return null;
+    const named = isString(attribution) ? attribution
+      : { ...attribution, name: attribution.name ?? layer.name };
+    return AttributionEntry.normalize(named, layer.idLayer);
+  }
+
+  /**
+   * Cómo se pinta una atribución: 'html' (texto con HTML), 'collection' (lista de HTML)
+   * o 'content' (texto o enlace con nombre, descripción y url).
+   * @param {Object} entry Atribución normalizada.
+   * @returns {String} Tipo.
+   */
+  static kind(entry) {
+    if (isString(entry.attribuccion) && HTML_PATTERN.test(entry.attribuccion)) return 'html';
+    if (isArray(entry.collectionsAttributions)) return 'collection';
+    return 'content';
+  }
+}
+
+/**
+ * Atribuciones del panel sin repetir (por identificador), indicando cuáles proceden de
+ * capas, y visibilidad de cada identificador.
+ */
+class AttributionRegistry {
+  constructor() {
+    this.entries_ = [];
+    this.layerIds_ = new Set();
+    this.visibility_ = new Map();
+  }
+
+  /**
+   * Atribuciones guardadas, en orden.
+   * @returns {Array<Object>} Atribuciones.
+   */
+  get entries() {
+    return this.entries_;
+  }
+
+  /**
+   * Guarda una atribución si no hay otra con su identificador.
+   * @param {String|Object} attribution Atribución.
+   * @param {Boolean} [fromLayer=false] Procede de una capa.
+   * @returns {Object|null} Atribución guardada, o null si ya existía.
+   */
+  add(attribution, fromLayer = false) {
+    const entry = AttributionEntry.normalize(attribution);
+    if (this.entries_.some(({ id }) => id === entry.id)) return null;
+    this.entries_.push(entry);
+    if (fromLayer) this.layerIds_.add(entry.id);
+    return entry;
+  }
+
+  /**
+   * Quita las atribuciones con un identificador o un nombre.
+   * @param {String} idOrName Identificador o nombre.
+   * @returns {Array<Object>} Atribuciones quitadas.
+   */
+  remove(idOrName) {
+    const removed = this.entries_.filter(({ id, name }) => id === idOrName || name === idOrName);
+    this.entries_ = this.entries_.filter((entry) => !removed.includes(entry));
+    removed.forEach(({ id }) => this.layerIds_.delete(id));
+    return removed;
+  }
+
+  /**
+   * Sustituye todas las atribuciones.
+   * @param {Array<String|Object>} attributions Atribuciones.
+   */
+  replace(attributions) {
+    this.entries_ = (attributions ?? []).map((item) => AttributionEntry.normalize(item));
+    const ids = new Set(this.entries_.map(({ id }) => id));
+    [...this.layerIds_].filter((id) => !ids.has(id)).forEach((id) => this.layerIds_.delete(id));
+  }
+
+  /**
+   * Indica si la atribución con ese identificador procede de una capa.
+   * @param {String} id Identificador.
+   * @returns {Boolean} Verdadero si procede de una capa.
+   */
+  isLayerEntry(id) {
+    return this.layerIds_.has(id);
+  }
+
+  /**
+   * Atribuciones que no proceden de capas.
+   * @returns {Array<Object>} Atribuciones.
+   */
+  manual() {
+    return this.entries_.filter(({ id }) => !this.layerIds_.has(id));
+  }
+
+  /**
+   * Guarda la visibilidad de un identificador.
+   * @param {String} id Identificador.
+   * @param {Boolean} visible Visibilidad.
+   */
+  setVisible(id, visible) {
+    this.visibility_.set(id, visible !== false);
+  }
+
+  /**
+   * Visibilidad de un identificador; visible si no se conoce.
+   * @param {String} id Identificador.
+   * @returns {Boolean} Visibilidad.
+   */
+  isVisible(id) {
+    return this.visibility_.get(id) ?? true;
+  }
+
+  /**
+   * Olvida la visibilidad de un identificador.
+   * @param {String} id Identificador.
+   */
+  forgetVisibility(id) {
+    this.visibility_.delete(id);
+  }
+}
+
+/**
+ * Decide qué atribuciones se muestran según el zoom, la escala y la extensión del mapa:
+ * reglas del IGN, ficheros de atribuciones por zona, atribución por defecto y
+ * atribuciones nativas de la implementación.
+ */
+class AttributionResolver {
+  /**
+   * @param {Object} settings Opciones del control (scale_, defaultAttribution_,
+   * defaultURL_, attributionParam_, urlParam_).
+   */
+  constructor(settings) {
+    this.settings_ = settings;
+  }
+
+  /**
+   * Estado del mapa para pintar: zoom, si está por debajo de la escala y su extensión.
+   * @param {IDEE.Map} map Mapa.
+   * @returns {Object} Estado {map, zoom, below, bbox}.
+   */
+  context(map) {
+    const { scale_: scale } = this.settings_;
+    const below = map.getScale() <= scale;
+    return {
+      map, zoom: map.getZoom(), below, bbox: below ? this.bboxFeature(map) : null,
+    };
+  }
+
+  /**
+   * Indica si una atribución o capa tiene regla del IGN (por su nombre).
+   * @param {Object} layer Atribución o capa.
+   * @returns {Boolean} Verdadero si la tiene.
+   */
+  hasIgnRule(layer) {
+    return IGN_RULE_LAYERS.includes(layer?.name);
+  }
+
+  /**
+   * Atribuciones de las reglas del IGN.
+   * @param {Object} layer Atribución o capa.
+   * @param {Number} zoom Zoom.
+   * @param {IDEE.Map} map Mapa.
+   * @returns {Array<Object>|Boolean} Atribuciones, o false si no hay regla.
+   */
+  ignRule(layer, zoom, map) {
+    const isHybrid = map.getLayers().some((l) => l.type === 'WMTS' && !l.displayInLayerSwitcher
+      && l.name === 'OI.OrthoimageCoverage');
+    const name = layer?.name;
+    const { defaultURL_: defaultURL } = this.settings_;
+    if (name === 'OI.OrthoimageCoverage' || isHybrid) {
+      return zoom < 14 ? [{ name: 'Copernicus Sentinel 2019', url: 'https://sentinel.esa.int/web/sentinel/home' }] : [{ ...SCNE }];
+    }
+    if (name === 'IGNBaseTodo' || name === 'EL.GridCoverageDSM') return [{ ...SCNE }];
+    if (name === 'LC.LandCoverSurfaces') {
+      return zoom < 14 ? [{ name: 'CORINE-Land Cover. Instituto Geográfico Nacional', url: defaultURL }] : [{ ...SCNE }];
+    }
+    return false;
+  }
+
+  /**
+   * Objeto geográfico con la extensión del mapa.
+   * @param {IDEE.Map} map Mapa.
+   * @returns {IDEE.Feature} Objeto geográfico.
+   */
+  bboxFeature(map) {
+    const { x, y } = map.getBbox();
+    return new Feature('bbox_feature', {
+      type: 'Feature',
+      properties: {},
+      geometry: {
+        type: 'Polygon',
+        coordinates: [[
+          [x.min, y.min], [x.min, y.max], [x.max, y.max], [x.max, y.min], [x.min, y.min],
+        ]],
+      },
+    });
+  }
+
+  /**
+   * Atribuciones de los objetos geográficos que cortan una extensión, sin repetir.
+   * @param {Array<IDEE.Feature>} features Objetos geográficos.
+   * @param {IDEE.Feature} bboxFeature Extensión.
+   * @returns {Array<Object>} Atribuciones {name, url}.
+   */
+  zoneAttributions(features, bboxFeature) {
+    const { attributionParam_, urlParam_, defaultURL_ } = this.settings_;
+    return INTERSECT(bboxFeature).execute(features).map((feature) => ({
+      name: feature.getAttribute(attributionParam_) || '',
+      url: feature.getAttribute(urlParam_) || defaultURL_,
+    })).filter((element, index, array) => array.findIndex((other) => other.name === element.name
+      && other.url === element.url) === index);
+  }
+
+  /**
+   * Atribuciones que se pintan para una atribución de contenido: la regla del IGN o la
+   * propia y, por debajo de la escala, las de las zonas de su capa de atribuciones.
+   * @param {Object} entry Atribución.
+   * @param {Object} context Estado del mapa (context).
+   * @param {IDEE.layer.Vector} [zoneLayer] Capa de atribuciones por zona.
+   * @returns {Array<Object>} Atribuciones.
+   */
+  entryAttributions(entry, context, zoneLayer) {
+    const rule = this.hasIgnRule(entry) ? this.ignRule(entry, context.zoom, context.map) : false;
+    const attributions = rule || [entry];
+    if (!zoneLayer || !context.below) return attributions;
+    return attributions.concat(this.zoneAttributions(zoneLayer.getFeatures(), context.bbox));
+  }
+
+  /**
+   * Atribuciones del mapa: por debajo de la escala, las de las zonas visibles; si no hay
+   * ninguna, la atribución por defecto.
+   * @param {Object} context Estado del mapa (context).
+   * @param {IDEE.layer.Vector} [zoneLayer] Capa de atribuciones por zona del mapa.
+   * @returns {Array<Object>} Atribuciones {name, url}.
+   */
+  mapAttributions(context, zoneLayer) {
+    const { defaultAttribution_, defaultURL_ } = this.settings_;
+    const zones = zoneLayer && context.below
+      ? this.zoneAttributions(zoneLayer.getFeatures(), context.bbox) : [];
+    if (zones.length > 0 || !isString(defaultAttribution_) || isNullOrEmpty(defaultAttribution_)) {
+      return zones;
+    }
+    return [{ name: defaultAttribution_, url: defaultURL_ }];
+  }
+
+  /**
+   * Atribuciones nativas agrupadas por capa, sin repetir y sin las de las capas que
+   * declaran su propia atribución.
+   * @param {Array<Object>} natives Atribuciones {html, layer} de la implementación.
+   * @returns {Array<Object>} Grupos {id, html}.
+   */
+  nativeAttributions(natives) {
+    const shown = new Set();
+    return (natives ?? []).reduce((groups, { html, layer }) => {
+      if (isNullOrEmpty(html) || shown.has(html) || layer?.attribution) return groups;
+      shown.add(html);
+      const id = layer?.idLayer ?? NATIVE_ID;
+      const group = groups.find((item) => item.id === id);
+      if (group) {
+        group.html.push(html);
+        return groups;
+      }
+      return [...groups, { id, html: [html] }];
+    }, []);
+  }
+}
+
+/**
+ * DOM del panel: texto escapado, enlaces, HTML de confianza (atribuciones con HTML y
+ * nativas) y accesibilidad.
+ */
+class AttributionsView {
+  /**
+   * @param {HTMLElement} element Contenedor de las atribuciones.
+   * @param {Object} settings Opciones del control (order, urlAttribute).
+   */
+  constructor(element, settings) {
+    this.element_ = element;
+    this.settings_ = settings;
+  }
+
+  /**
+   * Texto con las entidades HTML resueltas, sin interpretar etiquetas.
+   * @param {String} value Texto.
+   * @returns {String} Texto.
+   */
+  static decode(value) {
+    const textarea = document.createElement('textarea');
+    textarea.innerHTML = String(value ?? '');
+    return textarea.value;
+  }
+
+  /**
+   * Enlace (o párrafo, sin url) con un texto.
+   * @param {String} url URL.
+   * @param {String} text Texto.
+   * @returns {HTMLElement} Elemento.
+   */
+  createLink(url, text) {
+    const link = document.createElement(url ? 'a' : 'p');
+    if (url) {
+      link.href = url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+    }
+    link.setAttribute('tabindex', this.settings_.order);
+    link.textContent = text;
+    link.title = text;
+    return link;
+  }
+
+  /**
+   * Contenedor de una atribución.
+   * @param {String} tag Etiqueta.
+   * @param {String} id Identificador.
+   * @param {Array<String>} [classNames=[]] Clases adicionales.
+   * @returns {HTMLElement} Elemento.
+   */
+  createEntry(tag, id, classNames = []) {
+    const element = document.createElement(tag);
+    if (!isNullOrEmpty(id)) element.id = id;
+    element.classList.add('attributionElements', ...classNames);
+    return element;
+  }
+
+  /**
+   * Quita todas las atribuciones.
+   */
+  clear() {
+    this.element_.querySelectorAll('.attributionElements').forEach((child) => child.remove());
+  }
+
+  /**
+   * Elementos con un identificador.
+   * @param {String} id Identificador.
+   * @returns {Array<HTMLElement>} Elementos.
+   */
+  find(id) {
+    if (isNullOrEmpty(id)) return [];
+    return [...this.element_.querySelectorAll(`[id="${window.CSS.escape(String(id))}"]`)];
+  }
+
+  /**
+   * Muestra u oculta los elementos con un identificador.
+   * @param {String} id Identificador.
+   * @param {Boolean} visible Visibilidad.
+   */
+  setDisplay(id, visible) {
+    this.find(id).forEach((element) => {
+      // eslint-disable-next-line no-param-reassign
+      element.style.display = visible ? '' : 'none';
+    });
+  }
+
+  /**
+   * Añade una atribución de contenido: el nombre de la primera en negrita y un enlace
+   * por atribución con su descripción, o su nombre y urlAttribute, o su texto.
+   * @param {Array<Object>} attributions Atribuciones.
+   * @param {String} [id] Identificador del elemento; por defecto, el de la primera.
+   * @returns {HTMLElement|null} Elemento.
+   */
+  addEntry(attributions, id = attributions?.[0]?.id) {
+    if (isNullOrEmpty(attributions)) return null;
+    const { urlAttribute } = this.settings_;
+    const element = this.createEntry('div', id);
+    attributions.forEach(({
+      name, description, attribuccion, url,
+    }, index) => {
+      let text = attribuccion ?? '';
+      if (description) {
+        text = description;
+      } else if (name) {
+        text = isNullOrEmpty(urlAttribute) ? name : `${name}, ${urlAttribute}`;
+      }
+      const link = this.createLink(url, AttributionsView.decode(text));
+      if (index === 0 && name) {
+        const title = document.createElement('span');
+        title.textContent = AttributionsView.decode(name);
+        link.prepend(title, ' ');
+      }
+      element.append(link);
+    });
+    this.element_.append(element);
+    return element;
+  }
+
+  /**
+   * Añade una atribución con HTML de confianza.
+   * @param {String} html HTML.
+   * @param {String} id Identificador.
+   * @returns {HTMLElement} Elemento.
+   */
+  addHTML(html, id) {
+    const section = this.createEntry('section', id);
+    section.innerHTML = html;
+    this.element_.append(section);
+    return section;
+  }
+
+  /**
+   * Añade las atribuciones nativas, un elemento por capa.
+   * @param {Array<Object>} groups Grupos {id, html}.
+   */
+  addNative(groups) {
+    groups.forEach(({ id, html }) => {
+      const section = this.createEntry('section', id, [NATIVE_ID]);
+      html.forEach((item) => {
+        const paragraph = document.createElement('p');
+        paragraph.innerHTML = item;
+        paragraph.querySelectorAll('a').forEach((link) => link.setAttribute('tabindex', this.settings_.order));
+        section.append(paragraph);
+      });
+      this.element_.append(section);
+    });
+  }
+
+  /**
+   * Añade la atribución del mapa: los enlaces separados por comas y, al final,
+   * urlAttribute.
+   * @param {Array<Object>} attributions Atribuciones {name, url}.
+   * @param {String} id Identificador.
+   * @returns {HTMLElement|null} Elemento.
+   */
+  addMap(attributions, id) {
+    if (attributions.length === 0) return null;
+    const { urlAttribute } = this.settings_;
+    const element = this.createEntry('div', id, ['m-attributions-map']);
+    attributions.forEach(({ name, url }, index) => {
+      element.append(this.createLink(url, AttributionsView.decode(name)));
+      if (index < attributions.length - 1) {
+        element.append(', ');
+      } else if (!isNullOrEmpty(urlAttribute)) {
+        element.append(`, ${urlAttribute}`);
+      }
+    });
+    this.element_.append(element);
+    return element;
+  }
+
+  /**
+   * Muestra u oculta el contenedor.
+   * @param {Boolean} visibility Visibilidad.
+   */
+  setVisible(visibility) {
+    this.element_.style.display = visibility === false ? 'none' : '';
+  }
+}
+
+/**
+ * Capas de atribuciones por zona: las de cada atribución (contentAttributions) y la del
+ * mapa (opciones layer, o url, type y layerName). Las añade transparentes, fuera del
+ * selector de capas y de la selección de objetos, y avisa al cargarlas.
+ */
+class AttributionZones {
+  /**
+   * @param {Object} settings Opciones del control (layer_, url_, type_, layerName_).
+   * @param {Function} onLoad Se llama al cargar una capa.
+   */
+  constructor(settings, onLoad) {
+    this.settings_ = settings;
+    this.onLoad_ = onLoad;
+    this.map_ = null;
+    this.created_ = [];
+    this.listeners_ = new Map();
+    this.mapLayer_ = null;
+  }
+
+  /**
+   * Capa vectorial de atribuciones según el tipo de fichero.
+   * @param {String} name Nombre de la capa.
+   * @param {String} url URL del fichero.
+   * @param {String} type Tipo de fichero: geojson, kml o kmz.
+   * @returns {IDEE.layer.Vector|null} Capa, o null si el tipo no se admite.
+   */
+  static build(name, url, type) {
+    const LayerClass = ZONE_LAYER_TYPES[String(type).toLowerCase()];
+    return LayerClass ? new LayerClass({
+      name, url, legend: name, extract: false,
+    }, { displayInLayerSwitcher: false }) : null;
+  }
+
+  /**
+   * Asigna el mapa.
+   * @param {IDEE.Map} map Mapa.
+   */
+  setMap(map) {
+    this.map_ = map;
+  }
+
+  /**
+   * Añade una capa de atribuciones al mapa.
+   * @param {IDEE.layer.Vector} zoneLayer Capa.
+   */
+  add(zoneLayer) {
+    const layer = zoneLayer;
+    if (this.listeners_.has(layer)) return;
+    const onLoad = () => this.onLoad_();
+    layer.on(EventType.LOAD, onLoad);
+    this.listeners_.set(layer, onLoad);
+    if (!this.map_.getLayers().includes(layer)) this.map_.addLayers(layer);
+    layer.displayInLayerSwitcher = false;
+    layer.setOpacity(0);
+    this.map_.getFeatureHandler().removeLayer(layer);
+  }
+
+  /**
+   * Crea, si no existe, la capa de atribuciones de una atribución.
+   * @param {String} id Identificador de la atribución.
+   * @param {String} url URL del fichero.
+   * @param {String} type Tipo de fichero.
+   */
+  ensureEntryLayer(id, url, type) {
+    const name = `${id}_attributions`;
+    if (isNullOrEmpty(url) || this.map_.getLayers().some((layer) => layer.name === name)) return;
+    const layer = AttributionZones.build(name, url, type);
+    if (!layer) return;
+    this.created_.push(layer);
+    this.add(layer);
+  }
+
+  /**
+   * Capa de atribuciones de una atribución.
+   * @param {String} id Identificador de la atribución.
+   * @returns {IDEE.layer.Vector|undefined} Capa.
+   */
+  entryLayer(id) {
+    const name = `${id}_attributions`;
+    return this.map_.getLayers().find((layer) => {
+      if (layer.name) return layer.name.includes(name);
+      return isString(layer.legend) && layer.legend.includes(name);
+    });
+  }
+
+  /**
+   * Capa de atribuciones del mapa; se crea la primera vez que se pide.
+   * @returns {IDEE.layer.Vector|null} Capa, o null si no hay fichero.
+   */
+  mapLayer() {
+    if (!this.mapLayer_) {
+      const {
+        layer_: layer, url_: url, type_: type, layerName_: layerName,
+      } = this.settings_;
+      if (layer instanceof Vector) {
+        this.mapLayer_ = layer;
+      } else if (isString(url) && !isNullOrEmpty(url)) {
+        this.mapLayer_ = AttributionZones.build(layerName, url, type);
+      }
+      if (this.mapLayer_) this.add(this.mapLayer_);
+    }
+    return this.mapLayer_;
+  }
+
+  /**
+   * Quita la capa de atribuciones creada para una atribución.
+   * @param {String} id Identificador de la atribución.
+   */
+  removeEntryLayer(id) {
+    const layer = this.created_.find((zoneLayer) => zoneLayer.name === `${id}_attributions`);
+    if (!layer) return;
+    this.unlisten_(layer);
+    this.created_ = this.created_.filter((zoneLayer) => zoneLayer !== layer);
+    if (this.map_) this.map_.removeLayers(layer);
+  }
+
+  /**
+   * Indica si una capa es una de las capas de atribuciones.
+   * @param {IDEE.layer.Layer} layer Capa.
+   * @returns {Boolean} Verdadero si lo es.
+   */
+  isZoneLayer(layer) {
+    const { layer_: userLayer } = this.settings_;
+    return layer === this.mapLayer_ || layer === userLayer || this.created_.includes(layer);
+  }
+
+  /**
+   * Da de baja la carga de una capa.
+   * @private
+   * @param {IDEE.layer.Vector} layer Capa.
+   */
+  unlisten_(layer) {
+    const listener = this.listeners_.get(layer);
+    if (listener) layer.un(EventType.LOAD, listener);
+    this.listeners_.delete(layer);
+  }
+
+  /**
+   * Da de baja las capas y quita del mapa las creadas (no la capa del usuario).
+   */
+  destroy() {
+    [...this.listeners_.keys()].forEach((layer) => this.unlisten_(layer));
+    const { layer_: userLayer } = this.settings_;
+    const created = [...this.created_];
+    if (this.mapLayer_ && this.mapLayer_ !== userLayer) created.push(this.mapLayer_);
+    if (this.map_ && created.length > 0) this.map_.removeLayers(created);
+    this.created_ = [];
+    this.mapLayer_ = null;
+  }
+}
+
+/**
+ * Sigue las capas del mapa (altas, bajas, visibilidad, grupos y cambios de atribución) y
+ * los eventos de la implementación (moveend y atribuciones nativas).
+ */
+class LayerAttributionTracker {
+  /**
+   * @param {Object} handlers Funciones: impl() devuelve la implementación; ignore(layer)
+   * indica las capas que no se siguen; onAdd(layer), onRemove(layer),
+   * onVisibility(layer, visible) y onChange(layer) reciben los cambios.
+   */
+  constructor(handlers) {
+    this.handlers_ = handlers;
+    this.map_ = null;
+    this.listeners_ = new Map();
+    this.implListeners_ = new Map();
+    this.onAdded_ = (layers) => {
+      LayerAttributionTracker.flatten(layers).forEach((layer) => this.watch(layer));
+    };
+    this.onRemoved_ = (layers) => {
+      LayerAttributionTracker.flatten(layers).forEach((layer) => this.unwatch(layer));
+    };
+  }
+
+  /**
+   * Capas de una lista, con los hijos de los grupos.
+   * @param {Array<IDEE.layer.Layer>|IDEE.layer.Layer} layers Capas.
+   * @returns {Array<IDEE.layer.Layer>} Capas.
+   */
+  static flatten(layers) {
+    return [].concat(layers ?? []).filter(Boolean).flatMap((layer) => {
+      const children = layer.type === 'LayerGroup' && isFunction(layer.getLayers)
+        ? LayerAttributionTracker.flatten(layer.getLayers()) : [];
+      return [layer, ...children];
+    });
+  }
+
+  /**
+   * Empieza a seguir el mapa y sus capas.
+   * @param {IDEE.Map} map Mapa.
+   */
+  start(map) {
+    this.map_ = map;
+    map.on(EventType.ADDED_LAYER, this.onAdded_);
+    map.on(EventType.REMOVED_LAYER, this.onRemoved_);
+    LayerAttributionTracker.flatten(map.getLayers()).forEach((layer) => this.watch(layer));
+  }
+
+  /**
+   * Sigue una capa.
+   * @param {IDEE.layer.Layer} layer Capa.
+   */
+  watch(layer) {
+    if (this.listeners_.has(layer) || !isFunction(layer.on) || this.handlers_.ignore(layer)) return;
+    const listeners = {
+      visibility: ({ visibility }) => this.handlers_.onVisibility(layer, visibility),
+      attribution: () => this.handlers_.onChange(layer),
+    };
+    layer.on(EventType.LAYER_VISIBILITY_CHANGE, listeners.visibility);
+    layer.on(EventType.CHANGE_ATTRIBUTION, listeners.attribution);
+    this.listeners_.set(layer, listeners);
+    if (isFunction(layer.isVisible)) this.handlers_.onVisibility(layer, layer.isVisible());
+    this.handlers_.onAdd(layer);
+  }
+
+  /**
+   * Deja de seguir una capa.
+   * @param {IDEE.layer.Layer} layer Capa.
+   */
+  unwatch(layer) {
+    const listeners = this.listeners_.get(layer);
+    if (!listeners) return;
+    layer.un(EventType.LAYER_VISIBILITY_CHANGE, listeners.visibility);
+    layer.un(EventType.CHANGE_ATTRIBUTION, listeners.attribution);
+    this.listeners_.delete(layer);
+    this.handlers_.onRemove(layer);
+  }
+
+  /**
+   * Escucha un evento de la implementación, sustituyendo el anterior del mismo tipo.
+   * @param {String} type Tipo de evento.
+   * @param {Function} callback Función.
+   */
+  listen(type, callback) {
+    this.unlisten(type);
+    const impl = this.handlers_.impl();
+    const remove = impl && isFunction(impl.registerEvent)
+      ? impl.registerEvent(type, this.map_, callback) : undefined;
+    if (isFunction(remove)) this.implListeners_.set(type, remove);
+  }
+
+  /**
+   * Deja de escuchar un evento de la implementación.
+   * @param {String} type Tipo de evento.
+   */
+  unlisten(type) {
+    const remove = this.implListeners_.get(type);
+    if (remove) remove();
+    this.implListeners_.delete(type);
+  }
+
+  /**
+   * Deja de seguir el mapa, las capas y la implementación.
+   */
+  stop() {
+    this.listeners_.forEach((listeners, layer) => {
+      layer.un(EventType.LAYER_VISIBILITY_CHANGE, listeners.visibility);
+      layer.un(EventType.CHANGE_ATTRIBUTION, listeners.attribution);
+    });
+    this.listeners_.clear();
+    [...this.implListeners_.keys()].forEach((type) => this.unlisten(type));
+    if (this.map_) {
+      this.map_.un(EventType.ADDED_LAYER, this.onAdded_);
+      this.map_.un(EventType.REMOVED_LAYER, this.onRemoved_);
+    }
+    this.map_ = null;
+  }
+}
 
 /**
  * @typedef {Object} module:IDEE/control/Attributions~Options
@@ -60,7 +853,11 @@ import * as Position from '../ui/position';
 
 /**
  * @classdesc
- * Panel de atribuciones API-CING.
+ * Panel de atribuciones del mapa. Muestra las atribuciones de las capas (texto, HTML u
+ * objeto), las añadidas con collectionsAttributions o addAttributions, las nativas de la
+ * implementación (fuentes de OpenLayers) y, al final, la atribución del mapa.
+ * Los nombres, descripciones y valores de los ficheros por zona se muestran como texto;
+ * las atribuciones de texto con etiquetas y las nativas, como HTML.
  * @property {String} [position='left'] Posición del control.
  * @property {String} [tooltip] Texto del tooltip. por defecto la traducción.
  * @property {String} [title] Texto del título.
@@ -126,6 +923,8 @@ class Attributions extends Control {
       return config[key] ?? fallback;
     };
 
+    this.registry_ = new AttributionRegistry();
+
     this.position = options.position ?? Position.LEFT;
 
     this.collapsible = isBoolean(options.collapsible) ? options.collapsible : true;
@@ -157,24 +956,30 @@ class Attributions extends Control {
 
     this.title = options.title ?? this.tooltip;
 
-    this.collectionsAttributions_ = (options.collectionsAttributions ?? [])
-      .map((attr) => this.normalizeAttribution(attr));
+    this.collectionsAttributions_ = options.collectionsAttributions;
 
     this.inlineText = isBoolean(options.inlineText) ? options.inlineText : false;
 
     this.translucentPanel = isBoolean(options.translucentPanel) ? options.translucentPanel : false;
 
-    this.layerListeners_ = new Map();
+    this.resolver_ = new AttributionResolver(this);
 
-    this.layerAttributionIds_ = new Set();
+    this.zones_ = new AttributionZones(this, () => this.changeAttributions());
 
-    this.attributionLayers_ = [];
+    this.view_ = null;
 
-    this.mapZoneLayer_ = null;
+    this.natives_ = [];
 
-    this.zoneListeners_ = new Map();
-
-    this.removeMoveEnd_ = null;
+    this.tracker_ = new LayerAttributionTracker({
+      impl: () => this.getImpl(),
+      ignore: (layer) => this.zones_.isZoneLayer(layer),
+      onAdd: (layer) => {
+        if (this.addLayerAttribution_(layer)) this.changeAttributions();
+      },
+      onRemove: (layer) => this.removeLayerAttribution_(layer),
+      onVisibility: (layer, visible) => this.changeVisibility(layer.idLayer, visible),
+      onChange: (layer) => this.refreshLayerAttribution_(layer),
+    });
 
     this.rendering_ = false;
 
@@ -182,15 +987,27 @@ class Attributions extends Control {
 
     this.onAddedToMap_ = () => this.onAddedToMap();
 
-    this.onLayersAdded_ = (layers) => {
-      Attributions.flattenLayers(layers).forEach((layer) => this.watchLayer(layer));
-    };
-
-    this.onLayersRemoved_ = (layers) => {
-      Attributions.flattenLayers(layers).forEach((layer) => this.unwatchLayer(layer));
-    };
-
     this.on(EventType.ADDED_TO_MAP, this.onAddedToMap_);
+  }
+
+  /**
+   * Atribuciones del panel (vista del registro de atribuciones).
+   * @public
+   * @function
+   * @returns {Array<Object>} Atribuciones.
+   */
+  get collectionsAttributions_() {
+    return this.registry_.entries;
+  }
+
+  /**
+   * Sustituye las atribuciones del panel, sin repintarlo.
+   * @public
+   * @function
+   * @param {Array<String|Object>} attributions Atribuciones.
+   */
+  set collectionsAttributions_(attributions) {
+    this.registry_.replace(attributions);
   }
 
   onAddedToMap() {
@@ -198,10 +1015,7 @@ class Attributions extends Control {
   }
 
   transformString(attrString) {
-    return {
-      attribuccion: attrString,
-      id: Attributions.generateId(),
-    };
+    return AttributionEntry.normalize(attrString);
   }
 
   /**
@@ -211,130 +1025,7 @@ class Attributions extends Control {
    * @returns {String} Identificador.
    */
   static generateId() {
-    return window.crypto.randomUUID
-      ? window.crypto.randomUUID() : `attribution_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-  }
-
-  /**
-   * Capas de una lista, con los hijos de los grupos.
-   * @public
-   * @function
-   * @param {Array<IDEE.layer.Layer>|IDEE.layer.Layer} layers Capas.
-   * @returns {Array<IDEE.layer.Layer>} Capas.
-   */
-  static flattenLayers(layers) {
-    return [].concat(layers ?? []).filter(Boolean).flatMap((layer) => {
-      const children = layer.type === 'LayerGroup' && isFunction(layer.getLayers)
-        ? Attributions.flattenLayers(layer.getLayers()) : [];
-      return [layer, ...children];
-    });
-  }
-
-  /**
-   * Atribución con identificador: una cadena se convierte en {attribuccion, id} y un objeto
-   * sin identificador se copia con uno nuevo.
-   * @public
-   * @function
-   * @param {String|Object} attribution Atribución.
-   * @param {String} [id] Identificador que se aplica (el de la capa).
-   * @returns {Object} Atribución.
-   */
-  normalizeAttribution(attribution, id) {
-    if (isString(attribution)) {
-      return { attribuccion: attribution, id: id ?? Attributions.generateId() };
-    }
-    if (!isNullOrEmpty(id)) return { ...attribution, id };
-    if (isNullOrEmpty(attribution.id)) {
-      return { ...attribution, id: attribution.idLayer ?? Attributions.generateId() };
-    }
-    return attribution;
-  }
-
-  /**
-   * Sigue una capa del mapa: muestra su atribución, la oculta con la capa y la
-   * actualiza cuando cambia.
-   * @public
-   * @function
-   * @param {IDEE.layer.Layer} layer Capa.
-   */
-  watchLayer(layer) {
-    if (this.layerListeners_.has(layer) || !isFunction(layer.on) || this.isZoneLayer(layer)) return;
-    const listeners = {
-      visibility: ({ visibility }) => this.changeVisibility(layer.idLayer, visibility),
-      attribution: () => this.refreshLayerAttribution(layer),
-    };
-    layer.on(LAYER_VISIBILITY_CHANGE, listeners.visibility);
-    layer.on(CHANGE_ATTRIBUTION, listeners.attribution);
-    this.layerListeners_.set(layer, listeners);
-    this.addLayerAttribution(layer);
-  }
-
-  /**
-   * Deja de seguir una capa y quita su atribución.
-   * @public
-   * @function
-   * @param {IDEE.layer.Layer} layer Capa.
-   */
-  unwatchLayer(layer) {
-    const listeners = this.layerListeners_.get(layer);
-    if (!listeners) return;
-    layer.un(LAYER_VISIBILITY_CHANGE, listeners.visibility);
-    layer.un(CHANGE_ATTRIBUTION, listeners.attribution);
-    this.layerListeners_.delete(layer);
-    if (this.layerAttributionIds_.has(layer.idLayer)) this.removeAttribution(layer.idLayer);
-  }
-
-  /**
-   * Añade al panel la atribución de una capa, con el identificador de la capa.
-   * @public
-   * @function
-   * @param {IDEE.layer.Layer} layer Capa.
-   */
-  addLayerAttribution(layer) {
-    const { attribution } = layer;
-    if (!attribution || layer.name === '__draw__') return;
-    const named = isString(attribution) ? attribution
-      : { ...attribution, name: attribution.name ?? layer.name };
-    this.layerAttributionIds_.add(layer.idLayer);
-    this.addAttributions(this.normalizeAttribution(named, layer.idLayer));
-    if (isFunction(layer.isVisible)) this.changeVisibility(layer.idLayer, layer.isVisible());
-  }
-
-  /**
-   * Sustituye en el panel la atribución de una capa por la actual.
-   * @public
-   * @function
-   * @param {IDEE.layer.Layer} layer Capa.
-   */
-  refreshLayerAttribution(layer) {
-    if (this.layerAttributionIds_.has(layer.idLayer)) {
-      this.removeAttribution(layer.idLayer);
-    }
-    this.addLayerAttribution(layer);
-  }
-
-  /**
-   * Indica si una capa es una de las capas de atribuciones por zona del control.
-   * @public
-   * @function
-   * @param {IDEE.layer.Layer} layer Capa.
-   * @returns {Boolean} Verdadero si lo es.
-   */
-  isZoneLayer(layer) {
-    return layer === this.mapZoneLayer_ || layer === this.layer_
-      || this.attributionLayers_.includes(layer);
-  }
-
-  /**
-   * Elementos del panel con un identificador.
-   * @public
-   * @function
-   * @param {String} id Identificador.
-   * @returns {Array<HTMLElement>} Elementos.
-   */
-  findElements(id) {
-    if (isNullOrEmpty(id) || isNullOrEmpty(this.html_)) return [];
-    return [...this.html_.querySelectorAll(`[id="${window.CSS.escape(String(id))}"]`)];
+    return AttributionEntry.generateId();
   }
 
   /**
@@ -351,11 +1042,7 @@ class Attributions extends Control {
 
     this.map_.controlAttributions = this;
 
-    this.map_.on(ADDED_LAYER, this.onLayersAdded_);
-
-    this.map_.on(REMOVED_LAYER, this.onLayersRemoved_);
-
-    return new Promise((success, fail) => {
+    return new Promise((success) => {
       const html = compileTemplate(attributionsTemplate, {
         vars: {
           collapsible: window.innerWidth < 769,
@@ -367,6 +1054,8 @@ class Attributions extends Control {
 
       this.html_ = html;
 
+      this.view_ = new AttributionsView(html, this);
+
       setTimeout(() => {
         const panel = this.getPanel();
         if (panel && panel.getButtonPanel()) {
@@ -374,25 +1063,78 @@ class Attributions extends Control {
         }
       }, 0);
 
+      this.zones_.setMap(map);
+
+      this.tracker_.start(map);
+
       this.initMode();
 
-      this.onMoveEnd(() => {
+      this.onMoveEnd(() => this.changeAttributions());
+
+      this.tracker_.listen(NATIVE_ATTRIBUTIONS, (natives) => {
+        this.natives_ = natives ?? [];
         this.changeAttributions();
       });
 
       this.accessibilityTab(html);
 
-      Attributions.flattenLayers(this.map_.getLayers()).forEach((layer) => this.watchLayer(layer));
       this.changeAttributions();
       success(html);
     });
   }
 
+  /**
+   * Muestra u oculta las atribuciones con el identificador de una capa.
+   * @public
+   * @function
+   * @param {String} idLayer Identificador de la capa.
+   * @param {Boolean} isVisible Visibilidad.
+   */
   changeVisibility(idLayer, isVisible) {
-    this.findElements(idLayer).forEach((element) => {
-      // eslint-disable-next-line no-param-reassign
-      element.style.display = isVisible ? 'block' : 'none';
-    });
+    this.registry_.setVisible(idLayer, isVisible);
+    if (this.view_) this.view_.setDisplay(idLayer, isVisible);
+  }
+
+  /**
+   * Añade la atribución de una capa y su capa de atribuciones por zona.
+   * @private
+   * @function
+   * @param {IDEE.layer.Layer} layer Capa.
+   * @returns {Boolean} Verdadero si se ha añadido.
+   */
+  addLayerAttribution_(layer) {
+    const attribution = AttributionEntry.fromLayer(layer);
+    const entry = attribution ? this.registry_.add(attribution, true) : null;
+    if (!entry) return false;
+    const { id, contentAttributions, contentType } = entry;
+    if (contentAttributions) this.zones_.ensureEntryLayer(id, contentAttributions, contentType);
+    return true;
+  }
+
+  /**
+   * Quita la atribución de una capa que deja el mapa.
+   * @private
+   * @function
+   * @param {IDEE.layer.Layer} layer Capa.
+   */
+  removeLayerAttribution_(layer) {
+    this.registry_.forgetVisibility(layer.idLayer);
+    if (this.registry_.isLayerEntry(layer.idLayer)) this.removeAttribution(layer.idLayer);
+  }
+
+  /**
+   * Sustituye la atribución de una capa por la actual.
+   * @private
+   * @function
+   * @param {IDEE.layer.Layer} layer Capa.
+   */
+  refreshLayerAttribution_(layer) {
+    if (this.registry_.isLayerEntry(layer.idLayer)) {
+      this.registry_.remove(layer.idLayer);
+      this.zones_.removeEntryLayer(layer.idLayer);
+    }
+    this.addLayerAttribution_(layer);
+    this.changeAttributions();
   }
 
   /**
@@ -402,11 +1144,8 @@ class Attributions extends Control {
    * @api
    */
   initMode() {
-    this.collectionsAttributions_.forEach((attribuccionParams) => {
-      const { id, contentAttributions, contentType } = attribuccionParams;
-      if (contentAttributions) {
-        this.createVectorLayer(id, contentAttributions, contentType);
-      }
+    this.registry_.entries.forEach(({ id, contentAttributions, contentType }) => {
+      if (contentAttributions) this.zones_.ensureEntryLayer(id, contentAttributions, contentType);
     });
   }
 
@@ -420,110 +1159,7 @@ class Attributions extends Control {
    * @api
    */
   createVectorLayer(id, url, type) {
-    const name = `${id}_attributions`;
-    if (isNullOrEmpty(url) || this.map_.getLayers().some((mapLayer) => mapLayer.name === name)) {
-      return;
-    }
-    const layer = Attributions.buildZoneLayer(name, url, type);
-    if (!layer) return;
-    this.attributionLayers_.push(layer);
-    this.addZoneLayer(layer);
-  }
-
-  /**
-   * Capa vectorial de atribuciones por zona según el tipo de fichero.
-   * @public
-   * @function
-   * @param {String} name Nombre de la capa.
-   * @param {String} url URL del fichero.
-   * @param {String} type Tipo de fichero: geojson, kml o kmz.
-   * @returns {IDEE.layer.Vector|null} Capa, o null si el tipo no se admite.
-   */
-  static buildZoneLayer(name, url, type) {
-    const optionsLayer = {
-      name, url, legend: name, extract: false,
-    };
-    const builders = { geojson: GeoJSON, kml: KML, kmz: KMZ };
-    const LayerClass = builders[String(type).toLowerCase()];
-    return LayerClass ? new LayerClass(optionsLayer, { displayInLayerSwitcher: false }) : null;
-  }
-
-  /**
-   * Añade al mapa una capa de atribuciones por zona: transparente, fuera del selector de
-   * capas y de la selección de objetos, y repinta el panel al cargarla.
-   * @public
-   * @function
-   * @param {IDEE.layer.Vector} zoneLayer Capa.
-   */
-  addZoneLayer(zoneLayer) {
-    const layer = zoneLayer;
-    if (this.zoneListeners_.has(layer)) return;
-    const onLoad = () => this.changeAttributions();
-    layer.on(EventType.LOAD, onLoad);
-    this.zoneListeners_.set(layer, onLoad);
-    if (!this.map_.getLayers().includes(layer)) this.map_.addLayers(layer);
-    layer.displayInLayerSwitcher = false;
-    layer.setOpacity(0);
-    this.map_.getFeatureHandler().removeLayer(layer);
-  }
-
-  /**
-   * Capa de atribuciones por zona del mapa (opciones layer, o url, type y layerName). Se
-   * crea la primera vez que se baja de la escala.
-   * @public
-   * @function
-   * @returns {IDEE.layer.Vector|null} Capa, o null si no hay fichero.
-   */
-  getMapZoneLayer() {
-    if (!this.mapZoneLayer_) {
-      if (this.layer_ instanceof Vector) {
-        this.mapZoneLayer_ = this.layer_;
-      } else if (isString(this.url_) && !isNullOrEmpty(this.url_)) {
-        this.mapZoneLayer_ = Attributions.buildZoneLayer(this.layerName_, this.url_, this.type_);
-      }
-      if (this.mapZoneLayer_) this.addZoneLayer(this.mapZoneLayer_);
-    }
-    return this.mapZoneLayer_;
-  }
-
-  /**
-   * Añade al panel la atribución del mapa: por debajo de la escala, la de las zonas
-   * visibles del fichero de atribuciones; si no hay ninguna, la atribución por defecto.
-   * Termina con el texto urlAttribute.
-   * @public
-   * @function
-   */
-  addMapAttribution() {
-    let attributions = [];
-    if (this.map_.getScale() <= this.scale_) {
-      const layer = this.getMapZoneLayer();
-      if (layer) attributions = this.getMapAttributions(layer.getFeatures());
-    }
-    if (attributions.length === 0 && isString(this.defaultAttribution_)
-      && !isNullOrEmpty(this.defaultAttribution_)) {
-      attributions = [{ name: this.defaultAttribution_, url: this.defaultURL_ }];
-    }
-    if (attributions.length === 0) return;
-    const element = document.createElement('div');
-    element.id = this.layerName_;
-    element.classList.add('attributionElements', 'm-attributions-map');
-    attributions.forEach(({ name, url }, index) => {
-      const link = document.createElement(url ? 'a' : 'p');
-      if (url) {
-        link.target = '_blank';
-        link.href = url;
-        link.setAttribute('rol', 'link');
-      }
-      link.setAttribute('tabindex', this.order);
-      link.innerHTML = name;
-      link.setAttribute('title', link.textContent);
-      element.append(link);
-      const separator = index < attributions.length - 1 ? ', ' : `, ${this.urlAttribute}`;
-      if (index < attributions.length - 1 || !isNullOrEmpty(this.urlAttribute)) {
-        element.append(document.createTextNode(separator));
-      }
-    });
-    this.html_.append(element);
+    this.zones_.ensureEntryLayer(id, url, type);
   }
 
   /**
@@ -534,13 +1170,14 @@ class Attributions extends Control {
    * @api
    */
   changeAttributions() {
+    if (isNullOrEmpty(this.map_) || isNullOrEmpty(this.view_)) return;
     if (this.rendering_) {
       this.renderPending_ = true;
       return;
     }
     this.rendering_ = true;
     try {
-      this.renderAttributions();
+      this.render_();
     } finally {
       this.rendering_ = false;
     }
@@ -551,121 +1188,43 @@ class Attributions extends Control {
   }
 
   /**
-   * Pinta el panel: las atribuciones guardadas y, al final, la del mapa.
-   * @public
+   * Pinta el panel: las atribuciones guardadas, las nativas y la del mapa.
+   * @private
    * @function
    */
-  renderAttributions() {
-    this.clearContent();
-    const layers = this.collectionsAttributions_;
-
-    layers.forEach((layer) => {
-      if (typeof layer === 'string') {
-        // ? Change value by reference
-        // eslint-disable-next-line no-param-reassign
-        layer = this.transformString(layer);
-      }
-
-      if (/<[a-z][\s\S]*>/i.test(layer.attribuccion)) {
-        this.addHTMLContent(layer.attribuccion, layer.id);
-        this.applyLayerVisibility(layer.id);
-        return;
-      }
-
-      if (layer.collectionsAttributions) {
-        layer.collectionsAttributions.forEach((collectionAttribution) => {
-          this.addHTMLContent(collectionAttribution, layer.id);
-        });
-        this.applyLayerVisibility(layer.id);
-        return;
-      }
-
-      let featureAttributions = false;
-
-      const zoom = this.map_.getZoom();
-
-      let mapAttributions = [];
-      let defaultMapAttributions = false;
-
-      if (this.checkDefaultAttribution(layer)) {
-        defaultMapAttributions = this.defaultAttribution(layer, zoom, mapAttributions);
-      }
-
-      // No tiene attribuccion por defecto
-      // Capas: 'OI.OrthoimageCoverage', 'EL.GridCoverageDSM', 'IGNBaseTodo', 'LC.LandCoverSurfaces'
-      if (!defaultMapAttributions) {
-        mapAttributions = [layer];
+  render_() {
+    const view = this.view_;
+    view.clear();
+    const context = this.resolver_.context(this.map_);
+    this.registry_.entries.forEach((entry) => {
+      const kind = AttributionEntry.kind(entry);
+      if (kind === 'html') {
+        view.addHTML(entry.attribuccion, entry.id);
+      } else if (kind === 'collection') {
+        entry.collectionsAttributions.forEach((html) => view.addHTML(html, entry.id));
       } else {
-        mapAttributions = defaultMapAttributions;
+        if (context.below) this.setVisible(true);
+        const zoneLayer = this.zones_.entryLayer(entry.id);
+        view.addEntry(this.resolver_.entryAttributions(entry, context, zoneLayer), entry.id);
       }
-
-      // Features Attributions
-      if (this.map_.getScale() <= this.scale_) {
-        this.setVisible(true);
-        const vectorAttribution = this.map_.getLayers().filter((l) => {
-          if (l.name || l.legend) {
-            return l.name ? l.name.includes(`${layer.id}_attributions`) : l.legend.includes(`${layer.id}_attributions`);
-          }
-          return false;
-        });
-        if (vectorAttribution.length > 0) {
-          const features = vectorAttribution[0].getFeatures();
-          featureAttributions = this.getMapAttributions(features);
-        }
-      }
-
-      if (featureAttributions) {
-        mapAttributions = mapAttributions.concat(featureAttributions);
-      }
-      // ---
-
-      this.addContent(mapAttributions);
-      this.applyLayerVisibility(layer.id);
+      view.setDisplay(entry.id, this.registry_.isVisible(entry.id));
     });
-
-    this.addMapAttribution();
-  }
-
-  /**
-   * Aplica a una atribución la visibilidad de la capa del mapa con ese identificador.
-   * @public
-   * @function
-   * @param {String} id Identificador de la atribución (el de su capa).
-   */
-  applyLayerVisibility(id) {
-    const layer = Attributions.flattenLayers(this.map_.getLayers())
-      .find((mapLayer) => mapLayer.idLayer === id);
-    if (layer) this.changeVisibility(layer.idLayer, layer.isVisible());
+    view.addNative(this.resolver_.nativeAttributions(this.natives_));
+    const mapLayer = context.below ? this.zones_.mapLayer() : null;
+    view.addMap(this.resolver_.mapAttributions(context, mapLayer), this.layerName_);
   }
 
   /**
    * Este método añade el contenido de las atribuciones.
    * @public
    * @function
-   * @param {Array} layer Capas.
+   * @param {Object} layer Atribución o capa.
    * @param {Number} zoom Zoom.
+   * @returns {Array<Object>|Boolean} Atribuciones de las reglas del IGN, o false.
    * @api
    */
   defaultAttribution(layer, zoom) {
-    const isHybrid = this.map_.getLayers().filter((l) => {
-      return l.type === 'WMTS' && !l.displayInLayerSwitcher && l.name === 'OI.OrthoimageCoverage';
-    }).length > 0;
-    if ((layer !== undefined && layer.name === 'OI.OrthoimageCoverage') || isHybrid) {
-      if (zoom < 14) {
-        return [{ name: 'Copernicus Sentinel 2019', url: 'https://sentinel.esa.int/web/sentinel/home' }];
-      }
-      return [{ name: 'Sistema Cartográfico Nacional', url: 'http://www.scne.es/' }];
-    }
-    if (layer !== undefined && (layer.name === 'IGNBaseTodo' || layer.name === 'EL.GridCoverageDSM')) {
-      return [{ name: 'Sistema Cartográfico Nacional', url: 'http://www.scne.es/' }];
-    }
-    if (layer !== undefined && layer.name === 'LC.LandCoverSurfaces') {
-      if (zoom < 14) {
-        return [{ name: 'CORINE-Land Cover. Instituto Geográfico Nacional', url: this.defaultURL_ }];
-      }
-      return [{ name: 'Sistema Cartográfico Nacional', url: 'http://www.scne.es/' }];
-    }
-    return false;
+    return this.resolver_.ignRule(layer, zoom, this.map_);
   }
 
   /**
@@ -673,10 +1232,11 @@ class Attributions extends Control {
    * @public
    * @function
    * @param {Object} layer Capa.
+   * @returns {Boolean} Verdadero si tiene regla del IGN.
    * @api
    */
   checkDefaultAttribution(layer) {
-    return ['OI.OrthoimageCoverage', 'EL.GridCoverageDSM', 'IGNBaseTodo', 'LC.LandCoverSurfaces'].includes(layer.name);
+    return this.resolver_.hasIgnRule(layer);
   }
 
   /**
@@ -687,40 +1247,7 @@ class Attributions extends Control {
    * @param {Array} attributions Atribuciones.
    */
   addContent(attributions) {
-    const html = this.html_;
-    const id = attributions[0].name || '';
-    const links = attributions.map((attrOpt) => {
-      const element = attrOpt.url ? 'a' : 'p';
-      const link = document.createElement(element);
-
-      if (element === 'a') {
-        link.target = '_blank';
-        link.href = attrOpt.url || '';
-        link.setAttribute('rol', 'link');
-      }
-
-      link.setAttribute('tabindex', this.order);
-      let text = attrOpt.attribuccion ?? '';
-      if (attrOpt.description) {
-        text = attrOpt.description;
-      } else if (attrOpt.name) {
-        text = `${attrOpt.name}, ${this.urlAttribute}`;
-      }
-      link.innerHTML = text || '';
-      link.setAttribute('title', text || '');
-      return link;
-    });
-    const div = document.createElement('div');
-    div.classList.add('attributionElements');
-    div.id = attributions[0].id;
-
-    links[0].innerHTML = `<span>${id}</span> ${links[0].innerHTML}`;
-
-    links.forEach((link) => {
-      div.append(link);
-    });
-
-    html.append(div);
+    if (this.view_) this.view_.addEntry(attributions);
   }
 
   /**
@@ -728,14 +1255,11 @@ class Attributions extends Control {
    * @public
    * @function
    * @param {String} html HTML.
+   * @param {String} id Identificador.
    * @api
    */
   addHTMLContent(html, id) {
-    const section = document.createElement('section');
-    section.id = id;
-    section.classList.add('attributionElements');
-    section.innerHTML = html;
-    this.html_.append(section);
+    if (this.view_) this.view_.addHTML(html, id);
   }
 
   /**
@@ -745,10 +1269,7 @@ class Attributions extends Control {
    * @public
    */
   clearContent() {
-    if (!isNullOrEmpty(this.html_)) {
-      const html = this.html_;
-      html.querySelectorAll('.attributionElements').forEach((child) => child.remove());
-    }
+    if (this.view_) this.view_.clear();
   }
 
   /**
@@ -759,8 +1280,7 @@ class Attributions extends Control {
    * @api
    */
   setVisible(visibility) {
-    const html = this.html_;
-    html.style.display = visibility === false ? 'none' : '';
+    if (this.view_) this.view_.setVisible(visibility);
   }
 
   /**
@@ -768,19 +1288,12 @@ class Attributions extends Control {
    * @function
    * @public
    * @param {Array} featuresAttributions Atribuciones.
+   * @returns {Array<Object>} Atribuciones {name, url}.
    * @api
    */
   getMapAttributions(featuresAttributions) {
     this.updateBBoxFeature();
-    const interFilter = INTERSECT(this.bboxFeature_);
-    const filteredFeatures = interFilter.execute(featuresAttributions);
-    return filteredFeatures.map((feature) => {
-      return {
-        name: feature.getAttribute(this.attributionParam_) || '',
-        url: feature.getAttribute(this.urlParam_) || this.defaultURL_,
-      };
-    }).filter((element, index, array) => array.findIndex((other) => other.name === element.name
-      && other.url === element.url) === index);
+    return this.resolver_.zoneAttributions(featuresAttributions, this.bboxFeature_);
   }
 
   /**
@@ -792,14 +1305,10 @@ class Attributions extends Control {
    */
   addAttributions(attribuccionParams) {
     if (isNullOrEmpty(attribuccionParams)) return;
-    const params = this.normalizeAttribution(attribuccionParams);
-    if (this.collectionsAttributions_.some(({ id }) => id === params.id)) {
-      return;
-    }
-    this.collectionsAttributions_.push(params);
-    if (isNullOrEmpty(this.map_) || isNullOrEmpty(this.html_)) return;
-    const { id, contentType, contentAttributions } = params;
-    if (contentAttributions) this.createVectorLayer(id, contentAttributions, contentType);
+    const entry = this.registry_.add(attribuccionParams);
+    if (!entry || isNullOrEmpty(this.map_)) return;
+    const { id, contentAttributions, contentType } = entry;
+    if (contentAttributions) this.zones_.ensureEntryLayer(id, contentAttributions, contentType);
     this.changeAttributions();
   }
 
@@ -813,30 +1322,10 @@ class Attributions extends Control {
    */
   removeAttribution(id) {
     if (isNullOrEmpty(id)) return;
-    const removed = this.collectionsAttributions_
-      .filter((attribution) => attribution.id === id || attribution.name === id);
+    const removed = this.registry_.remove(id);
     if (removed.length === 0) return;
-    removed.forEach((attribution) => {
-      this.layerAttributionIds_.delete(attribution.id);
-      this.removeZoneLayer(`${attribution.id}_attributions`);
-    });
-    this.setAttributions(this.collectionsAttributions_
-      .filter((attribution) => !removed.includes(attribution)));
-  }
-
-  /**
-   * Quita del mapa una capa de atribuciones por zona creada por el control.
-   * @public
-   * @function
-   * @param {String} name Nombre de la capa.
-   */
-  removeZoneLayer(name) {
-    const layer = this.attributionLayers_.find((zoneLayer) => zoneLayer.name === name);
-    if (!layer) return;
-    layer.un(EventType.LOAD, this.zoneListeners_.get(layer));
-    this.zoneListeners_.delete(layer);
-    this.attributionLayers_ = this.attributionLayers_.filter((zoneLayer) => zoneLayer !== layer);
-    if (this.map_) this.map_.removeLayers(layer);
+    if (this.map_) removed.forEach((entry) => this.zones_.removeEntryLayer(entry.id));
+    this.changeAttributions();
   }
 
   /**
@@ -848,8 +1337,7 @@ class Attributions extends Control {
    * @api
    */
   getManualAttributions() {
-    return this.collectionsAttributions_
-      .filter(({ id }) => !this.layerAttributionIds_.has(id));
+    return this.registry_.manual();
   }
 
   /**
@@ -858,23 +1346,7 @@ class Attributions extends Control {
    * @public
    */
   updateBBoxFeature() {
-    const { x, y } = this.map_.getBbox();
-    this.bboxFeature_ = new Feature('bbox_feature', {
-      type: 'Feature',
-      properties: {},
-      geometry: {
-        type: 'Polygon',
-        coordinates: [
-          [
-            [x.min, y.min],
-            [x.min, y.max],
-            [x.max, y.max],
-            [x.max, y.min],
-            [x.min, y.min],
-          ],
-        ],
-      },
-    });
+    this.bboxFeature_ = this.resolver_.bboxFeature(this.map_);
   }
 
   /**
@@ -886,18 +1358,18 @@ class Attributions extends Control {
    * @api
    */
   getAttributionsFromMap(layers) {
-    const layersFormat = layers.map((layer) => layer.getAttributions());
-    // Se elimina las capas que no tenga atribuciones
-    return layersFormat.filter(Boolean);
+    return layers.map((layer) => (isFunction(layer.getAttribution)
+      ? layer.getAttribution() : layer.attribution)).filter(Boolean);
   }
 
   /**
+   * Ejecuta una función cada vez que el mapa termina de moverse.
    * @function
    * @public
+   * @param {Function} callback Función.
    */
   onMoveEnd(callback) {
-    this.removeMoveEnd_?.();
-    this.removeMoveEnd_ = this.impl_.registerEvent('moveend', this.map_, (e) => callback(e)) ?? null;
+    this.tracker_.listen('moveend', (e) => callback(e));
   }
 
   /**
@@ -949,7 +1421,7 @@ class Attributions extends Control {
    * @api
    */
   getAttributions() {
-    return this.collectionsAttributions_;
+    return this.registry_.entries;
   }
 
   /**
@@ -960,11 +1432,8 @@ class Attributions extends Control {
    * @param {Array} attr Atribuciones.
    */
   setAttributions(attr) {
-    this.collectionsAttributions_ = (attr ?? []).map((item) => this.normalizeAttribution(item));
-    const ids = new Set(this.collectionsAttributions_.map(({ id }) => id));
-    [...this.layerAttributionIds_].filter((id) => !ids.has(id))
-      .forEach((id) => this.layerAttributionIds_.delete(id));
-    if (!isNullOrEmpty(this.map_) && !isNullOrEmpty(this.html_)) this.changeAttributions();
+    this.registry_.replace(attr);
+    this.changeAttributions();
   }
 
   /**
@@ -974,27 +1443,12 @@ class Attributions extends Control {
    * @api
    */
   destroy() {
-    this.removeMoveEnd_?.();
-    this.removeMoveEnd_ = null;
-    this.layerListeners_.forEach((listeners, layer) => {
-      layer.un(LAYER_VISIBILITY_CHANGE, listeners.visibility);
-      layer.un(CHANGE_ATTRIBUTION, listeners.attribution);
-    });
-    this.layerListeners_.clear();
-    this.zoneListeners_.forEach((listener, layer) => layer.un(EventType.LOAD, listener));
-    this.zoneListeners_.clear();
+    this.tracker_.stop();
+    this.zones_.destroy();
     this.un(EventType.ADDED_TO_MAP, this.onAddedToMap_);
-    if (this.mapZoneLayer_ && this.mapZoneLayer_ !== this.layer_) {
-      this.attributionLayers_.push(this.mapZoneLayer_);
-    }
-    if (this.map_) {
-      this.map_.un(ADDED_LAYER, this.onLayersAdded_);
-      this.map_.un(REMOVED_LAYER, this.onLayersRemoved_);
-      if (this.attributionLayers_.length > 0) this.map_.removeLayers(this.attributionLayers_);
-      if (this.map_.controlAttributions === this) this.map_.controlAttributions = null;
-    }
-    this.attributionLayers_ = [];
-    this.mapZoneLayer_ = null;
+    if (this.map_ && this.map_.controlAttributions === this) this.map_.controlAttributions = null;
+    this.view_ = null;
+    this.natives_ = [];
     super.destroy();
   }
 

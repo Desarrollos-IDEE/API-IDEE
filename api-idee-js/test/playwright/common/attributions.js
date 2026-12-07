@@ -5,9 +5,9 @@ import { CORS, routePng } from './mocks';
 /*
  * Control Attributions, común a OpenLayers y Cesium: atribuciones de texto, HTML y objeto de
  * varias capas (añadidas antes y después del control), visibilidad, grupos, baja de capas,
- * cambios de atribución, atribuciones por zona por debajo de la escala, atribución del mapa
- * (fichero por zona, capa propia, valor por defecto y configuración global), API del mapa y
- * ciclo de vida del control. Las teselas y los GeoJSON de las zonas se simulan en hosts .test.
+ * cambios de atribución, texto escapado, atribuciones nativas de las fuentes, atribuciones por
+ * zona por debajo de la escala, atribución del mapa (fichero por zona, capa propia, valor por
+ * defecto y configuración global), API del mapa y ciclo de vida del control. Las teselas y los GeoJSON de las zonas se simulan en hosts .test.
  */
 const TILES = 'https://teselas.attributions.test';
 const ZONES = 'https://datos.attributions.test/zonas.geojson';
@@ -65,11 +65,13 @@ export const panelEntries = (page) => page.evaluate(() => [...document
     text: element.textContent.replace(/\s+/g, ' ').trim(),
     shown: element.style.display !== 'none',
     map: element.classList.contains('m-attributions-map'),
+    native: element.classList.contains('m-attributions-native'),
     links: [...element.querySelectorAll('a')].map((link) => link.getAttribute('href')),
   })));
 
-/** Atribuciones del panel sin la del mapa. */
-const layerEntries = async (page) => (await panelEntries(page)).filter((entry) => !entry.map);
+/** Atribuciones del panel sin la del mapa ni las nativas. */
+const layerEntries = async (page) => (await panelEntries(page))
+  .filter((entry) => !entry.map && !entry.native);
 
 /** Atribución del mapa en el panel, o null. */
 const mapEntry = async (page) => (await panelEntries(page)).find((entry) => entry.map) ?? null;
@@ -89,7 +91,7 @@ export default function registerAttributionsTests(engine) {
       status: 200, headers: CORS, contentType: 'application/geo+json', body: JSON.stringify(ZONES_GEOJSON),
     }));
     await page.goto(`/test/playwright/${engine}/basic-${engine}.html`);
-    await page.evaluate((tiles) => {
+    await page.evaluate(({ tiles, mapEngine }) => {
       IDEE.config.baseLayer = [];
       if (IDEE.config.terrain) IDEE.config.terrain.default = [];
       window.xyz = (name, attribution, extra = {}) => new IDEE.layer.XYZ({
@@ -103,7 +105,10 @@ export default function registerAttributionsTests(engine) {
         scene.globe.show = false;
         scene.requestRender();
       };
-    }, TILES);
+      if (mapEngine === 'ol') {
+        window.setNative = (layer, html) => layer.getImpl().getLayer().getSource().setAttributions(html);
+      }
+    }, { tiles: TILES, mapEngine: engine });
     return errors;
   };
 
@@ -165,9 +170,14 @@ export default function registerAttributionsTests(engine) {
         window.mapjs.addLayers([
           window.xyz('objeto2', { name: 'Fuente dos', url: 'https://dos.attributions.test/' }),
           window.xyz('despues', 'Texto añadido después'),
+          window.xyz('escapada', {
+            name: '<img src=x onerror="window.inyectado = true">Peligrosa',
+            description: 'Texto &amp; entidad',
+            url: 'https://escapada.attributions.test/',
+          }),
         ]);
       });
-      await expect.poll(async () => (await layerEntries(page)).length).toBe(5);
+      await expect.poll(async () => (await layerEntries(page)).length).toBe(6);
       const entries = await layerEntries(page);
       const ids = await page.evaluate(() => Object.fromEntries(window.mapjs.getLayers()
         .filter((layer) => layer.attribution).map((layer) => [layer.name, layer.idLayer])));
@@ -177,6 +187,14 @@ export default function registerAttributionsTests(engine) {
       expect(byId[ids.objeto1]).toEqual(expect.objectContaining({ text: 'Fuente uno Fuente uno, Gobierno de España', links: ['https://uno.attributions.test/'] }));
       expect(byId[ids.objeto2].links).toEqual(['https://dos.attributions.test/']);
       expect(byId[ids.despues].text).toBe('Texto añadido después');
+      expect(byId[ids.escapada]).toEqual(expect.objectContaining({
+        text: '<img src=x onerror="window.inyectado = true">Peligrosa Texto & entidad',
+        links: ['https://escapada.attributions.test/'],
+      }));
+      expect(await page.evaluate(() => ({
+        images: document.querySelectorAll('#m-attributions-container img').length,
+        injected: window.inyectado ?? null,
+      }))).toEqual({ images: 0, injected: null });
       expect(entries.every(({ text }) => !text.includes('undefined'))).toBe(true);
       expect(errors).toEqual([]);
     });
@@ -279,6 +297,33 @@ export default function registerAttributionsTests(engine) {
       expect(errors).toEqual([]);
     });
 
+    test('muestra las atribuciones nativas de las fuentes visibles sin repetirlas, salvo las de capas con atribución propia', async ({ page }) => {
+      const errors = await openPage(page);
+      await createMap(page);
+      await addControl(page);
+      const html = '© <a href="https://nativa.attributions.test/">Nativa</a>';
+      await page.evaluate((native) => {
+        window.nativaA = window.xyz('nativa_a');
+        window.nativaB = window.xyz('nativa_b');
+        window.declarada = window.xyz('declarada', 'Atribución declarada');
+        window.mapjs.addLayers([window.nativaA, window.nativaB, window.declarada]);
+        window.setNative(window.nativaA, native);
+        window.setNative(window.nativaB, native);
+        window.setNative(window.declarada, '© Oculta');
+      }, html);
+      const natives = async () => (await panelEntries(page)).filter((entry) => entry.native)
+        .map(({ id, links }) => ({ id, links }));
+      const ids = await page.evaluate(() => [window.nativaA.idLayer, window.nativaB.idLayer]);
+      await expect.poll(natives).toEqual([{ id: ids[0], links: ['https://nativa.attributions.test/'] }]);
+      expect((await panelEntries(page)).some(({ text }) => text.includes('Oculta'))).toBe(false);
+      expect((await layerEntries(page)).map(({ text }) => text)).toEqual(['Atribución declarada']);
+      await page.evaluate(() => window.nativaA.setVisible(false));
+      await expect.poll(natives).toEqual([{ id: ids[1], links: ['https://nativa.attributions.test/'] }]);
+      await page.evaluate(() => window.nativaB.setVisible(false));
+      await expect.poll(natives).toEqual([]);
+      expect(errors).toEqual([]);
+    });
+
     test('atribución del mapa: la de por defecto y, por debajo de la escala, las zonas del fichero, cargado solo entonces', async ({ page }) => {
       const errors = await openPage(page);
       const requests = [];
@@ -297,11 +342,11 @@ export default function registerAttributionsTests(engine) {
         attributionParam: 'organismo',
         urlParam: 'enlace',
         urlAttribute: 'Texto final',
-        defaultAttribution: 'Organismo por defecto',
+        defaultAttribution: 'Organismo &amp; defecto',
         defaultURL: 'https://defecto.attributions.test/',
       });
       await expect.poll(() => mapEntry(page)).toEqual(expect.objectContaining({
-        text: 'Organismo por defecto, Texto final', links: ['https://defecto.attributions.test/'],
+        text: 'Organismo & defecto, Texto final', links: ['https://defecto.attributions.test/'],
       }));
       expect(requests).toEqual([]);
       expect(await page.evaluate(() => window.mapjs.getLayers().some((layer) => layer.name === 'zonas_mapa'))).toBe(false);
