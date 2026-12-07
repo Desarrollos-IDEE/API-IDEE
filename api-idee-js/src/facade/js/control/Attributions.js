@@ -672,6 +672,15 @@ class AttributionZones {
   }
 
   /**
+   * Capas de atribuciones que gestiona el control: las creadas, la del mapa y la del usuario.
+   * @returns {Array<IDEE.layer.Layer>} Capas.
+   */
+  layers() {
+    const { layer_: userLayer } = this.settings_;
+    return [...new Set([...this.created_, this.mapLayer_, userLayer])].filter(Boolean);
+  }
+
+  /**
    * Indica si una capa es una de las capas de atribuciones.
    * @param {IDEE.layer.Layer} layer Capa.
    * @returns {Boolean} Verdadero si lo es.
@@ -1462,6 +1471,36 @@ class Attributions extends Control {
   setAttributions(attr) {
     this.registry_.replace(attr);
     this.changeAttributions();
+  }
+
+  /**
+   * Opciones para volver a crear el control al cambiar de implementación: las del usuario,
+   * el estado del panel y las atribuciones que no proceden de las capas.
+   * @public
+   * @function
+   * @returns {Object} Opciones.
+   * @api
+   */
+  getImplementationOptions() {
+    const panel = this.getPanel();
+    return {
+      ...this.options,
+      collapsed: isFunction(panel?.isCollapsed) ? panel.isCollapsed() : this.collapsed,
+      collectionsAttributions: this.registry_.manual(),
+      layer: this.layer_,
+    };
+  }
+
+  /**
+   * Capas de atribuciones por zona del control, que no se guardan como capas del mapa al
+   * cambiar de implementación.
+   * @public
+   * @function
+   * @returns {Array<IDEE.layer.Layer>} Capas.
+   * @api
+   */
+  getImplementationLayers() {
+    return this.zones_.layers();
   }
 
   /**
