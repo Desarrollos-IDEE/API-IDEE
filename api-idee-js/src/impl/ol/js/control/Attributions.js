@@ -2,6 +2,7 @@
  * @module IDEE/impl/control/Attributions
  */
 import { unByKey } from 'ol/Observable';
+import * as EventType from 'IDEE/event/eventtype';
 import { isFunction } from 'IDEE/util/Utils';
 import Control from './Control';
 
@@ -19,6 +20,15 @@ const NATIVE_ATTRIBUTIONS = 'nativeattributions';
  */
 const flattenLayers = (layers) => layers.flatMap((layer) => [layer,
   ...(layer.type === 'LayerGroup' && isFunction(layer.getLayers) ? flattenLayers(layer.getLayers()) : [])]);
+
+/**
+ * Ejecuta una función después del pintado en curso.
+ * @param {Function} callback Función.
+ * @param {...*} args Argumentos.
+ */
+const defer = (callback, ...args) => {
+  Promise.resolve().then(() => callback(...args));
+};
 
 /**
  * @classdesc
@@ -92,13 +102,42 @@ class Attributions extends Control {
     let signature = null;
     const key = map.getMapImpl().on('postrender', ({ frameState }) => {
       this.frameState_ = frameState;
-      const natives = this.getNativeAttributions(map);
+      let natives;
+      try {
+        natives = this.getNativeAttributions(map);
+      } catch (error) {
+        Promise.reject(error);
+        return;
+      }
       const current = JSON.stringify(natives.map(({ html, layer }) => [layer?.idLayer, html]));
       if (current === signature) return;
       signature = current;
-      callback(natives);
+      defer(callback, natives);
     });
     return this.trackKey_(key);
+  }
+
+  /**
+   * Oculta una capa de atribuciones por zona en cuanto carga sus objetos: OpenLayers solo
+   * los carga en las capas visibles, y una vez ocultas no se pintan ni responden a la
+   * consulta de objetos.
+   *
+   * @public
+   * @function
+   * @param {IDEE.layer.Vector} layer Capa de atribuciones por zona.
+   * @param {IDEE.Map} map Mapa.
+   * @api
+   */
+  hideZoneLayer(layer, map) {
+    const hide = () => {
+      if (map.getLayers().includes(layer)) layer.setVisible(false);
+    };
+    const impl = layer.getImpl();
+    if (impl && isFunction(impl.isLoaded) && impl.isLoaded()) {
+      defer(hide);
+      return;
+    }
+    layer.once(EventType.LOAD, () => defer(hide));
   }
 
   /**

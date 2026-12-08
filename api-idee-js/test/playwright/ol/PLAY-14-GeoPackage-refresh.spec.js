@@ -21,6 +21,9 @@ const addPackage = (page) => page.evaluate(async () => {
   const loaded = new Promise((resolve) => { gpkg.once(IDEE.evt.LOAD_LAYERS, resolve); });
   map.addLayers(gpkg);
   await loaded;
+  await Promise.all(gpkg.getLayers().map((layer) => new Promise((resolve) => {
+    layer.once(IDEE.evt.LOAD, resolve);
+  })));
   window.gpkg = gpkg;
 });
 

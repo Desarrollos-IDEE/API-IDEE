@@ -364,10 +364,10 @@ export default function registerAttributionsTests(engine) {
         links: ['https://org-oeste.attributions.test/', 'https://defecto.attributions.test/'],
       }));
       expect(requests).toHaveLength(1);
-      expect(await page.evaluate(() => {
+      await expect.poll(() => page.evaluate(() => {
         const layer = window.mapjs.getLayers().find((mapLayer) => mapLayer.name === 'zonas_mapa');
-        return { display: layer.displayInLayerSwitcher, opacity: layer.getOpacity() };
-      })).toEqual({ display: false, opacity: 0 });
+        return { display: layer.displayInLayerSwitcher, opacity: layer.getOpacity(), visible: layer.isVisible() };
+      })).toEqual({ display: false, opacity: 0, visible: false });
       await zoomTo(page, 6);
       await expect.poll(async () => (await mapEntry(page)).links).toEqual(['https://defecto.attributions.test/']);
       await page.evaluate(() => window.mapjs.removeControls(window.control));
@@ -396,8 +396,26 @@ export default function registerAttributionsTests(engine) {
         text: 'Vuelo Oeste, Vuelo Este, Gobierno de España',
         links: ['https://oeste.attributions.test/', 'https://este.attributions.test/'],
       }));
-      expect(await page.evaluate(() => [window.zonasUsuario.displayInLayerSwitcher, window.zonasUsuario.getOpacity()]))
-        .toEqual([false, 0]);
+      const state = (variable) => page.evaluate((name) => [window[name].displayInLayerSwitcher,
+        window[name].getOpacity(), window[name].isVisible(), window.mapjs.getLayers().includes(window[name])], variable);
+      await expect.poll(() => state('zonasUsuario')).toEqual([false, 0, false, true]);
+      await page.evaluate((url) => {
+        window.mapjs.removeControls(window.control);
+        window.zonasMapa = new IDEE.layer.GeoJSON({ name: 'zonas_en_mapa', url });
+        window.mapjs.addLayers(window.zonasMapa);
+      }, ZONES);
+      expect((await state('zonasUsuario'))[3]).toBe(false);
+      await expect.poll(() => page.evaluate(() => window.zonasMapa.getFeatures().length), { timeout: 20000 })
+        .toBeGreaterThan(0);
+      const userLayer = await state('zonasMapa');
+      expect(userLayer).toEqual([true, expect.any(Number), true, true]);
+      await addControl(page, { layerVariable: 'zonasMapa', defaultAttribution: false });
+      await expect.poll(() => mapEntry(page), { timeout: 20000 }).toEqual(expect.objectContaining({
+        text: 'Vuelo Oeste, Vuelo Este, Gobierno de España',
+      }));
+      expect(await state('zonasMapa')).toEqual(userLayer);
+      await page.evaluate(() => window.mapjs.removeControls(window.control));
+      expect(await state('zonasMapa')).toEqual(userLayer);
       expect(errors).toEqual([]);
     });
 

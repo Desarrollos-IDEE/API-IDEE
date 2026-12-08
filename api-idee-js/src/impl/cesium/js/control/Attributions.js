@@ -1,6 +1,7 @@
 /**
  * @module IDEE/impl/control/Attributions
  */
+import { PrimitiveCollection } from 'cesium';
 import { isFunction, isNullOrEmpty } from 'IDEE/util/Utils';
 import Control from './Control';
 
@@ -142,12 +143,31 @@ class Attributions extends Control {
     let signature = null;
     const { scene } = map.getMapImpl();
     return this.track_(scene.postRender.addEventListener(() => {
-      const natives = this.getNativeAttributions(map);
+      let natives;
+      try {
+        natives = this.getNativeAttributions(map);
+      } catch (error) {
+        Promise.reject(error);
+        return;
+      }
       const current = JSON.stringify(natives.map(({ html, layer }) => [layer?.idLayer, html]));
       if (current === signature) return;
       signature = current;
       defer(callback, natives);
     }));
+  }
+
+  /**
+   * Oculta una capa de atribuciones por zona: Cesium carga sus objetos aunque esté oculta,
+   * y así no se pinta ni se puede seleccionar.
+   *
+   * @public
+   * @function
+   * @param {IDEE.layer.Vector} layer Capa de atribuciones por zona.
+   * @api
+   */
+  hideZoneLayer(layer) {
+    layer.setVisible(false);
   }
 
   /**
@@ -189,7 +209,7 @@ class Attributions extends Control {
     if (terrain) sources.push({ credits: terrain.credit, object: terrain, visible: true });
     const visit = (collection, visible) => itemsOf(collection).filter(Boolean).forEach((item) => {
       const shown = visible && item.show !== false;
-      if (isFunction(item.get) && Number.isInteger(item.length)) {
+      if (item instanceof PrimitiveCollection) {
         visit(item, shown);
       } else if (item.resource) {
         sources.push({ credits: item.resource.credits, object: item, visible: shown });

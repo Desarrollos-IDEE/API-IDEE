@@ -64,6 +64,22 @@ const SCNE = { name: 'Sistema Cartográfico Nacional', url: 'http://www.scne.es/
 const ZONE_LAYER_TYPES = { geojson: GeoJSON, kml: KML, kmz: KMZ };
 
 /**
+ * Envuelve una función para que un error suyo no corte a quien la llama (el mapa al
+ * añadir capas, una capa al cambiar su visibilidad, el pintado del motor): el error se
+ * notifica aparte, como promesa rechazada.
+ * @param {Function} callback Función.
+ * @returns {Function} Función protegida.
+ */
+const isolated = (callback) => (...args) => {
+  try {
+    return callback(...args);
+  } catch (error) {
+    Promise.reject(error);
+    return undefined;
+  }
+};
+
+/**
  * Atribución del panel: normaliza cualquier origen (capa, collectionsAttributions o API)
  * a un objeto con identificador, sin modificar el original, y decide cómo se pinta.
  */
@@ -557,19 +573,24 @@ class AttributionsView {
 
 /**
  * Capas de atribuciones por zona: las de cada atribución (contentAttributions) y la del
- * mapa (opciones layer, o url, type y layerName). Las añade transparentes, fuera del
- * selector de capas y de la selección de objetos, y avisa al cargarlas.
+ * mapa (opciones layer, o url, type y layerName). Las que añade al mapa quedan fuera del
+ * selector de capas y de la selección de objetos, y la implementación las oculta en
+ * cuanto tienen sus datos, para que no se pinten ni respondan a otras herramientas. Una
+ * capa del usuario que ya está en el mapa no se modifica. Avisa al cargarlas.
  */
 class AttributionZones {
   /**
    * @param {Object} settings Opciones del control (layer_, url_, type_, layerName_).
    * @param {Function} onLoad Se llama al cargar una capa.
+   * @param {Function} impl Devuelve la implementación del control.
    */
-  constructor(settings, onLoad) {
+  constructor(settings, onLoad, impl) {
     this.settings_ = settings;
     this.onLoad_ = onLoad;
+    this.impl_ = impl;
     this.map_ = null;
     this.created_ = [];
+    this.added_ = new Set();
     this.listeners_ = new Map();
     this.mapLayer_ = null;
   }
@@ -606,10 +627,14 @@ class AttributionZones {
     const onLoad = () => this.onLoad_();
     layer.on(EventType.LOAD, onLoad);
     this.listeners_.set(layer, onLoad);
-    if (!this.map_.getLayers().includes(layer)) this.map_.addLayers(layer);
+    if (this.map_.getLayers().includes(layer)) return;
     layer.displayInLayerSwitcher = false;
+    this.added_.add(layer);
+    this.map_.addLayers(layer);
     layer.setOpacity(0);
     this.map_.getFeatureHandler().removeLayer(layer);
+    const impl = this.impl_();
+    if (impl && isFunction(impl.hideZoneLayer)) impl.hideZoneLayer(layer, this.map_);
   }
 
   /**
@@ -668,6 +693,7 @@ class AttributionZones {
     if (!layer) return;
     this.unlisten_(layer);
     this.created_ = this.created_.filter((zoneLayer) => zoneLayer !== layer);
+    this.added_.delete(layer);
     if (this.map_) this.map_.removeLayers(layer);
   }
 
@@ -702,14 +728,14 @@ class AttributionZones {
   }
 
   /**
-   * Da de baja las capas y quita del mapa las creadas (no la capa del usuario).
+   * Da de baja las capas y quita del mapa las que añadió (no la capa del usuario que ya
+   * estaba en el mapa).
    */
   destroy() {
     [...this.listeners_.keys()].forEach((layer) => this.unlisten_(layer));
-    const { layer_: userLayer } = this.settings_;
-    const created = [...this.created_];
-    if (this.mapLayer_ && this.mapLayer_ !== userLayer) created.push(this.mapLayer_);
-    if (this.map_ && created.length > 0) this.map_.removeLayers(created);
+    const added = [...this.added_];
+    if (this.map_ && added.length > 0) this.map_.removeLayers(added);
+    this.added_.clear();
     this.created_ = [];
     this.mapLayer_ = null;
   }
@@ -726,16 +752,22 @@ class LayerAttributionTracker {
    * onVisibility(layer, visible) y onChange(layer) reciben los cambios.
    */
   constructor(handlers) {
-    this.handlers_ = handlers;
+    this.handlers_ = {
+      ...handlers,
+      onAdd: isolated(handlers.onAdd),
+      onRemove: isolated(handlers.onRemove),
+      onVisibility: isolated(handlers.onVisibility),
+      onChange: isolated(handlers.onChange),
+    };
     this.map_ = null;
     this.listeners_ = new Map();
     this.implListeners_ = new Map();
-    this.onAdded_ = (layers) => {
+    this.onAdded_ = isolated((layers) => {
       LayerAttributionTracker.flatten(layers).forEach((layer) => this.watch(layer));
-    };
-    this.onRemoved_ = (layers) => {
+    });
+    this.onRemoved_ = isolated((layers) => {
       LayerAttributionTracker.flatten(layers).forEach((layer) => this.unwatch(layer));
-    };
+    });
   }
 
   /**
@@ -801,7 +833,7 @@ class LayerAttributionTracker {
     this.unlisten(type);
     const impl = this.handlers_.impl();
     const remove = impl && isFunction(impl.registerEvent)
-      ? impl.registerEvent(type, this.map_, callback) : undefined;
+      ? impl.registerEvent(type, this.map_, isolated(callback)) : undefined;
     if (isFunction(remove)) this.implListeners_.set(type, remove);
   }
 
@@ -980,7 +1012,11 @@ class Attributions extends Control {
 
     this.resolver_ = new AttributionResolver(this);
 
-    this.zones_ = new AttributionZones(this, () => this.changeAttributions());
+    this.zones_ = new AttributionZones(
+      this,
+      isolated(() => this.changeAttributions()),
+      () => this.getImpl(),
+    );
 
     this.view_ = null;
 
