@@ -11,7 +11,9 @@ test('GeoPackage: opciones comunes, sobrescrituras y configuración inmutable', 
       url: '/fixtures/geopackage/mixed.gpkg', name: 'sample', legend: 'Paquete',
     });
     const predefinedStyles = Object.freeze([style]);
+    const attribution = Object.freeze({ name: 'Fuente del paquete', url: 'https://paquete.attributions.test/' });
     const options = Object.freeze({
+      attribution,
       opacity: 0.8,
       visibility: false,
       displayInLayerSwitcher: false,
@@ -19,7 +21,9 @@ test('GeoPackage: opciones comunes, sobrescrituras y configuración inmutable', 
       predefinedStyles,
       tile: Object.freeze({ imagery: Object.freeze({ width: 128, height: 64 }) }),
       tables: Object.freeze({
-        places: Object.freeze({ style: tableStyle, opacity: 0, legend: 'Lugares' }),
+        places: Object.freeze({
+          style: tableStyle, opacity: 0, legend: 'Lugares', attribution: 'Atribución de la tabla',
+        }),
         imagery: Object.freeze({ visibility: true }),
       }),
     });
@@ -27,7 +31,15 @@ test('GeoPackage: opciones comunes, sobrescrituras y configuración inmutable', 
     await gpkg.addTo(null, false);
     const vector = gpkg.getLayer('places');
     const raster = gpkg.getLayer('imagery');
+    const inherited = {
+      vector: vector.getAttribution(),
+      raster: raster.getAttribution(),
+      copied: raster.getAttribution() !== attribution,
+    };
+    gpkg.setAttribution('Atribución nueva');
     return {
+      inherited,
+      changed: [gpkg.getAttribution(), vector.getAttribution(), raster.attribution],
       packageName: gpkg.name,
       packageLegend: gpkg.legend,
       vector: {
@@ -46,11 +58,17 @@ test('GeoPackage: opciones comunes, sobrescrituras y configuración inmutable', 
         provider: raster.getImpl().provider.getOptions(),
       },
       unchanged: predefinedStyles.length === 1 && predefinedStyles[0] === style
-        && Object.keys(options.tables.places).length === 3
+        && Object.keys(options.tables.places).length === 4
         && !Object.prototype.hasOwnProperty.call(parameters, 'type'),
     };
   });
   expect(result).toEqual({
+    inherited: {
+      vector: 'Atribución de la tabla',
+      raster: { name: 'Fuente del paquete', url: 'https://paquete.attributions.test/' },
+      copied: true,
+    },
+    changed: ['Atribución nueva', 'Atribución nueva', 'Atribución nueva'],
     packageName: 'sample',
     packageLegend: 'Paquete',
     vector: {

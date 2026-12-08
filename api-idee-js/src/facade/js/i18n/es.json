@@ -66,9 +66,8 @@
   },
   "attributions": {
     "title": "Reconocimientos",
-    "attribution": "atribución",
     "textHelp": {
-      "text1": "La herramienta de selector de capas base permite cambiar entre distintas capas base o capas de fondo, configuradas en un visualizador.",
+      "text1": "El panel de reconocimientos muestra las atribuciones de las capas visibles en el mapa, las del propio mapa según la zona y la escala, y las añadidas al visualizador.",
       "text2": "Con esta información, se puede dar la atribución a cada capa, permitiendo al usuario saber su fuente."
     }
   },

@@ -65,9 +65,8 @@
   },
   "attributions": {
     "title": "Attributions",
-    "attribution": "attribution",
     "textHelp": {
-      "text1": "The base layer selector tool allows you to switch between different base layers or background layers, configured in a viewer.",
+      "text1": "The attributions panel shows the attributions of the layers visible on the map, those of the map itself according to the area and scale, and those added to the viewer.",
       "text2": "With this information, attribution can be given to each layer, allowing the user to know its source."
     }
   },
