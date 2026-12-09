@@ -4,6 +4,11 @@
  * @example import pluginsLanguage from 'IDEE/i18n/plugins';
  */
 
+// AIAssistant
+import esAiassistant from '../../../plugins/aiassistant/src/facade/js/i18n/es';
+import enAiassistant from '../../../plugins/aiassistant/src/facade/js/i18n/en';
+import caAiassistant from '../../../plugins/aiassistant/src/facade/js/i18n/ca';
+
 // Backimglayer
 import esBackimglayer from '../../../plugins/backimglayer/src/facade/js/i18n/es';
 import enBackimglayer from '../../../plugins/backimglayer/src/facade/js/i18n/en';
@@ -137,6 +142,11 @@ import caFilteredsearch from '../../../plugins/filteredsearch/src/facade/js/i18n
  * @api
  */
 const pluginsLanguage = {
+  aiassistant: {
+    esAiassistant,
+    enAiassistant,
+    caAiassistant,
+  },
   backimglayer: {
     esBackimglayer,
     enBackimglayer,

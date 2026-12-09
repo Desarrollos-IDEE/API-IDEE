@@ -1,6 +1,17 @@
 {
   "plugins": [
     {
+      "name": "aiassistant",
+      "obsolete": "false",
+      "versions": [
+        {
+          "api-idee": "latest",
+          "js": "${api-idee.url}plugins/aiassistant/aiassistant.ol.min.js",
+          "css": "${api-idee.url}plugins/aiassistant/aiassistant.ol.min.css"
+        }
+      ]
+    },
+    {
       "name": "backimglayer",
       "obsolete": "false",
       "versions": [

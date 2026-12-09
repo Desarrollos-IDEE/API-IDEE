@@ -38,6 +38,7 @@
     <link href="plugins/selectiondraw/selectiondraw.ol.min.css" rel="stylesheet" />
     <link href="plugins/viewhistory/viewhistory.ol.min.css" rel="stylesheet" />
     <link href="plugins/transparency/transparency.ol.min.css" rel="stylesheet" />
+    <link href="plugins/aiassistant/aiassistant.ol.min.css" rel="stylesheet" />
 
 
     </link>
@@ -94,6 +95,7 @@
     <script type="text/javascript" src="plugins/selectiondraw/selectiondraw.ol.min.js"></script>
     <script type="text/javascript" src="plugins/viewhistory/viewhistory.ol.min.js"></script>
     <script type="text/javascript" src="plugins/transparency/transparency.ol.min.js"></script>
+    <script type="text/javascript" src="plugins/aiassistant/aiassistant.ol.min.js"></script>
     <%
       String[] jsfiles = PluginsManager.getJSFiles(parameterMap);
       for (int i = 0; i < jsfiles.length; i++) {
@@ -457,6 +459,10 @@
             collapsible: false
         });
 
+        const mp39 = new IDEE.plugin.AIAssistant({
+            position: 'right',
+        });
+
         map.addPlugin(mp);
         map.addPlugin(mp2);
         map.addPlugin(mp3);
@@ -483,6 +489,7 @@
         map.addPlugin(mp36);
         map.addPlugin(mp37);
         map.addPlugin(mp38);
+        map.addPlugin(mp39);
     </script>
 </body>
 

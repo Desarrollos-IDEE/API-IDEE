@@ -1,0 +1,39 @@
+{
+  "exception": {
+    "impl": "La implementació utilitzada no pot crear controls AIAssistantControl."
+  },
+  "tooltip": "Assistent IA",
+  "title": "Assistent IA",
+  "placeholder": "Escriu el teu missatge...",
+  "newConversation": "Nova conversa",
+  "streamMode": "Mode Stream",
+  "send": "Enviar",
+  "close": "Tancar",
+  "thinking": "Pensant",
+  "fetchingMeta": "Obtenint dades addicionals",
+  "checkingHealth": "Comprovant l'estat del servei",
+  "healthOk": "Servei operatiu ({service} v{version})",
+  "error": {
+    "generic": "No s'ha pogut obtenir resposta. Torna-ho a provar.",
+    "network": "No s'ha pogut contactar amb el servei. Comprova la teva connexió.",
+    "unauthorized": "No tens accés al servei d'IA.",
+    "validation": "No s'ha entès la pregunta. Prova de reformular-la.",
+    "server": "El servei d'IA no està disponible en aquest moment."
+  },
+  "meta": {
+    "defaultTitle": "Resultat de la consulta",
+    "count": "Resultats",
+    "created": "Generat",
+    "download": "Afegir al mapa",
+    "downloading": "Descarregant...",
+    "added": "Afegit al mapa",
+    "downloadError": "No s'ha pogut descarregar. Reintentar",
+    "detailsShow": "Veure detall",
+    "detailsHide": "Amagar detall",
+    "detailsLoading": "Carregant..."
+  },
+  "textHelp": {
+    "help1": "Aquesta eina obre un panell de xat amb un assistent d'intel·ligència artificial.",
+    "help2": "Pots preguntar-li en llenguatge natural sobre la informació disponible al mapa."
+  }
+}
