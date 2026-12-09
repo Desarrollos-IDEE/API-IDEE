@@ -604,12 +604,12 @@ export const captureState = (map) => {
   const geopackages = map.geopackages || [];
   const geopackageLayers = geopackages
     .flatMap((geopackage) => attempt(() => geopackage.getLayers(), []));
-  const pluginLayers = map.getPlugins()
-    .filter((plugin) => typeof plugin.getImplementationLayers === 'function')
-    .flatMap((plugin) => attempt(() => plugin.getImplementationLayers(), []) || []);
+  const ownerLayers = [...map.getPlugins(), ...map.getControls()]
+    .filter((owner) => typeof owner.getImplementationLayers === 'function')
+    .flatMap((owner) => attempt(() => owner.getImplementationLayers(), []) || []);
   const layers = map.getLayers()
     .filter((layer) => !isInternalLayer(layer)
-      && !pluginLayers.includes(layer)
+      && !ownerLayers.includes(layer)
       && !geopackageLayers.includes(layer)
       && !attempt(() => layer.getSection(), null)
       && !(typeof layer.getWMCParent === 'function' && attempt(() => layer.getWMCParent(), null)))
@@ -620,22 +620,23 @@ export const captureState = (map) => {
     .filter((value) => typeof value === 'function' && value.NAME)
     .map((value) => value.NAME);
   const pluginControls = map.getPlugins().flatMap((plugin) => plugin.controls || []);
+  const captureOptions = (owner) => {
+    const ownOptions = typeof owner.getImplementationOptions === 'function';
+    const options = ownOptions
+      ? attempt(() => owner.getImplementationOptions(), owner.options)
+      : owner.options;
+    return toPlain(options || {}, true, 0, ownOptions);
+  };
   const controls = map.getControls()
     .filter((control) => !control.parentPlugin && !pluginControls.includes(control)
       && coreControls.includes(control.name))
-    .map((control) => ({ name: control.name, options: toPlain(control.options || {}) }));
-  const plugins = map.getPlugins().map((plugin) => {
-    const ownOptions = typeof plugin.getImplementationOptions === 'function';
-    const options = ownOptions
-      ? attempt(() => plugin.getImplementationOptions(), plugin.options)
-      : plugin.options;
-    return {
-      key: getClassKey(window.IDEE.plugin, plugin)
-        || getClassKey(window.M && window.M.plugin, plugin),
-      name: plugin.name,
-      options: toPlain(options || {}, true, 0, ownOptions),
-    };
-  });
+    .map((control) => ({ name: control.name, options: captureOptions(control) }));
+  const plugins = map.getPlugins().map((plugin) => ({
+    key: getClassKey(window.IDEE.plugin, plugin)
+      || getClassKey(window.M && window.M.plugin, plugin),
+    name: plugin.name,
+    options: captureOptions(plugin),
+  }));
 
   // Lo aparcado en cambios anteriores se suma, sin repetir lo que ya está en el mapa
   const layerId = (entry) => {
@@ -823,6 +824,13 @@ export const restoreState = (state, container) => {
     attempt(() => layer.setVisible(layerState.visible !== false));
   });
 
+  const reviveLayer = (reference) => attempt(() => {
+    const entry = reference[LAYER_KEY];
+    const layer = buildLayer(entry);
+    applyLayerState(layer, entry.state || {}, false);
+    return layer;
+  }, reference);
+
   state.controls.forEach((entry) => {
     const ControlClass = Object.values(IDEE.control || {})
       .find((value) => typeof value === 'function' && value.NAME === entry.name);
@@ -832,18 +840,11 @@ export const restoreState = (state, container) => {
     }
     if (map.hasControl(entry.name)) return;
     try {
-      map.addControls(new ControlClass(fromPlain(entry.options)));
+      map.addControls(new ControlClass(fromPlain(entry.options, reviveLayer)));
     } catch (error) {
       parked.controls.push(entry);
     }
   });
-
-  const reviveLayer = (reference) => attempt(() => {
-    const entry = reference[LAYER_KEY];
-    const layer = buildLayer(entry);
-    applyLayerState(layer, entry.state || {}, false);
-    return layer;
-  }, reference);
 
   state.plugins.forEach((entry) => {
     const PluginClass = entry.key ? IDEE.plugin[entry.key] : undefined;

@@ -23,7 +23,6 @@ class GPX {
    */
   constructor(options = {}) {
     this.geoJSON_ = new GeoJSON(options);
-    this.splitTracks_ = options.splitTracks === true;
   }
 
   /**
@@ -44,22 +43,7 @@ class GPX {
         && node.namespaceURI === root.namespaceURI)
       .flatMap((node, index) => {
         const feature = this.readFeature_(node, index);
-        if (!feature) return [];
-        if (!this.splitTracks_ || feature.geometry.type !== 'MultiLineString') return [feature];
-        // Cesium representa cada segmento como una entidad de línea independiente.
-        return feature.geometry.coordinates.map((coordinates, segment) => ({
-          ...feature,
-          id: `${feature.id}-${segment}`,
-          properties: {
-            ...feature.properties,
-            segment,
-            ...(feature.properties.coordTimes ? {
-              coordTimes: feature.properties.coordTimes[segment],
-              time: feature.properties.coordTimes[segment].find((time) => time !== null),
-            } : {}),
-          },
-          geometry: { type: 'LineString', coordinates },
-        }));
+        return feature ? [feature] : [];
       });
     return this.geoJSON_.read({ type: 'FeatureCollection', features }, projection);
   }

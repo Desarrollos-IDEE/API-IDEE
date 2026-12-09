@@ -13,6 +13,7 @@ import Layer from 'IDEE/layer/Layer';
 import * as EventType from 'IDEE/event/eventtype';
 import {
   isArray, isBoolean, isFunction, isNullOrEmpty, isObject, isString, isUndefined, isUrl,
+  reproject,
 } from '../util/Utils';
 import Control from './Control';
 import { getLang, getValue } from '../i18n/language';
@@ -120,6 +121,17 @@ const warn = (message) => {
  */
 const formatText = (text, values) => Object.keys(values)
   .reduce((result, key) => result.replace(`{${key}}`, values[key]), text ?? '');
+
+/**
+ * Desactiva los campos y botones de un elemento.
+ * @private
+ * @param {HTMLElement} element Elemento.
+ */
+const disableControls = (element) => {
+  element?.querySelectorAll('input, select, button').forEach((control) => {
+    control.setAttribute('disabled', '');
+  });
+};
 
 /**
  * Normaliza la opción "track": objeto, cadena JSON (como llega por GET) o referencia a
@@ -668,6 +680,146 @@ const RANGE_MOTIONS = {
 
 /**
  * @classdesc
+ * Único acceso de la fachada a la implementación de Timeline: traslada cada operación del
+ * contrato (compatibilidad de capas, filtros temporales, recorrido, perfil topográfico y
+ * proyección de las altitudes) y trata como no disponible cualquier método que la
+ * implementación no tenga.
+ *
+ * @private
+ */
+class TimelineEngine {
+  /**
+   * @param {IDEE.control.Timeline} host Control.
+   */
+  constructor(host) {
+    this.host_ = host;
+  }
+
+  /**
+   * Llama a un método de la implementación si existe.
+   * @param {String} method Método.
+   * @param {...*} args Argumentos.
+   * @returns {*} Resultado o undefined si la implementación no lo tiene.
+   */
+  call(method, ...args) {
+    const impl = this.host_.getImpl();
+    return isFunction(impl?.[method]) ? impl[method](...args) : undefined;
+  }
+
+  /**
+   * Indica si la implementación dispone de funcionalidad temporal.
+   * @returns {Boolean} Verdadero si está disponible.
+   */
+  isSupported() {
+    return this.call('isSupported') === true;
+  }
+
+  /**
+   * Indica si la capa (o un descriptor con "type") es compatible con una modalidad.
+   * @param {IDEE.layer.Layer|Object} layer Capa.
+   * @param {String} timelineType Modalidad.
+   * @returns {Boolean} Verdadero si es compatible.
+   */
+  supportsLayer(layer, timelineType) {
+    return this.call('supportsLayer', layer, timelineType) === true;
+  }
+
+  /**
+   * Aplica un filtro temporal.
+   * @param {IDEE.layer.Layer} layer Capa.
+   * @param {TemporalFilter} temporalFilter Filtro.
+   * @returns {Boolean} Verdadero si se ha aplicado.
+   */
+  applyTemporalFilter(layer, temporalFilter) {
+    return this.call('applyTemporalFilter', layer, temporalFilter) === true;
+  }
+
+  /**
+   * Restaura el filtro previo de una capa.
+   * @param {IDEE.layer.Layer} layer Capa.
+   */
+  removeTemporalFilter(layer) {
+    this.call('removeTemporalFilter', layer);
+  }
+
+  /**
+   * Indica si la capa puede ser origen de recorridos.
+   * @param {IDEE.layer.Layer} layer Capa.
+   * @returns {Boolean} Verdadero si lo admite.
+   */
+  supportsTrackSource(layer) {
+    return this.call('supportsTrackSource', layer) === true;
+  }
+
+  /**
+   * Dibuja un recorrido.
+   * @param {Array<Array<Array<Number>>>} segments Segmentos.
+   * @param {Object} options Opciones.
+   * @returns {Boolean} Verdadero si se ha dibujado.
+   */
+  showTrack(segments, options) {
+    return this.call('showTrack', segments, options) === true;
+  }
+
+  /**
+   * Dibuja el tramo realizado y la posición actual.
+   * @param {Object} position Posición.
+   */
+  updateTrack(position) {
+    this.call('updateTrack', position);
+  }
+
+  /**
+   * Retira el recorrido.
+   */
+  hideTrack() {
+    this.call('hideTrack');
+  }
+
+  /**
+   * Indica si la implementación puede mostrar perfiles topográficos.
+   * @returns {Boolean} Verdadero si puede.
+   */
+  supportsTopographicProfile() {
+    return this.call('supportsTopographicProfile') === true;
+  }
+
+  /**
+   * Muestra un perfil topográfico.
+   * @param {Array<Array<Array<Number>>>} segments Segmentos [x, y, z].
+   * @param {Object} options Opciones.
+   * @returns {Boolean} Verdadero si se ha mostrado.
+   */
+  showTopographicProfile(segments, options) {
+    return this.call('showTopographicProfile', segments, options) === true;
+  }
+
+  /**
+   * Coloca el cursor del perfil abierto.
+   * @param {Object} position {segment, fraction}.
+   */
+  setTopographicProfilePosition(position) {
+    this.call('setTopographicProfilePosition', position);
+  }
+
+  /**
+   * Cierra el perfil topográfico.
+   */
+  hideTopographicProfile() {
+    this.call('hideTopographicProfile');
+  }
+
+  /**
+   * Proyección en la que se piden las altitudes; por defecto, la del mapa.
+   * @returns {String} Código de la proyección.
+   */
+  getElevationProjection() {
+    return this.call('getElevationProjection') ?? this.host_.map?.getProjection()?.code;
+  }
+}
+
+/**
+ * @classdesc
  * Capas que utiliza Timeline: orden y posición en el visualizador, resolución de
  * definiciones (mecanismo general de la API) y referencias a capas existentes,
  * compatibilidad (consultada a la implementación), propiedad y restauración.
@@ -681,10 +833,13 @@ const RANGE_MOTIONS = {
 class TimelineLayers {
   /**
    * @param {IDEE.control.Timeline} host Control.
+   * @param {TimelineEngine} engine Acceso a la implementación.
    */
-  constructor(host) {
+  constructor(host, engine) {
     this.host_ = host;
+    this.engine_ = engine;
     this.states_ = new Map();
+    this.originals_ = new Map();
     this.wanted_ = new Map();
     this.hidden_ = false;
     this.updating_ = false;
@@ -760,20 +915,11 @@ class TimelineLayers {
   }
 
   /**
-   * Implementación del control.
-   * @returns {Object} Implementación.
-   */
-  getImpl() {
-    return this.host_.getImpl();
-  }
-
-  /**
    * Indica si la implementación dispone de funcionalidad temporal.
    * @returns {Boolean} Verdadero si está disponible.
    */
   isSupported() {
-    const impl = this.getImpl();
-    return isFunction(impl?.isSupported) && impl.isSupported() === true;
+    return this.engine_.isSupported();
   }
 
   /**
@@ -782,9 +928,7 @@ class TimelineLayers {
    * @returns {Boolean} Verdadero si es compatible.
    */
   isEligible(layer) {
-    const impl = this.getImpl();
-    return !isNullOrEmpty(layer) && isFunction(impl?.supportsLayer)
-      && impl.supportsLayer(layer, this.host_.timelineType) === true;
+    return !isNullOrEmpty(layer) && this.engine_.supportsLayer(layer, this.host_.timelineType);
   }
 
   /**
@@ -844,6 +988,36 @@ class TimelineLayers {
   }
 
   /**
+   * Elemento que corresponde a la capa de una posición del visualizador ("layerPosition").
+   * Avisa si hay candidatos pero ninguno corresponde a esa capa.
+   * @param {Number} position Posición (base 1).
+   * @param {Array} items Candidatos.
+   * @param {Function} matches Recibe (candidato, capa) e indica si corresponden.
+   * @returns {*} Candidato o null.
+   */
+  findAtPosition(position, items, matches) {
+    if (isNullOrEmpty(position)) return null;
+    const target = this.layerAt(position);
+    const item = target ? items.find((candidate) => matches(candidate, target)) : undefined;
+    if (item === undefined && items.length > 0) {
+      warn(formatText(this.host_.translation.invalid_layer_position, { position }));
+    }
+    return item ?? null;
+  }
+
+  /**
+   * Texto con la posición en el visualizador de la superior de unas capas: "[n] nombre".
+   * @param {String} name Nombre.
+   * @param {Array<IDEE.layer.Layer>} layers Capas.
+   * @returns {String} Texto.
+   */
+  label(name, layers) {
+    const positions = layers.map((layer) => this.positionOf(layer))
+      .filter((position) => position !== null);
+    return positions.length > 0 ? `[${Math.min(...positions)}] ${name}` : name;
+  }
+
+  /**
    * Ordena capas según el visualizador; las que no están en él van al final.
    * @param {Array<IDEE.layer.Layer>} layers Capas.
    * @returns {Array<IDEE.layer.Layer>} Capas ordenadas.
@@ -898,6 +1072,10 @@ class TimelineLayers {
       } catch (error) {
         visible = true;
       }
+      if (!owned && this.originals_.has(layer.name)) {
+        visible = this.originals_.get(layer.name);
+        this.originals_.delete(layer.name);
+      }
       this.states_.set(layer, {
         owned,
         visible,
@@ -914,6 +1092,54 @@ class TimelineLayers {
   forget(layer) {
     this.states_.delete(layer);
     this.wanted_.delete(layer);
+  }
+
+  /**
+   * Visibilidad original, por nombre, de las capas prestadas que se registren después
+   * (estado recuperado tras un cambio de implementación, en el que las capas llegan con la
+   * visibilidad que les había dado el timeline).
+   * @param {Object} [visibility] {nombre: visible}.
+   */
+  setOriginalVisibility(visibility) {
+    this.originals_ = new Map(Object.entries(isObject(visibility) ? visibility : {}));
+  }
+
+  /**
+   * Visibilidad original de las capas prestadas, por nombre.
+   * @returns {Object} {nombre: visible}.
+   */
+  captureVisibility() {
+    const visibility = {};
+    this.states_.forEach((state, layer) => {
+      if (!state.owned && !isNullOrEmpty(layer.name)) visibility[layer.name] = state.visible;
+    });
+    return visibility;
+  }
+
+  /**
+   * Capas propias que están en el mapa.
+   * @returns {Array<IDEE.layer.Layer>} Capas.
+   */
+  getOwnedLayers() {
+    return this.getActiveLayers().filter((layer) => this.isOwned(layer));
+  }
+
+  /**
+   * Copia de un valor de las opciones en la que las capas prestadas pasan a ser su nombre,
+   * con el que se resuelven en otro mapa; las propias se conservan como instancias.
+   * @param {*} value Valor.
+   * @returns {*} Copia.
+   */
+  toReferences(value) {
+    if (value instanceof Layer) {
+      return this.inMap(value) && !this.isOwned(value) ? value.name : value;
+    }
+    if (isArray(value)) return value.map((item) => this.toReferences(item));
+    if (isObject(value) && Object.getPrototypeOf(value) === Object.prototype) {
+      return Object.fromEntries(Object.entries(value)
+        .map(([key, item]) => [key, this.toReferences(item)]));
+    }
+    return value;
   }
 
   /**
@@ -1057,6 +1283,34 @@ class TimelineLayers {
   }
 
   /**
+   * Resuelve la capa de un paso de absoluteSimple (con la coincidencia parcial
+   * histórica de nombres), comprueba su compatibilidad y la prepara como paso.
+   * @param {*} reference Capa, definición o referencia.
+   * @param {Boolean} [quiet=false] No avisa si no se encuentra.
+   * @returns {IDEE.layer.Layer|null} Capa o null si no existe o no es compatible.
+   */
+  resolveStep(reference, quiet = false) {
+    const layer = this.resolve(reference, { legacyName: true, quiet });
+    if (isNullOrEmpty(layer)) return null;
+    if (!this.isEligible(layer)) {
+      this.warnIncompatible(layer);
+      this.forget(layer);
+      return null;
+    }
+    this.prepareStep(layer);
+    return layer;
+  }
+
+  /**
+   * Muestra u oculta la capa de un paso de absoluteSimple.
+   * @param {Object} interval Paso ({service}).
+   * @param {Boolean} visible Visibilidad.
+   */
+  setStepVisible(interval, visible) {
+    if (interval?.service) this.setVisible(interval.service, visible);
+  }
+
+  /**
    * Añade al mapa una capa propia que no esté en él.
    * @param {IDEE.layer.Layer} layer Capa.
    */
@@ -1167,9 +1421,7 @@ class TimelineLayers {
    * @returns {Boolean} Verdadero si se ha aplicado.
    */
   applyFilter(layer, temporalFilter) {
-    const impl = this.getImpl();
-    return isFunction(impl?.applyTemporalFilter)
-      && impl.applyTemporalFilter(layer, temporalFilter) === true;
+    return this.engine_.applyTemporalFilter(layer, temporalFilter);
   }
 
   /**
@@ -1177,8 +1429,7 @@ class TimelineLayers {
    * @param {IDEE.layer.Layer} layer Capa.
    */
   clearFilter(layer) {
-    const impl = this.getImpl();
-    if (isFunction(impl?.removeTemporalFilter)) impl.removeTemporalFilter(layer);
+    this.engine_.removeTemporalFilter(layer);
   }
 
   /**
@@ -1687,11 +1938,73 @@ class TimelineTransport {
 }
 
 /**
+ * Radio de la Tierra con el que se miden los recorridos en grados, el mismo que usan los
+ * paneles de perfil topográfico.
+ * @const
+ * @private
+ */
+const EARTH_RADIUS = 6371008.8;
+
+/**
+ * Unidades de las proyecciones geográficas.
+ * @const
+ * @private
+ */
+const DEGREE_UNITS = ['d', 'degrees'];
+
+/**
+ * @classdesc
+ * Medida de las distancias de un recorrido según las unidades de la proyección del mapa:
+ * en el plano para las proyecciones métricas y sobre la esfera, en metros, para las
+ * geográficas (grados).
+ *
+ * @private
+ */
+class TrackMetric {
+  /**
+   * @param {Boolean} spherical Mide sobre la esfera.
+   */
+  constructor(spherical) {
+    this.spherical = spherical;
+  }
+
+  /**
+   * Medida adecuada a una proyección.
+   * @param {Object} [projection] Proyección del mapa ({code, units}).
+   * @returns {TrackMetric} Medida.
+   */
+  static forProjection(projection) {
+    return DEGREE_UNITS.includes(projection?.units) ? TrackMetric.SPHERICAL : TrackMetric.PLANAR;
+  }
+
+  /**
+   * Distancia entre dos coordenadas.
+   * @param {Array<Number>} from Origen.
+   * @param {Array<Number>} to Destino.
+   * @returns {Number} Distancia en metros (esfera) o en unidades del mapa (plano).
+   */
+  distance(from, to) {
+    if (!this.spherical) return Math.hypot(to[0] - from[0], to[1] - from[1]);
+    const toRadians = (degrees) => (degrees * Math.PI) / 180;
+    const dLat = toRadians(to[1] - from[1]);
+    const dLon = toRadians(to[0] - from[0]);
+    const a = Math.sin(dLat / 2) ** 2
+      + Math.cos(toRadians(from[1])) * Math.cos(toRadians(to[1])) * Math.sin(dLon / 2) ** 2;
+    return 2 * EARTH_RADIUS * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+}
+
+TrackMetric.PLANAR = new TrackMetric(false);
+TrackMetric.SPHERICAL = new TrackMetric(true);
+
+/**
  * @classdesc
  * Recorrido normalizado, independiente del formato de origen y del motor cartográfico:
- * segmentos de muestras {coordinate, time, index, segment, offset}, donde "index" es la
+ * segmentos de muestras {coordinate, height, time, index, segment, offset}, donde
+ * "coordinate" es [x, y], "height" la Z de origen (null si no tiene), "index" la
  * posición en todo el recorrido y "offset" la distancia desde el inicio de su segmento,
- * en unidades del mapa. Los segmentos nunca se unen entre sí.
+ * medida con la TrackMetric de la proyección (metros en las geográficas y unidades del
+ * mapa en el resto). Los segmentos nunca se unen entre sí.
  *
  * Las fechas solo se usan si todas son válidas y no decrecen; si no, el recorrido es
  * secuencial y "timeIssue" indica el motivo ('mismatch', 'invalid', 'incomplete' o
@@ -1709,24 +2022,27 @@ class TrackPath {
    * @param {String} options.kind 'line', 'points' o 'picked'.
    * @param {Array<Array<Object>>} options.segments Segmentos de muestras {coordinate, time}.
    * @param {String|null} [options.timeIssue] Motivo por el que se descartan las fechas.
+   * @param {TrackMetric} [options.metric] Medida de las distancias. Por defecto, en el
+   * plano.
    */
   constructor({
-    key, label, layer, features, kind, segments, timeIssue = null,
+    key, label, layer, features, kind, segments, timeIssue = null, metric = TrackMetric.PLANAR,
   }) {
     this.key = key;
     this.label = label;
     this.source = { layer, features, kind };
     this.timeIssue = timeIssue;
+    this.metric = metric;
     let index = 0;
     this.segments = segments.map((samples, segment) => {
       let offset = 0;
       return samples.map((sample, position) => {
         if (position > 0) {
-          const [x, y] = samples[position - 1].coordinate;
-          offset += Math.hypot(sample.coordinate[0] - x, sample.coordinate[1] - y);
+          offset += metric.distance(samples[position - 1].coordinate, sample.coordinate);
         }
         const normalized = {
           coordinate: sample.coordinate,
+          height: sample.height ?? null,
           time: timeIssue ? null : sample.time,
           index,
           segment,
@@ -1748,6 +2064,15 @@ class TrackPath {
   static toTime(value) {
     if (isNullOrEmpty(value)) return null;
     return TimelineDates.toTimestamp(value);
+  }
+
+  /**
+   * Z de una coordenada de origen.
+   * @param {Array<Number>} coordinate Coordenada.
+   * @returns {Number|null} Altura o null si no tiene.
+   */
+  static heightOf(coordinate) {
+    return Number.isFinite(coordinate[2]) ? coordinate[2] : null;
   }
 
   /**
@@ -1802,10 +2127,12 @@ class TrackPath {
    * Recorrido de una línea: sus vértices en orden, un segmento por parte. Descarta las
    * coordenadas no válidas y los segmentos vacíos.
    * @param {IDEE.Feature} feature LineString o MultiLineString.
-   * @param {Object} options {key, label, layer}.
+   * @param {Object} options {key, label, layer, metric}.
    * @returns {TrackPath} Recorrido.
    */
-  static fromLine(feature, { key, label, layer }) {
+  static fromLine(feature, {
+    key, label, layer, metric,
+  }) {
     const geometry = feature.getGeometry();
     const multi = geometry?.type === 'MultiLineString';
     const parts = (multi ? geometry.coordinates : [geometry?.coordinates])
@@ -1815,7 +2142,11 @@ class TrackPath {
       .map((part, s) => part
         .map((coordinate, i) => ({ coordinate, time: times[s][i] }))
         .filter(({ coordinate }) => TrackPath.isCoordinate(coordinate))
-        .map(({ coordinate, time }) => ({ coordinate: [coordinate[0], coordinate[1]], time })))
+        .map(({ coordinate, time }) => ({
+          coordinate: [coordinate[0], coordinate[1]],
+          height: TrackPath.heightOf(coordinate),
+          time,
+        })))
       .filter((segment) => segment.length > 0);
     const allTimes = segments.flat().map(({ time }) => time);
     return new TrackPath({
@@ -1826,6 +2157,7 @@ class TrackPath {
       kind: 'line',
       segments,
       timeIssue: issue ?? TrackPath.checkTimes(allTimes, true),
+      metric,
     });
   }
 
@@ -1833,11 +2165,11 @@ class TrackPath {
    * Recorrido que une puntos en un solo segmento: por su atributo temporal si todos
    * tienen una fecha válida y, si no, en el orden de la capa. No se inventan fechas.
    * @param {Array<IDEE.Feature>} features Puntos en el orden de la capa.
-   * @param {Object} options {key, label, layer, kind, attributeParam}.
+   * @param {Object} options {key, label, layer, kind, attributeParam, metric}.
    * @returns {TrackPath} Recorrido.
    */
   static fromPoints(features, {
-    key, label, layer, kind = 'points', attributeParam = 'time',
+    key, label, layer, kind = 'points', attributeParam = 'time', metric,
   }) {
     const items = features
       .map((feature, order) => ({
@@ -1852,6 +2184,7 @@ class TrackPath {
     if (timed) items.sort((a, b) => (a.time - b.time) || (a.order - b.order));
     const samples = items.map(({ coordinate, time }) => ({
       coordinate: [coordinate[0], coordinate[1]],
+      height: TrackPath.heightOf(coordinate),
       time: timed ? time : null,
     }));
     return new TrackPath({
@@ -1862,6 +2195,7 @@ class TrackPath {
       kind,
       segments: samples.length > 0 ? [samples] : [],
       timeIssue: issue,
+      metric,
     });
   }
 
@@ -1900,7 +2234,7 @@ class TrackPath {
   /**
    * Longitud de un segmento.
    * @param {Number} segment Índice del segmento.
-   * @returns {Number} Longitud en unidades del mapa.
+   * @returns {Number} Longitud, medida con la TrackMetric del recorrido.
    */
   segmentLength(segment) {
     const samples = this.segments[segment] ?? [];
@@ -1909,7 +2243,7 @@ class TrackPath {
 
   /**
    * Longitud total, sin contar los huecos entre segmentos.
-   * @returns {Number} Longitud en unidades del mapa.
+   * @returns {Number} Longitud, medida con la TrackMetric del recorrido.
    */
   get length() {
     return this.segments
@@ -1917,11 +2251,12 @@ class TrackPath {
   }
 
   /**
-   * Coordenadas por segmento.
+   * Coordenadas por segmento, con la Z de origen como tercera componente si la tienen.
    * @returns {Array<Array<Array<Number>>>} Segmentos.
    */
   toCoordinates() {
-    return this.segments.map((samples) => samples.map(({ coordinate }) => coordinate));
+    return this.segments.map((samples) => samples.map(({ coordinate, height }) => (
+      height === null ? coordinate : [...coordinate, height])));
   }
 }
 
@@ -2154,7 +2489,8 @@ class TrackPlayback {
   }
 
   /**
-   * Sentido de avance entre dos coordenadas.
+   * Sentido de avance entre dos coordenadas, en las coordenadas del mapa (en una
+   * proyección geográfica, la implementación lo adapta al terreno si lo necesita).
    * @param {Array<Number>} from Origen.
    * @param {Array<Number>} to Destino.
    * @returns {Number|null} Ángulo en radianes desde el este, antihorario.
@@ -2217,10 +2553,12 @@ class TrackSources {
   /**
    * @param {IDEE.control.Timeline} host Control.
    * @param {TimelineLayers} layers Capas del control.
+   * @param {TimelineEngine} engine Acceso a la implementación.
    */
-  constructor(host, layers) {
+  constructor(host, layers, engine) {
     this.host_ = host;
     this.layers_ = layers;
+    this.engine_ = engine;
   }
 
   /**
@@ -2229,9 +2567,7 @@ class TrackSources {
    * @returns {Boolean} Verdadero si la admite.
    */
   supports(layer) {
-    const impl = this.layers_.getImpl();
-    return layer instanceof Layer && isFunction(impl?.supportsTrackSource)
-      && impl.supportsTrackSource(layer) === true;
+    return layer instanceof Layer && this.engine_.supportsTrackSource(layer);
   }
 
   /**
@@ -2252,9 +2588,7 @@ class TrackSources {
    * @returns {String} Texto.
    */
   getLabel(layer) {
-    const position = this.layers_.positionOf(layer);
-    const name = layer.legend || layer.name;
-    return position === null ? name : `[${position}] ${name}`;
+    return this.layers_.label(layer.legend || layer.name, [layer]);
   }
 
   /**
@@ -2339,14 +2673,19 @@ class TrackSources {
   }
 
   /**
-   * Construye el recorrido de una opción.
+   * Construye el recorrido de una opción, medido según la proyección del mapa.
    * @param {IDEE.layer.Layer} layer Capa.
    * @param {Object} option Opción.
    * @param {String} [attributeParam] Atributo temporal de los puntos.
    * @returns {TrackPath} Recorrido.
    */
-  static build(layer, option, attributeParam) {
-    const context = { key: option.key, label: option.label, layer };
+  build(layer, option, attributeParam) {
+    const context = {
+      key: option.key,
+      label: option.label,
+      layer,
+      metric: TrackMetric.forProjection(this.host_.map?.getProjection?.()),
+    };
     return option.kind === 'line'
       ? TrackPath.fromLine(option.features[0], context)
       : TrackPath.fromPoints(option.features, { ...context, kind: option.kind, attributeParam });
@@ -2364,10 +2703,10 @@ class TrackSources {
  */
 class TrackRenderer {
   /**
-   * @param {TimelineLayers} layers Capas del control (acceso a la implementación).
+   * @param {TimelineEngine} engine Acceso a la implementación.
    */
-  constructor(layers) {
-    this.layers_ = layers;
+  constructor(engine) {
+    this.engine_ = engine;
     this.path_ = null;
     this.position_ = null;
     this.shown_ = false;
@@ -2377,13 +2716,14 @@ class TrackRenderer {
   /**
    * Datos de la posición que necesita la implementación.
    * @param {Object|null} position Posición.
-   * @returns {Object} {coordinate, travelled, heading}.
+   * @returns {Object} {coordinate, travelled, heading, segment}.
    */
   static toView(position) {
     return {
       coordinate: position?.coordinate ?? null,
       travelled: position?.travelled ?? [],
       heading: position?.heading ?? null,
+      segment: position?.segment ?? null,
     };
   }
 
@@ -2404,7 +2744,7 @@ class TrackRenderer {
   update(position) {
     this.position_ = position;
     if (this.suspended_) return;
-    if (this.shown_) this.layers_.getImpl().updateTrack(TrackRenderer.toView(position));
+    if (this.shown_) this.engine_.updateTrack(TrackRenderer.toView(position));
     else if (this.path_) this.draw();
   }
 
@@ -2413,15 +2753,16 @@ class TrackRenderer {
    * Mientras está suspendido, el recorrido no se dibuja.
    */
   draw() {
-    const impl = this.layers_.getImpl();
     if (!this.path_ || this.suspended_) {
-      impl?.hideTrack?.();
+      this.engine_.hideTrack();
       this.shown_ = false;
       return;
     }
-    this.shown_ = isFunction(impl?.showTrack)
-      && impl.showTrack(this.path_.toCoordinates(), { colors: getTokenColors() }) === true;
-    if (this.shown_) impl.updateTrack(TrackRenderer.toView(this.position_));
+    this.shown_ = this.engine_.showTrack(this.path_.toCoordinates(), {
+      colors: getTokenColors(),
+      layer: this.path_.source.layer,
+    });
+    if (this.shown_) this.engine_.updateTrack(TrackRenderer.toView(this.position_));
   }
 
   /**
@@ -2464,11 +2805,11 @@ class TrackRenderer {
 class TrackProfile {
   /**
    * @param {IDEE.control.Timeline} host Control.
-   * @param {TimelineLayers} layers Capas del control (acceso a la implementación).
+   * @param {TimelineEngine} engine Acceso a la implementación.
    */
-  constructor(host, layers) {
+  constructor(host, engine) {
     this.host_ = host;
-    this.layers_ = layers;
+    this.engine_ = engine;
     this.token_ = 0;
     this.open_ = false;
     this.path_ = null;
@@ -2479,13 +2820,24 @@ class TrackProfile {
 
   /**
    * Separación entre los puntos del perfil: la longitud entre 100, de 10 a 1000 m.
-   * @param {Number} length Longitud en unidades del mapa.
-   * @param {String} units Unidades de la proyección.
+   * @param {Number} length Longitud del recorrido en metros (TrackMetric).
    * @returns {Number} Metros.
    */
-  static getSampling(length, units) {
-    const meters = ['d', 'degrees'].includes(units) ? length * 111320 : length;
-    return Math.min(1000, Math.max(10, Math.round(meters / 100)));
+  static getSampling(length) {
+    return Math.min(1000, Math.max(10, Math.round(length / 100)));
+  }
+
+  /**
+   * Reproyecta una coordenada [x, y, ...] conservando el resto de valores.
+   * @param {Array<Number>} coordinate Coordenada.
+   * @param {String} source Proyección de origen.
+   * @param {String} target Proyección de destino.
+   * @returns {Array<Number>} Coordenada reproyectada.
+   */
+  static reproject(coordinate, source, target) {
+    if (source === target) return coordinate;
+    const [x, y] = reproject([coordinate[0], coordinate[1]], source, target);
+    return [x, y, ...coordinate.slice(2)];
   }
 
   /**
@@ -2537,9 +2889,7 @@ class TrackProfile {
    * @returns {Boolean} Verdadero si puede.
    */
   isSupported() {
-    const impl = this.layers_.getImpl();
-    return isFunction(impl?.supportsTopographicProfile)
-      && impl.supportsTopographicProfile() === true;
+    return this.engine_.supportsTopographicProfile();
   }
 
   /**
@@ -2584,33 +2934,34 @@ class TrackProfile {
     if (!path || !this.isAvailable()) return Promise.resolve();
     this.token_ += 1;
     const token = this.token_;
-    const impl = this.layers_.getImpl();
-    if (this.open_) impl.hideTopographicProfile();
+    if (this.open_) this.engine_.hideTopographicProfile();
     this.open_ = false;
     this.setStatus('loading');
-    const projection = this.host_.map.getProjection();
+    const mapCode = this.host_.map.getProjection().code;
+    const serviceCode = this.engine_.getElevationProjection() ?? mapCode;
     const parts = path.segments.filter((samples) => samples.length > 1);
-    const distance = TrackProfile.getSampling(path.length, projection.units);
+    const distance = TrackProfile.getSampling(path.length);
     return Promise.all(parts.map((samples) => Elevation.getProfile(
-      samples.map(({ coordinate }) => coordinate),
-      projection.code.split(':')[1],
+      samples.map(({ coordinate }) => TrackProfile.reproject(coordinate, mapCode, serviceCode)),
+      serviceCode.split(':')[1],
       { distance },
     ))).then((results) => {
       if (token !== this.token_) return;
       const segments = results.map((values) => (isArray(values) ? values : [])
         .map(([x, y, z]) => [Number(x), Number(y), Number(z)])
         .filter((point) => point.every(Number.isFinite) && point[2] !== -9999)
-        .map(([x, y, z]) => [x, y, Number(z.toFixed(2))]));
+        .map(([x, y, z]) => TrackProfile
+          .reproject([x, y, Number(z.toFixed(2))], serviceCode, mapCode)));
       if (segments.some((points) => points.length < 2)) {
         this.setStatus('no_data');
         return;
       }
       const colors = getTokenColors();
-      this.open_ = impl.showTopographicProfile(segments, {
+      this.open_ = this.engine_.showTopographicProfile(segments, {
         title: `${getValue('profile').title}: ${path.label}`,
         colors: { line: colors.primary, marker: colors.secondary },
         onClose: () => this.onClosed(),
-      }) === true;
+      });
       this.setStatus(this.open_ ? 'ready' : 'idle');
       this.moveTo(this.position_);
     }).catch(() => {
@@ -2630,7 +2981,7 @@ class TrackProfile {
     const { segments } = this.path_;
     if ((segments[position.segment]?.length ?? 0) < 2) return;
     const part = segments.slice(0, position.segment).filter((samples) => samples.length > 1).length;
-    this.layers_.getImpl().setTopographicProfilePosition({
+    this.engine_.setTopographicProfilePosition({
       segment: part,
       fraction: position.segmentFraction,
     });
@@ -2650,7 +3001,7 @@ class TrackProfile {
    */
   close() {
     this.token_ += 1;
-    if (this.open_) this.layers_.getImpl()?.hideTopographicProfile?.();
+    if (this.open_) this.engine_.hideTopographicProfile();
     this.open_ = false;
     if (this.status_ !== 'idle') this.setStatus('idle');
   }
@@ -2660,7 +3011,7 @@ class TrackProfile {
    */
   destroy() {
     this.token_ += 1;
-    this.layers_.getImpl()?.hideTopographicProfile?.();
+    this.engine_.hideTopographicProfile();
     this.open_ = false;
     this.subscribers_ = [];
   }
@@ -2795,6 +3146,7 @@ class TrackController {
    * @param {Object} mode Modo del control.
    * @param {Object} context Colaboradores del control.
    * @param {TimelineLayers} context.layers Capas del control.
+   * @param {TimelineEngine} context.engine Acceso a la implementación.
    * @param {TimelineFeaturePicker} context.picker Selección por clic.
    * @param {Function} context.fireChange Notifica un cambio de estado.
    * @param {Function} context.pausePlayback Pausa la reproducción.
@@ -2805,10 +3157,11 @@ class TrackController {
     this.context_ = context;
     this.layers_ = context.layers;
     this.picker_ = context.picker;
-    this.sources_ = new TrackSources(host, context.layers);
-    this.renderer_ = new TrackRenderer(context.layers);
+    this.sources_ = new TrackSources(host, context.layers, context.engine);
+    this.renderer_ = new TrackRenderer(context.engine);
     this.driver_ = mode.drivesTrack === true;
-    this.config_ = host.track;
+    const saved = context.getSnapshot?.()?.track;
+    this.config_ = saved ? { ...host.track, ...saved } : host.track;
     this.pending_ = !isNullOrEmpty(this.config_?.layer);
     this.configLayer_ = null;
     this.attaching_ = false;
@@ -2878,15 +3231,11 @@ class TrackController {
       return;
     }
     const layers = this.sources_.getLayers((layer) => TrackController.isLoading(layer));
-    const { layerPosition, translation } = this.host_;
-    let layer = null;
-    if (!isNullOrEmpty(layerPosition)) {
-      const target = this.layers_.layerAt(layerPosition);
-      layer = layers.includes(target) ? target : null;
-      if (!layer && layers.length > 0) {
-        warn(formatText(translation.invalid_layer_position, { position: layerPosition }));
-      }
-    }
+    const layer = this.layers_.findAtPosition(
+      this.host_.layerPosition,
+      layers,
+      (candidate, target) => candidate === target,
+    );
     this.useLayer(layer ?? layers[0] ?? null, { silent: true });
   }
 
@@ -2921,9 +3270,10 @@ class TrackController {
   }
 
   /**
-   * Aplica la opción "track" (o la última selección por API): resuelve su capa una sola
-   * vez (se crea si es una definición) y selecciona sus entidades. Si la capa aún no
-   * tiene entidades, queda seleccionada a la espera de su carga.
+   * Aplica la opción "track" (o la última selección por API, o la recuperada tras un
+   * cambio de implementación): resuelve su capa una sola vez (se crea si es una
+   * definición) y selecciona sus entidades, o su opción por clave, y su paso. Si la capa
+   * aún no tiene entidades, queda seleccionada a la espera de su carga.
    * @param {Object} [options] Opciones.
    * @param {Boolean} [options.silent=true] No lanza CHANGE.
    * @returns {Boolean} Verdadero si la capa está resuelta.
@@ -2939,10 +3289,16 @@ class TrackController {
       return true;
     }
     this.pending_ = false;
-    const { feature } = this.config_;
+    const { feature, key, step } = this.config_;
     const found = isNullOrEmpty(feature) ? null : this.sources_.findByIds(layer, feature);
     this.picked_ = found?.picked ?? [];
-    this.applyOption(found?.option ?? TrackSources.getDefault(this.getOptions()), { silent });
+    const options = this.getOptions();
+    const keyed = isNullOrEmpty(key) ? null : options.find((option) => option.key === key);
+    this.applyOption(found?.option ?? keyed ?? TrackSources.getDefault(options), { silent });
+    if (Number.isInteger(step)) {
+      this.config_ = { ...this.config_, step: undefined };
+      this.move((playback) => playback.seek(step));
+    }
     return true;
   }
 
@@ -3096,7 +3452,7 @@ class TrackController {
   applyOption(option, { silent = false } = {}) {
     if (this.driver_) this.context_.pausePlayback();
     this.option_ = option;
-    const path = option ? TrackSources.build(this.layer_, option, this.config_?.attributeParam)
+    const path = option ? this.sources_.build(this.layer_, option, this.config_?.attributeParam)
       : null;
     this.path_ = path && path.size > 0 ? path : null;
     this.playback_ = this.path_ ? new TrackPlayback(this.path_) : null;
@@ -3331,6 +3687,22 @@ class TrackController {
       segment: position?.segment ?? null,
       coordinate: position?.coordinate ?? null,
       fraction: position?.fraction ?? 0,
+    };
+  }
+
+  /**
+   * Estado que se conserva al cambiar de implementación: capa (por nombre), opción,
+   * puntos elegidos y paso de la reproducción.
+   * @returns {Object|null} {layer, key, feature, step} o null si no hay recorrido.
+   */
+  captureState() {
+    if (!this.path_ || !this.layer_) return null;
+    return {
+      layer: this.layer_.name,
+      key: this.option_?.key ?? null,
+      feature: this.option_?.kind === 'picked'
+        ? this.picked_.map((feature) => feature.getId()) : undefined,
+      step: this.playback_.step,
     };
   }
 
@@ -3834,15 +4206,8 @@ class SimpleTimelineMode {
    * @returns {IDEE.layer.Layer|null} Capa.
    */
   resolveStepLayer(iByYear, quiet) {
-    const layer = this.layers.resolve(iByYear.service, { legacyName: true, quiet });
-    if (isNullOrEmpty(layer)) return null;
-    if (!this.layers.isEligible(layer)) {
-      this.layers.warnIncompatible(layer);
-      this.layers.forget(layer);
-      return null;
-    }
-    this.layers.prepareStep(layer);
-    this.layers.attach(layer);
+    const layer = this.layers.resolveStep(iByYear.service, quiet);
+    if (layer) this.layers.attach(layer);
     return layer;
   }
 
@@ -3896,21 +4261,25 @@ class SimpleTimelineMode {
    * @returns {Number} Índice del paso.
    */
   getDefaultStep() {
-    const { layerPosition } = this.host_;
-    if (isNullOrEmpty(layerPosition)) return 0;
-    const target = this.layers.layerAt(layerPosition);
-    const groups = Object.values(this.host_.intervalsGrouped);
-    const index = target
-      ? groups.findIndex((group) => group.some((iByYear) => iByYear.layer === target))
-      : -1;
-    if (index === -1) {
-      warn(formatText(this.host_.translation.invalid_layer_position, {
-        position: layerPosition,
-      }));
-      return 0;
+    const saved = this.context_.getSnapshot?.();
+    if (Number.isFinite(saved?.step)) {
+      Object.values(this.host_.intervalsGrouped).forEach((group, index) => {
+        const item = group.find((iByYear) => !isNullOrEmpty(iByYear.layer)
+          && iByYear.layer.name === saved.groups?.[index]);
+        if (item) this.selectInGroup(index, item.layer);
+      });
+      return saved.step;
     }
-    this.selectInGroup(index, target);
-    return index;
+    const steps = Object.values(this.host_.intervalsGrouped)
+      .map((group, index) => ({ group, index }));
+    const step = this.layers.findAtPosition(
+      this.host_.layerPosition,
+      steps,
+      ({ group }, target) => group.some((iByYear) => iByYear.layer === target),
+    );
+    if (!step) return 0;
+    this.selectInGroup(step.index, this.layers.layerAt(this.host_.layerPosition));
+    return step.index;
   }
 
   /**
@@ -3942,9 +4311,7 @@ class SimpleTimelineMode {
    * @param {Boolean} visible Visibilidad.
    */
   setIntervalLayerVisible(interval, visible) {
-    if (interval?.service) {
-      this.layers.setVisible(interval.service, visible);
-    }
+    this.layers.setStepVisible(interval, visible);
   }
 
   /**
@@ -4024,9 +4391,8 @@ class SimpleTimelineMode {
     (host.intervalsGrouped[year] ?? []).forEach((intervalGroup) => {
       if (isNullOrEmpty(intervalGroup.layer)) return;
       const option = document.createElement('option');
-      const position = this.layers.positionOf(intervalGroup.layer);
       option.value = intervalGroup.id;
-      option.textContent = position ? `[${position}] ${intervalGroup.name}` : intervalGroup.name;
+      option.textContent = this.layers.label(intervalGroup.name, [intervalGroup.layer]);
       option.selected = intervalGroup.selected && interval.service !== null;
       selector.appendChild(option);
     });
@@ -4201,6 +4567,19 @@ class SimpleTimelineMode {
   }
 
   /**
+   * Estado que se conserva al cambiar de implementación: paso del deslizador y capa
+   * elegida en cada paso.
+   * @returns {Object} {step, groups}.
+   */
+  captureState() {
+    return {
+      step: Number(this.slider?.value ?? 0),
+      groups: Object.values(this.host_.intervalsGrouped)
+        .map((group) => group.find((iByYear) => iByYear.selected)?.layer?.name ?? null),
+    };
+  }
+
+  /**
    * Vista sin funcionalidad temporal (implementación no soportada).
    */
   renderUnsupported() {
@@ -4279,8 +4658,12 @@ class DynamicTimelineMode {
     this.changeValueInputDate(host.date.init, host.date.end);
     this.renderSelector();
     const entry = this.getDefaultEntry();
+    const saved = this.context_.getSnapshot?.();
     if (entry) {
       this.select(entry.key);
+      if (saved?.selectedKey === entry.key && saved.range) {
+        this.setRange(saved.range.init, saved.range.end);
+      }
     } else {
       this.context_.showNotice(host.translation.no_layers);
       this.select(null);
@@ -4674,10 +5057,7 @@ class DynamicTimelineMode {
    * @returns {String} Texto.
    */
   getLabel(entry) {
-    const positions = entry.members
-      .map(({ layer }) => this.layers.positionOf(layer))
-      .filter((position) => position !== null);
-    return positions.length > 0 ? `[${Math.min(...positions)}] ${entry.name}` : entry.name;
+    return this.layers.label(entry.name, entry.members.map(({ layer }) => layer));
   }
 
   /**
@@ -4711,17 +5091,11 @@ class DynamicTimelineMode {
     if (ordered.length === 0) return null;
     const previous = this.entries_.get(this.context_.getPreviousKey());
     if (previous) return previous;
-    if (!isNullOrEmpty(host.layerPosition)) {
-      const target = this.layers.layerAt(host.layerPosition);
-      const entry = target
-        ? ordered.find((e) => e.members.some(({ layer }) => layer === target))
-        : undefined;
-      if (entry) return entry;
-      warn(formatText(host.translation.invalid_layer_position, {
-        position: host.layerPosition,
-      }));
-    }
-    return ordered[0];
+    return this.layers.findAtPosition(
+      host.layerPosition,
+      ordered,
+      (entry, target) => entry.members.some(({ layer }) => layer === target),
+    ) ?? ordered[0];
   }
 
   /**
@@ -4941,14 +5315,23 @@ class DynamicTimelineMode {
   }
 
   /**
+   * Estado que se conserva al cambiar de implementación: entrada seleccionada y rango.
+   * @returns {Object} {selectedKey, range}.
+   */
+  captureState() {
+    return {
+      selectedKey: this.getSelectedKey() ?? null,
+      range: { init: this.host_.date.init, end: this.host_.date.end },
+    };
+  }
+
+  /**
    * Vista sin funcionalidad temporal (implementación no soportada).
    */
   renderUnsupported() {
     this.context_.showNotice(this.host_.translation.not_supported);
     this.renderSelector();
-    this.host_.getElement().querySelectorAll('input, select, button').forEach((element) => {
-      element.setAttribute('disabled', '');
-    });
+    disableControls(this.host_.getElement());
   }
 }
 
@@ -5105,9 +5488,7 @@ class TrackTimelineMode {
    */
   renderUnsupported() {
     this.context_.showNotice(this.host_.translation.not_supported);
-    this.host_.getElement().querySelectorAll('input, select, button').forEach((element) => {
-      element.setAttribute('disabled', '');
-    });
+    disableControls(this.host_.getElement());
   }
 }
 
@@ -5328,17 +5709,20 @@ const typesTimeline = Object.keys(TIMELINE_MODES);
  * - Perfil topográfico: las altitudes de cada segmento se consultan con IDEE.elevation y
  *   el cursor del perfil sigue la posición de reproducción. Si no hay datos de altitud o
  *   falla la consulta, el panel lo indica.
- * - Solo en OpenLayers: en Cesium la línea de tiempo no está disponible.
+ * - En 3D (Cesium) el recorrido se dibuja pegado al terreno y el marcador apunta en el
+ *   sentido de avance sobre él. Las distancias de un mapa en grados se miden en metros.
  *
  * Capas: en absolute y relative el selector las ordena por su posición en el
  * visualizador y activa la de "layerPosition" o, si no, la primera compatible. Una capa
  * que ya está en el visualizador se reutiliza y recupera su visibilidad al destruir el
- * control; si no existe, Timeline la crea y la retira al destruirse. Compatibilidad en
- * OpenLayers: absoluteSimple muestra u oculta WMS, WMTS, XYZ, TMS, OSM, MBTiles, MVT,
- * MBTilesVector, GeoTIFF, MapLibre, GeoPackageTile y las capas vectoriales; absolute y
- * relative filtran WMS (CQL) y las capas vectoriales con entidades en memoria (GPX, KML,
- * KMZ, GeoJSON, WFS, OGCAPIFeatures, DataIDEE, Vector) por "attributeParam". Las capas
- * incompatibles se descartan con un aviso.
+ * control; si no existe, Timeline la crea y la retira al destruirse. Compatibilidad:
+ * - absoluteSimple muestra u oculta WMS, WMTS, XYZ, TMS, OSM, MBTiles, MVT,
+ *   MBTilesVector, GeoTIFF, GeoPackageTile y las capas vectoriales; además, MapLibre en
+ *   OpenLayers y Tiles3D en Cesium.
+ * - absolute y relative filtran WMS (CQL) y las capas vectoriales con entidades en
+ *   memoria (GPX, KML, KMZ, GeoJSON, WFS, OGCAPIFeatures, DataIDEE, Vector) por
+ *   "attributeParam", en OpenLayers y en Cesium.
+ * - Las capas incompatibles se descartan con un aviso.
  *
  * Panel colapsado: con "hideLayersOnCollapsed" (por defecto, true), colapsar el panel
  * pausa la reproducción, oculta las capas que el timeline muestra (también las del
@@ -5349,9 +5733,14 @@ const typesTimeline = Object.keys(TIMELINE_MODES);
  * no se ocultan, porque el timeline no cambia su visibilidad.
  *
  * La fachada no depende del motor cartográfico: la implementación decide la
- * compatibilidad de las capas y aplica los filtros temporales. En Cesium la
- * funcionalidad temporal todavía no está disponible: el panel lo indica y los controles
- * quedan desactivados.
+ * compatibilidad de las capas, aplica los filtros temporales y dibuja el recorrido y el
+ * perfil. Si una implementación no dispone de funcionalidad temporal, el panel lo indica y
+ * los controles quedan desactivados.
+ *
+ * Cambio de implementación: con IDEE.control.ImplementationSwitcher, al pasar de 2D a 3D o
+ * al revés, el control conserva sus opciones, la velocidad, el panel colapsado, la capa
+ * seleccionada, el paso o el rango y el recorrido con su posición (ver
+ * getImplementationOptions). La reproducción se recupera en pausa.
  *
  * Cada cambio de capa, rango, paso, recorrido, posición del recorrido, reproducción o
  * velocidad lanza el evento `IDEE.evt.CHANGE` con
@@ -5496,11 +5885,27 @@ class Timeline extends Control {
     this.player_ = new TimelinePlayer(() => this.getElement()?.isConnected === true);
 
     /**
+     * Acceso a la implementación.
+     * @private
+     * @type {TimelineEngine}
+     */
+    this.engine_ = new TimelineEngine(this);
+
+    /**
      * Capas utilizadas por el control.
      * @private
      * @type {TimelineLayers}
      */
-    this.layers_ = new TimelineLayers(this);
+    this.layers_ = new TimelineLayers(this, this.engine_);
+
+    /**
+     * Estado recuperado tras un cambio de implementación (opción interna
+     * "implementationState"); se aplica al crear la vista.
+     * @private
+     * @type {Object|null}
+     */
+    this.snapshot_ = isObject(options.implementationState) ? options.implementationState : null;
+    this.layers_.setOriginalVisibility(this.snapshot_?.visibility);
 
     /**
      * Estrategia del tipo de timeline (se crea en createView).
@@ -5562,7 +5967,7 @@ class Timeline extends Control {
      * @private
      * @type {String|null}
      */
-    this.selectedKey_ = null;
+    this.selectedKey_ = this.snapshot_?.selectedKey ?? null;
 
     /**
      * Animation of the timeline
@@ -5749,11 +6154,13 @@ class Timeline extends Control {
 
       const context = {
         layers: this.layers_,
+        engine: this.engine_,
         player: this.player_,
         showNotice: (text) => this.showNotice_(text),
         hideNotice: () => this.hideNotice_(),
         fireChange: (reason) => this.fireChange_(reason),
         getPreviousKey: () => this.selectedKey_,
+        getSnapshot: () => this.snapshot_,
         pausePlayback: () => this.transport_?.pause(),
         getTrack: () => this.track_,
       };
@@ -5762,10 +6169,10 @@ class Timeline extends Control {
         player: this.player_,
         fireChange: context.fireChange,
       });
-      this.picker_ = new TimelineFeaturePicker(this, context);
-      this.track_ = new TrackController(this, this.mode_, { ...context, picker: this.picker_ });
-      this.profile_ = new TrackProfile(this, this.layers_);
       if (this.layers_.isSupported()) {
+        this.picker_ = new TimelineFeaturePicker(this, context);
+        this.track_ = new TrackController(this, this.mode_, { ...context, picker: this.picker_ });
+        this.profile_ = new TrackProfile(this, this.engine_);
         this.mode_.build();
         this.transport_.bind();
         this.profile_.bind(this.track_);
@@ -5790,6 +6197,7 @@ class Timeline extends Control {
         this.transport_.setDisabled(true);
         this.mode_.renderUnsupported();
       }
+      this.snapshot_ = null;
       success(this.getElement());
     });
   }
@@ -5822,7 +6230,8 @@ class Timeline extends Control {
 
   /**
    * Indica si la capa es compatible con la modalidad del timeline en la implementación
-   * actual (en OpenLayers, en absoluteSimple, WMS y WMTS siguen siéndolo).
+   * actual (por ejemplo, en absoluteSimple, MapLibre solo en OpenLayers y Tiles3D solo en
+   * Cesium).
    *
    * @public
    * @function
@@ -5851,15 +6260,7 @@ class Timeline extends Control {
    * @return {object} Capa o null si no se encuentra o no es compatible.
    */
   transformToLayers(layer) {
-    const newLayer = this.layers_.resolve(layer, { legacyName: true });
-    if (isNullOrEmpty(newLayer)) return null;
-    if (!this.layers_.isEligible(newLayer)) {
-      this.layers_.warnIncompatible(newLayer);
-      this.layers_.forget(newLayer);
-      return null;
-    }
-    this.layers_.prepareStep(newLayer);
-    return newLayer;
+    return this.layers_.resolveStep(layer);
   }
 
   /**
@@ -5871,9 +6272,7 @@ class Timeline extends Control {
    * @param {Boolean} visible Visibilidad.
    */
   setIntervalLayerVisible(interval, visible) {
-    if (interval?.service) {
-      this.layers_.setVisible(interval.service, visible);
-    }
+    this.layers_.setStepVisible(interval, visible);
   }
 
   /**
@@ -6040,6 +6439,53 @@ class Timeline extends Control {
    */
   getTrack() {
     return this.track_?.getState() ?? null;
+  }
+
+  /**
+   * Opciones con las que el control se recrea al cambiar de implementación
+   * (IDEE.control.ImplementationSwitcher): las de construcción con la velocidad, el panel
+   * colapsado y "hideLayersOnCollapsed" actuales, y el estado de la línea de tiempo (capa
+   * seleccionada, paso o rango, recorrido y su posición). Las capas del visualizador que
+   * el control reutiliza se guardan por su nombre; las que crea él mismo, como capas.
+   * La reproducción se recupera en pausa.
+   *
+   * @public
+   * @function
+   * @returns {Object} Opciones.
+   * @api
+   */
+  getImplementationOptions() {
+    const panel = this.getPanel();
+    const options = {
+      ...this.layers_.toReferences(this.options),
+      collapsed: isFunction(panel?.isCollapsed) ? panel.isCollapsed() : this.collapsed,
+      hideLayersOnCollapsed: this.hideLayersOnCollapsed,
+      speed: this.speed,
+      speedDate: this.speedDate,
+    };
+    delete options.implementationState;
+    if (!this.layers_.isSupported() || !this.mode_) return options;
+    return {
+      ...options,
+      implementationState: {
+        ...(isFunction(this.mode_.captureState) ? this.mode_.captureState() : {}),
+        track: this.track_?.captureState() ?? null,
+        visibility: this.layers_.captureVisibility(),
+      },
+    };
+  }
+
+  /**
+   * Capas del mapa que el control ha creado y vuelve a crear al cambiar de implementación
+   * (IDEE.control.ImplementationSwitcher), que por eso no se guardan como capas del mapa.
+   *
+   * @public
+   * @function
+   * @returns {Array<IDEE.layer.Layer>} Capas.
+   * @api
+   */
+  getImplementationLayers() {
+    return this.layers_.getOwnedLayers();
   }
 
   /**

@@ -22,7 +22,7 @@ class GPX extends GeoJSON {
    */
   constructor(parameters, options, vendorOptions) {
     super(parameters, options, vendorOptions);
-    this.gpxFormat_ = new GPXFormat({ ...options, splitTracks: true });
+    this.gpxFormat_ = new GPXFormat(options);
     this.generation_ = 0;
     this.projectionListener_ = this.setProjection_.bind(this);
   }
