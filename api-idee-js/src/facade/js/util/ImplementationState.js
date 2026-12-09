@@ -838,9 +838,11 @@ export const restoreState = (state, container) => {
       parked.controls.push(entry);
       return;
     }
-    if (map.hasControl(entry.name)) return;
     try {
-      map.addControls(new ControlClass(fromPlain(entry.options, reviveLayer)));
+      const control = new ControlClass(fromPlain(entry.options, reviveLayer));
+      const existing = map.getControls(entry.name);
+      if (existing.length > 0) map.removeControls(existing);
+      map.addControls(control);
     } catch (error) {
       parked.controls.push(entry);
     }

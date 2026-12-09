@@ -736,7 +736,9 @@ class GeoPackage extends MObject {
     const {
       visibility, opacity, minZoom, maxZoom,
     } = this.display_;
+    const hasAttribution = Object.prototype.hasOwnProperty.call(this.display_, 'attribution');
     layers.forEach((layer) => {
+      if (hasAttribution) layer.setAttribution(this.display_.attribution);
       if (!isUndefined(visibility)) layer.setVisible(visibility);
       if (!isUndefined(opacity)) layer.setOpacity(opacity);
       if (!isUndefined(minZoom)) layer.setMinZoom(minZoom);
@@ -780,6 +782,35 @@ class GeoPackage extends MObject {
     this.display_.visibility = visibility;
     this.getLayers().forEach((layer) => layer.setVisible(visibility));
     this.fire(EventType.LAYER_VISIBILITY_CHANGE, [{ visibility, layer: this }, this]);
+  }
+
+  /**
+   * Este método devuelve la atribución del paquete, que heredan sus capas.
+   *
+   * @function
+   * @public
+   * @returns {String|Object|undefined} Atribución del paquete.
+   * @api
+   */
+  getAttribution() {
+    return Object.prototype.hasOwnProperty.call(this.display_, 'attribution')
+      ? this.display_.attribution : this.commonOptions_.attribution;
+  }
+
+  /**
+   * Este método cambia la atribución de todas las capas del paquete, también de las
+   * que se creen después, y lanza el evento CHANGE_ATTRIBUTION del paquete.
+   *
+   * @function
+   * @public
+   * @param {String|Object} attribution Atribución: texto, HTML u objeto.
+   * @api
+   */
+  setAttribution(attribution) {
+    const previous = this.getAttribution();
+    this.display_.attribution = Layer.normalizeAttribution(attribution);
+    this.getLayers().forEach((layer) => layer.setAttribution(this.display_.attribution));
+    this.fire(EventType.CHANGE_ATTRIBUTION, [this.display_.attribution, previous, this]);
   }
 
   /**

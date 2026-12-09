@@ -581,9 +581,6 @@ export default class ShareMapControl extends IDEE.Control {
     }
     const layers = this.map_.getLayers().filter((layer) => {
       let res = layer.name !== '__draw__' && layer.name !== 'selectionLayer';
-      if (layer.name === 'attributions' && (layer.type === 'KML' || layer.type === 'KMZ')) {
-        res = res && false;
-      }
 
       if (layer.displayInLayerSwitcher === false && layer.isBase === false) {
         res = res && false;

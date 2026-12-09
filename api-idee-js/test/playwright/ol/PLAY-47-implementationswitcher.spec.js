@@ -4,6 +4,7 @@ import { createGeoPackage } from './fixtures/geopackage';
 import {
   GPX, ROUTE_INTERVALS, ROUTE_LAYERS, setRange, chooseValue, timelineHelpers,
 } from '../common/timeline';
+import { panelEntries } from '../common/attributions';
 
 /*
  * Control ImplementationSwitcher: cambia el mapa entre OpenLayers y Cesium en la misma
@@ -19,6 +20,7 @@ const ION = 'https://ion.switcher.test';
 const ION_ASSETS = 'https://assets.switcher.test';
 const DATAIDEE = 'https://dataidee.switcher.test';
 const GEOPACKAGE = 'https://gpkg.switcher.test/datos.gpkg';
+const ZONES = 'https://zonas.switcher.test/zonas.geojson';
 const CHANGE_TIMEOUT = 60000;
 
 test.describe.configure({ timeout: 180000 });
@@ -505,6 +507,117 @@ test.describe('IDEE.control.ImplementationSwitcher', () => {
     await page.evaluate(() => window.map.removeControls(window.map.getControls('timeline')));
     expect(await page.evaluate(() => window.map.getGPX().map((layer) => [layer.name, layer.isVisible()])
       .sort(([a], [b]) => a.localeCompare(b)))).toEqual([['ruta_guadarrama', true], ['ruta_penalara', true]]);
+    expect(errors).toEqual([]);
+  });
+
+  test('Attributions: conserva las opciones, el panel y las atribuciones manuales; la capa OSM no lo duplica', async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await routePng(page, `${TILES}/**`);
+    await page.route(ZONES, (route) => route.fulfill({
+      status: 200,
+      headers: CORS,
+      contentType: 'application/geo+json',
+      body: JSON.stringify({
+        type: 'FeatureCollection',
+        features: [{
+          type: 'Feature',
+          properties: { atribucion: 'Zona centro', url: 'https://zona.switcher.test/' },
+          geometry: { type: 'Polygon', coordinates: [[[-10, 35], [5, 35], [5, 44], [-10, 44], [-10, 35]]] },
+        }],
+      }),
+    }));
+    await page.goto(PAGE);
+    await page.evaluate(async ({ tiles, zones }) => {
+      IDEE.config.baseLayer = [];
+      if (IDEE.config.terrain) IDEE.config.terrain.default = [];
+      window.changes = [];
+      window.addEventListener('idee:implementationchange', ({ detail }) => {
+        window.map = detail.map;
+        const { scene } = detail.map.getMapImpl();
+        if (scene) {
+          scene.requestRenderMode = true;
+          scene.maximumRenderTimeChange = Infinity;
+          scene.globe.show = false;
+          scene.requestRender();
+        }
+        window.changes.push(detail);
+      });
+      window.map = IDEE.map({
+        container: 'map', layers: [], controls: [], center: [-411884, 4927603], zoom: 6,
+      });
+      window.map.addControls(new IDEE.control.ImplementationSwitcher({ collapsed: false }));
+      window.map.addLayers(new IDEE.layer.XYZ({
+        url: `${tiles}/capa/{z}/{x}/{y}.png`, name: 'capa', legend: 'capa', transparent: true, attribution: 'Atribución de la capa',
+      }));
+      const control = new IDEE.control.Attributions({
+        collapsed: false,
+        position: 'right',
+        scale: 100000000,
+        url: zones,
+        type: 'geojson',
+        layerName: 'zonas_mapa',
+        defaultAttribution: false,
+        urlAttribute: 'Final',
+        collectionsAttributions: ['Colección'],
+      });
+      window.map.addControls(control);
+      await new Promise((resolve) => {
+        const check = () => (control.getElement()?.isConnected ? resolve() : setTimeout(check, 50));
+        check();
+      });
+      window.map.addAttribution({ id: 'manual', name: 'Manual', url: 'https://manual.switcher.test/' });
+      window.map.addLayers(new IDEE.layer.OSM({ name: 'osm', url: `${tiles}/osm/{z}/{x}/{y}.png` }));
+      control.getPanel().collapse();
+    }, { tiles: TILES, zones: ZONES });
+
+    const attributionsState = async () => {
+      const state = await page.evaluate(() => {
+        const controls = window.map.getControls('attributions');
+        const control = controls[0];
+        return {
+          controls: controls.length,
+          panels: document.querySelectorAll('#m-attributions-container').length,
+          collapsed: control?.getPanel()?.isCollapsed(),
+          position: control?.position,
+          options: control ? ['scale_', 'url_', 'type_', 'layerName_', 'defaultAttribution_', 'urlAttribute']
+            .map((key) => control[key]) : null,
+          manual: window.map.getAttributions().map((entry) => entry.attribuccion ?? entry.name),
+          zoneLayers: window.map.getLayers().filter((layer) => layer.name === 'zonas_mapa').length,
+          layers: window.map.getLayers().filter((layer) => layer.displayInLayerSwitcher !== false)
+            .map((layer) => layer.name).sort(),
+        };
+      });
+      const entries = await panelEntries(page);
+      return { ...state, entries: entries.map(({ text, map }) => [text, map]).sort() };
+    };
+    const expected = {
+      controls: 1,
+      panels: 1,
+      collapsed: true,
+      position: 'right',
+      options: [100000000, ZONES, 'geojson', 'zonas_mapa', false, 'Final'],
+      manual: ['Colección', 'Manual'],
+      zoneLayers: 1,
+      layers: ['capa', 'osm'],
+      entries: [
+        ['Atribución de la capa', false],
+        ['Colección', false],
+        ['Manual Manual, Final', false],
+        ['OSM © OpenStreetMap', false],
+        ['Zona centro, Final', true],
+      ],
+    };
+    await expect.poll(attributionsState, { timeout: CHANGE_TIMEOUT }).toEqual(expected);
+
+    await switchTo(page, 1, 1);
+    expect(await page.evaluate(() => window.map.getImplementation())).toBe('cesium');
+    await expect.poll(attributionsState, { timeout: CHANGE_TIMEOUT }).toEqual(expected);
+    expect(await page.evaluate(() => window.map.getMapImpl().bottomContainer.style.display)).toBe('none');
+
+    await switchTo(page, 0, 2);
+    expect(await page.evaluate(() => window.map.getImplementation())).toBe('ol');
+    await expect.poll(attributionsState, { timeout: CHANGE_TIMEOUT }).toEqual(expected);
     expect(errors).toEqual([]);
   });
 

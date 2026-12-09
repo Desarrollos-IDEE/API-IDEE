@@ -537,9 +537,6 @@ export function getLayers(map) {
     }
 
     let res = layer.name !== '__draw__' && layer.name !== 'selectionLayer';
-    if (layer.name === 'attributions' && (layer.type === 'KML' || layer.type === 'KMZ')) {
-      res = res && false;
-    }
 
     if (layer.isBase === true) {
       res = res && false;

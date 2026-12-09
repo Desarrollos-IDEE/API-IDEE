@@ -122,7 +122,7 @@ class Control extends OLControl {
    * @export
    */
   destroy() {
-    this.facadeMap_.getMapImpl().removeControl(this);
+    this.facadeMap_?.getMapImpl().removeControl(this);
     this.facadeMap_ = null;
     this.setElement(null);
   }

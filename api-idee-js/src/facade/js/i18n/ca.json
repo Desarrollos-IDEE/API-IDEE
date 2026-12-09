@@ -66,9 +66,8 @@
   },
   "attributions": {
     "title": "Reconeixements",
-    "attribution": "atribució",
     "textHelp": {
-      "text1": "L'eina de selector de capes base permet canviar entre diferents capes base o capes de fons, configurades en un visualitzador.",
+      "text1": "El panell de reconeixements mostra les atribucions de les capes visibles al mapa, les del mateix mapa segons la zona i l'escala, i les afegides al visualitzador.",
       "text2": "Amb aquesta informació, es pot donar l'atribució a cada capa, permetent a l'usuari saber la seva font."
     }
   },

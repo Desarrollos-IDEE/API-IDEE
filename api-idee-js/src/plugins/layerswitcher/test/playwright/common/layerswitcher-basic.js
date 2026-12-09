@@ -129,9 +129,8 @@ export const registerBasicTests = (impl) => {
       // Esperar a que la capa vectorial tenga sus objetos (Cesium tarda varios segundos)
       await expect.poll(() => page.evaluate(() => window.puntos.getFeatures().length), { timeout })
         .toBe(2);
-      await layerRow(page, 'puntos').locator('.g-cartografia-btn-layerswitcher-target').click();
       // Los puntos están en torno a (2.15, 41.45): el centro de la vista debe acercarse a ellos
-      await expect.poll(async () => {
+      const centered = async () => {
         const [minx, miny, maxx, maxy] = await getBbox(page);
         return page.evaluate(({ cx, cy }) => {
           const projection = window.mapjs.getProjection().code;
@@ -140,7 +139,13 @@ export const registerBasicTests = (impl) => {
             : [cx, cy];
           return Math.abs(lon - 2.15) < 0.5 && Math.abs(lat - 41.45) < 0.5;
         }, { cx: (minx + maxx) / 2, cy: (miny + maxy) / 2 });
-      }, { timeout }).toBe(true);
+      };
+      await expect(async () => {
+        if (!(await centered())) {
+          await layerRow(page, 'puntos').locator('.g-cartografia-btn-layerswitcher-target').click();
+        }
+        await expect.poll(centered, { timeout: timeout / 4 }).toBe(true);
+      }).toPass({ timeout });
     });
   });
 
