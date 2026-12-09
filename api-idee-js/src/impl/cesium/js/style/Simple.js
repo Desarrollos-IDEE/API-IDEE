@@ -199,7 +199,12 @@ class Simple extends Style {
         cesiumFeature.point = new PointGraphics();
       }
 
-      if (!isNullOrEmpty(cesiumFeature[cesiumType])) {
+      const isBillboardIcon = type === 'point' && !isNullOrEmpty(icon)
+        && !(icon instanceof ModelGraphics);
+      const hasGraphics = !isNullOrEmpty(cesiumFeature[cesiumType])
+        || (isBillboardIcon && !isNullOrEmpty(cesiumFeature.billboard));
+
+      if (hasGraphics) {
         if (!isNullOrEmpty(label) && isMain) {
           cesiumFeature.label = label;
           if (type !== 'point') {
@@ -219,18 +224,16 @@ class Simple extends Style {
               new HeadingPitchRoll(icon.rotation, 0, 0),
             );
           } else {
-            cesiumFeature.model = undefined;
-            cesiumFeature.billboard = icon;
-            if (cesiumFeature.billboard.disableDepthTestDistance === undefined) {
-              cesiumFeature.billboard.disableDepthTestDistance = Number.POSITIVE_INFINITY;
-            }
+            this.replacePointByIcon_(cesiumFeature, icon, props.heightReference);
           }
         // eslint-disable-next-line no-underscore-dangle
         } else if (!feature.getImpl().hasPropertyIcon_) {
           cesiumFeature.billboard = undefined;
           cesiumFeature.model = undefined;
         }
-        cesiumFeature[cesiumType] = Object.assign(cesiumFeature[cesiumType], props);
+        if (!isNullOrEmpty(cesiumFeature[cesiumType])) {
+          cesiumFeature[cesiumType] = Object.assign(cesiumFeature[cesiumType], props);
+        }
         if (cesiumType === 'polygon') syncGroundOutline(cesiumFeature);
         this.placeFeature_(feature, cesiumFeature, type);
         if (isMain) {
@@ -240,6 +243,36 @@ class Simple extends Style {
         }
       }
     });
+  }
+
+  /**
+   * Sustituye el punto de una entidad por el icono del estilo. Una entidad no puede tener
+   * los dos: si el punto está pegado al terreno, Cesium lo dibuja con el mismo billboard que
+   * el icono y el PointVisualizer, que se ejecuta después, le pone su propia imagen,
+   * así que el icono no se ve.
+   * - ⚠️ Advertencia: Este método no debe ser llamado por el usuario.
+   *
+   * @function
+   * @private
+   * @param {Entity} entity Entidad de Cesium.
+   * @param {BillboardGraphics} icon Icono del estilo.
+   * @param {Number} [styleHeightReference] Referencia de altura del estilo.
+   */
+  replacePointByIcon_(entity, icon, styleHeightReference) {
+    const target = entity;
+    const graphics = icon;
+    const reference = styleHeightReference
+      ?? valueOf(target.point?.heightReference)
+      ?? valueOf(target.billboard?.heightReference);
+    if (graphics.heightReference === undefined && reference !== undefined) {
+      graphics.heightReference = reference;
+    }
+    if (graphics.disableDepthTestDistance === undefined) {
+      graphics.disableDepthTestDistance = Number.POSITIVE_INFINITY;
+    }
+    target.model = undefined;
+    target.point = undefined;
+    target.billboard = graphics;
   }
 
   /**

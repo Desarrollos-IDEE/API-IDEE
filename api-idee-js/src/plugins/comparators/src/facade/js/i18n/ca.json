@@ -13,7 +13,10 @@
     "errorScriptOrLinkUrl": "Falta incloure l'script o l'enllaç d'un plugin",
     "errorURL": "no es pot compartir perquè no té URL",
     "errorUrlMBTiles": "La capa de tipus MBTiles o MBTilesVector no té URL i no es pot compartir",
-    "errorGeneric": "La capa de tipus GenericRaster i GenericVector no es pot compartir"
+    "errorGeneric": "La capa de tipus GenericRaster i GenericVector no es pot compartir",
+    "layerSelected": "No existeix la capa per defecte indicada per a la posició",
+    "enabledControlsPlugins": "No s'ha pogut afegir un control o plugin d'enabledControlsPlugins",
+    "layerNotComparable": "No es pot comparar en 3D la capa"
   },
   "textHelp": {
     "help1": "L'extensió de comparació permet diverses opcions per comparar mapes i capes d'un visualitzador.",
@@ -79,5 +82,14 @@
   "openWindow": "Obrir nova finestra",
   "closeAll": "Tancar totes les finestres",
   "tooltipWindSync": "Comparador de capes síncron",
-  "selector": "Cap capa"
+  "selector": "Cap capa",
+  "pluginLabel": "Plugin de comparadors",
+  "lyrBottomLeftSelect": "A baix a l'esquerra",
+  "lyrBottomRightSelect": "A baix a la dreta",
+  "mapLayers": "Capes del mapa:",
+  "left": "Esquerra",
+  "top": "A dalt",
+  "bottom": "A baix",
+  "freezeHelp": "Moveu el cursor a la zona desitjada i premeu Ctrl+Shift+Enter per immobilitzar-lo",
+  "newWindowTitle": "Nova finestra"
 }

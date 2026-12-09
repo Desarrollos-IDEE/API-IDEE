@@ -912,7 +912,7 @@ class Utils {
         partPositions = part.polygon.hierarchy.getValue().positions;
       } else if (part.polyline) {
         partPositions = part.polyline.positions.getValue();
-      } else if (part.point) {
+      } else if (part.point || part.billboard || part.model) {
         partPositions = [part.position.getValue()];
       }
       return partPositions;

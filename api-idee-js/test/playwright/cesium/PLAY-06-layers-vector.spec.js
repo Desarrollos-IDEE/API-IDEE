@@ -643,10 +643,10 @@ test.describe('Capas vectoriales y 3D en Cesium', () => {
     }, FEATURES);
     const point = () => page.evaluate(() => {
       const entity = window.points.getFeatures()[0]?.getImpl().getFeature();
-      if (!entity?.point) return null;
+      if (!entity?.point && !entity?.billboard) return null;
       const time = Cesium.JulianDate.now();
       return {
-        pixelSize: entity.point.pixelSize?.getValue(time),
+        pixelSize: entity.point?.pixelSize?.getValue(time) ?? null,
         text: entity.label?.text?.getValue(time),
         labelDepth: entity.label?.disableDepthTestDistance?.getValue(time),
         labelCentered: entity.label?.verticalOrigin?.getValue(time)
@@ -677,7 +677,7 @@ test.describe('Capas vectoriales y 3D en Cesium', () => {
       label: { text: 'icono' },
     })));
     await expect.poll(point, WAIT).toEqual({
-      pixelSize: 8,
+      pixelSize: null,
       text: 'icono',
       labelDepth: Number.POSITIVE_INFINITY,
       labelCentered: false,

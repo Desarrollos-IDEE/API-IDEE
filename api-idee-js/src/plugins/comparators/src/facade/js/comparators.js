@@ -6,6 +6,7 @@ import 'assets/css/fonts';
 import ComparatorsControl from './comparatorscontrol';
 import es from './i18n/es';
 import en from './i18n/en';
+import ca from './i18n/ca';
 import { getValue } from './i18n/language';
 import { transformToStringLayers } from './utils';
 import myhelp from '../../templates/myhelp';
@@ -58,10 +59,8 @@ export default class Comparators extends IDEE.Plugin {
    * @api
    */
   static getJSONTranslations(lang) {
-    if (lang === 'en' || lang === 'es') {
-      return (lang === 'en') ? en : es;
-    }
-    return IDEE.language.getTranslation(lang).comparators;
+    const translations = { en, es, ca };
+    return translations[lang] ?? IDEE.language.getTranslation(lang).comparators;
   }
 
   /**
@@ -115,6 +114,27 @@ export default class Comparators extends IDEE.Plugin {
     this.panel.button = this.button;
 
     map.addPanels(this.panel);
+  }
+
+  /**
+   * Prepara el plugin para el cambio de implementación del ImplementationSwitcher.
+   *
+   * @public
+   * @function
+   * @returns {Boolean} Verdadero: el cambio puede continuar.
+   * @api
+   */
+  beforeImplementationChange() {
+    if (!IDEE.utils.isNullOrEmpty(this.controls) && this.controls[0]) {
+      this.controls[0].closeAll();
+    }
+    if (IDEE.utils.isArray(this.options.listLayers)) {
+      this.options.listLayers = this.options.listLayers
+        .map((layer) => (IDEE.utils.isString(layer)
+          ? layer : transformToStringLayers(layer, this.map, false)))
+        .filter((layer) => layer);
+    }
+    return true;
   }
 
   /**

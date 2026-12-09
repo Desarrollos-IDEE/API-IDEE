@@ -64,8 +64,10 @@ export default class TransparencyControl extends IDEE.impl.Control {
    * @api stable
    */
   setFreeze(value) {
-    this.freezePosition = this.transparentInteraction_.pos;
-    if (this.transparentInteraction_ !== undefined) this.transparentInteraction_.setFreeze(value);
+    if (this.transparentInteraction_ !== undefined) {
+      this.freezePosition = this.transparentInteraction_.pos;
+      this.transparentInteraction_.setFreeze(value);
+    }
   }
 
   /**
@@ -101,6 +103,19 @@ export default class TransparencyControl extends IDEE.impl.Control {
    */
   removeEffects() {
     this.olMap.removeInteraction(this.transparentInteraction_);
+  }
+
+  /**
+   * Retira el efecto de la lupa.
+   *
+   * @public
+   * @function
+   * @api stable
+   */
+  destroy() {
+    if (this.olMap && this.transparentInteraction_ !== undefined) {
+      this.removeEffects();
+    }
   }
 
   /**

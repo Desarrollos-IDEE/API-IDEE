@@ -129,6 +129,8 @@ export default class ComparatorsControl extends IDEE.Control {
     this.layersPlugin = [];
     this.listLayersString = [];
     this.saveLayers = [];
+    this.mapListeners_ = [];
+    this.layerListeners_ = [];
     this.addLayersEventsMap_();
 
     if (this.options.listLayers) {
@@ -142,7 +144,6 @@ export default class ComparatorsControl extends IDEE.Control {
         .getLayers()
         .filter((l) => l.displayInLayerSwitcher && (l.type === 'WMS' || l.type === 'WMTS'))
         .map((l) => transformToStringLayers(l, this.map_)));
-      this.addLayersEventsMap_();
       this.removeLayersEventMap_();
       this.defaultLayers_(this.layerDefault);
     }
@@ -205,6 +206,7 @@ export default class ComparatorsControl extends IDEE.Control {
     return new Promise((success, fail) => {
       const translations = {
         headertitle: getValue('tooltip'),
+        pluginLabel: getValue('pluginLabel'),
         mirrorpanelParams_tooltip: this.mirrorpanelParams.tooltip || getValue('tooltipMirrorpanel'),
         lyrcompareParams_tooltip: this.lyrcompareParams.tooltip || getValue('tooltipLyr'),
         transparencyParams_tooltip: this.transparencyParams.tooltip || getValue('tooltipTransparency'),
@@ -239,6 +241,53 @@ export default class ComparatorsControl extends IDEE.Control {
       }, 500);
       success(this.html);
     });
+  }
+
+  /**
+   * Cierra el comparador activo y restaura el mapa principal.
+   *
+   * @public
+   * @function
+   * @api
+   */
+  closeAll() {
+    if (!IDEE.utils.isNullOrEmpty(this.controls) && this.html) {
+      this.controls.forEach((c) => {
+        const controlObjet = c;
+        controlObjet.active = false;
+      });
+      this.eventActive_();
+    }
+  }
+
+  /**
+   * Registra un listener en el mapa principal para poder retirarlo al destruir el control.
+   *
+   * @private
+   * @function
+   * @param {String} eventType Tipo de evento.
+   * @param {Function} listener Función que atiende el evento.
+   */
+  listenMap_(eventType, listener) {
+    this.map_.on(eventType, listener);
+    this.mapListeners_.push([eventType, listener]);
+  }
+
+  /**
+   * Retira los listeners registrados por este control en el mapa y en sus capas.
+   *
+   * @private
+   * @function
+   */
+  removeListeners_() {
+    (this.mapListeners_ ?? []).forEach(([eventType, listener]) => {
+      this.map_.un(eventType, listener);
+    });
+    (this.layerListeners_ ?? []).forEach(([layer, listener]) => {
+      layer.un(IDEE.evt.LAYER_VISIBILITY_CHANGE, listener);
+    });
+    this.mapListeners_ = [];
+    this.layerListeners_ = [];
   }
 
   /**
@@ -317,7 +366,7 @@ export default class ComparatorsControl extends IDEE.Control {
   addLayersEventsMap_() {
     const enabledControlsPlugins = this.enabledDisplayInLayerSwitcher;
     [IDEE.evt.ADDED_WMTS, IDEE.evt.ADDED_WMS].forEach((evt) => {
-      this.map_.on(evt, (layer) => {
+      this.listenMap_(evt, (layer) => {
         if (enabledControlsPlugins === true) {
           // mirrror
           if (this.controls[0].active) {
@@ -444,30 +493,29 @@ export default class ComparatorsControl extends IDEE.Control {
     return index;
   }
 
+  /**
+   * Deshabilita en el selector del mapa principal la opción de una capa externa
+   * mientras la capa está visible.
+   *
+   * @private
+   * @function
+   * @param {IDEE.Layer} layer Capa externa.
+   */
   changeLayersEventMap_(layer) {
-    const { name } = layer;
-    // Se necesita la capa de openlayers para usar el método change
-    const ol3Load = new Promise((resolve, reject) => {
-      let keyInterval = null;
-      const handlerValue = () => {
-        if (layer.getImpl().getLayer()) {
-          clearInterval(keyInterval);
-          resolve(layer.getImpl().getLayer());
-        }
-      };
-
-      keyInterval = setInterval(handlerValue, 1000);
-    });
-    ol3Load.then((ol3Layer) => {
-      ol3Layer.on('change:visible', ({ oldValue }) => { // false activo
-        document.querySelector(`#l_${name}_external_mapLASelect`).disabled = (oldValue !== true);
-      });
-    });
+    const idName = formatearID(layer.name).replaceAll('.', '');
+    const listener = ({ visibility }) => {
+      const option = document.querySelector(`#l_${idName}_external_mapLASelect`);
+      if (option) {
+        option.disabled = visibility;
+      }
+    };
+    layer.on(IDEE.evt.LAYER_VISIBILITY_CHANGE, listener);
+    this.layerListeners_.push([layer, listener]);
   }
 
   // Eliminar las capas que se fueron añadiendo
   removeLayersEventMap_() {
-    this.map_.on(IDEE.evt.REMOVED_LAYER, (layer) => {
+    this.listenMap_(IDEE.evt.REMOVED_LAYER, (layer) => {
       if (!(layer instanceof Array)) { return; }
       layer.forEach((l) => {
         this.layersPlugin.forEach((lp) => {
@@ -571,6 +619,9 @@ export default class ComparatorsControl extends IDEE.Control {
     (this.controls ?? []).forEach((c) => {
       if (c.control) { c.control.destroy(); }
     });
+    if (this.map_) {
+      this.removeListeners_();
+    }
 
     this.order = null;
     this.options = null;
