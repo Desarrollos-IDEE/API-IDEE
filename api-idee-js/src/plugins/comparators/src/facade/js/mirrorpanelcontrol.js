@@ -124,6 +124,14 @@ export default class MirrorpanelControl extends IDEE.Control {
     };
 
     /**
+     * Cargas en curso o terminadas de los plugins de enabledControlsPlugins que no estaban
+     * en el núcleo activo.
+     * @private
+     * @type {Object<string, Promise>}
+     */
+    this.pluginLoads_ = {};
+
+    /**
     * Estilo del cursor.
     */
     this.styleCursor = new IDEE.style.Point({
@@ -548,14 +556,37 @@ export default class MirrorpanelControl extends IDEE.Control {
   }
 
   addControlsPlugins(mapLyr, p, k) {
+    const options = this.enabledControlsPlugins[k][p];
+    const mirrorMap = this.mapL[mapLyr];
     if (p === 'controls') {
-      this.mapL[mapLyr].addControls(this.enabledControlsPlugins[k][p]);
+      mirrorMap.addControls(options);
+    } else if (IDEE.plugin[p] === undefined && typeof IDEE.loadImplementation === 'function') {
+      this.loadPlugin_(p).then(() => {
+        if (this.mapL[mapLyr] === mirrorMap) {
+          this.addPluginToMap_(mirrorMap, p, options);
+        }
+      });
     } else {
-      try {
-        this.mapL[mapLyr].addPlugin(new IDEE.plugin[p](this.enabledControlsPlugins[k][p]));
-      } catch (error) {
-        IDEE.toast.error(`${getValue('exception.enabledControlsPlugins')}: ${p}`);
-      }
+      this.addPluginToMap_(mirrorMap, p, options);
+    }
+  }
+
+  loadPlugin_(p) {
+    const implementation = this.map_.getImplementation();
+    const key = `${implementation}/${p}`;
+    if (this.pluginLoads_[key] === undefined) {
+      this.pluginLoads_[key] = IDEE.loadImplementation(implementation, {
+        plugins: [p.toLowerCase()],
+      }).catch(() => undefined);
+    }
+    return this.pluginLoads_[key];
+  }
+
+  addPluginToMap_(mirrorMap, p, options) {
+    try {
+      mirrorMap.addPlugin(new IDEE.plugin[p](options));
+    } catch (error) {
+      IDEE.toast.error(`${getValue('exception.enabledControlsPlugins')}: ${p}`);
     }
   }
 
