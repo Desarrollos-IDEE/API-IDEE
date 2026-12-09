@@ -65,8 +65,9 @@ class LayerBase extends Base {
 
     /**
      * attribution: Atribución de la capa.
+     * @private
      */
-    this.attribution = userParameters.attribution;
+    this.attribution_ = LayerBase.normalizeAttribution(userParameters.attribution);
 
     /**
      * Layer type: Tipo de la capa.
@@ -197,6 +198,30 @@ class LayerBase extends Base {
         .concat(this._type)
         .concat('\' pero se ha especificado \'').concat(newType).concat('\''));
     }
+  }
+
+  /**
+   * Devuelve la atribución de la capa.
+   *
+   * @function
+   * @getter
+   * @return {String|Object|undefined} Atribución de la capa.
+   * @api
+   */
+  get attribution() {
+    return this.attribution_;
+  }
+
+  /**
+   * Sobrescribe la atribución de la capa y lanza el evento CHANGE_ATTRIBUTION.
+   *
+   * @function
+   * @setter
+   * @param {String|Object} newAttribution Nueva atribución.
+   * @api
+   */
+  set attribution(newAttribution) {
+    this.setAttribution(newAttribution);
   }
 
   /**
@@ -974,8 +999,55 @@ class LayerBase extends Base {
     return isUndefined(this.getImpl().getRenderer) ? undefined : this.getImpl().getRenderer();
   }
 
+  /**
+   * Este método devuelve la atribución de la capa.
+   *
+   * @function
+   * @public
+   * @returns {String|Object|undefined} Atribución de la capa: texto, HTML u objeto
+   * con name, url, description, contentAttributions, contentType o
+   * collectionsAttributions.
+   * @api
+   */
   getAttribution() {
-    return this.attribution;
+    return this.attribution_;
+  }
+
+  /**
+   * Este método cambia la atribución de la capa y lanza el evento CHANGE_ATTRIBUTION
+   * con la atribución nueva, la anterior y la capa.
+   *
+   * @function
+   * @public
+   * @param {String|Object} attribution Atribución de la capa: texto, HTML u objeto
+   * con name, url, description, contentAttributions, contentType o
+   * collectionsAttributions. Vacía quita la atribución.
+   * @api
+   */
+  setAttribution(attribution) {
+    const previous = this.attribution_;
+    this.attribution_ = LayerBase.normalizeAttribution(attribution);
+    if (previous !== this.attribution_) {
+      this.fire(EventType.CHANGE_ATTRIBUTION, [this.attribution_, previous, this]);
+    }
+  }
+
+  /**
+   * Este método normaliza una atribución de capa: conserva el texto, copia el objeto
+   * para no modificar el del usuario y devuelve undefined si está vacía.
+   *
+   * @function
+   * @public
+   * @param {String|Object} attribution Atribución.
+   * @returns {String|Object|undefined} Atribución normalizada.
+   * @api
+   */
+  static normalizeAttribution(attribution) {
+    if (isString(attribution)) return attribution.trim() === '' ? undefined : attribution;
+    if (isObject(attribution) && !isArray(attribution) && Object.keys(attribution).length > 0) {
+      return { ...attribution };
+    }
+    return undefined;
   }
 
   /**

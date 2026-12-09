@@ -133,32 +133,19 @@ class OSM extends LayerBase {
     this.options = options;
 
     /**
-     * OSM hasAttributtion. Verdadero cuando el control de attribuciones se carga
-     */
-    this.hasAttributtion = false;
-
-    /**
-     * OSM haveOSMLayer. Existe alguna capa que necesite el attributions.
-     */
-    this.haveOSMLayer = false;
-
-    /**
-     * OSM haveOSMLayer. Existe alguna capa que necesite el attributions.
-     */
-    this.haveOSMLayer = false;
-
-    /**
      * OSM Attribution by dafault
      */
-    if (!isObject(this.attribution)) this.attribution = {};
-    if (isUndefined(this.attribution.name)) this.attribution.name = 'OSM';
-    if (isUndefined(this.attribution.description)) this.attribution.description = '© OpenStreetMap';
-    if (isUndefined(this.attribution.url)) this.attribution.url = 'https://www.openstreetmap.org/copyright';
+    if (typeof this.attribution !== 'string' || this.attribution.trim() === '') {
+      const attribution = isObject(this.attribution) ? { ...this.attribution } : {};
+      if (isUndefined(attribution.name)) attribution.name = 'OSM';
+      if (isUndefined(attribution.description)) attribution.description = '© OpenStreetMap';
+      if (isUndefined(attribution.url)) attribution.url = 'https://www.openstreetmap.org/copyright';
+      this.attribution = attribution;
+    }
 
     /** Cuando la capa es añadida al mapa, está necesita obligatoriamente los reconocimientos */
     this.on(EventType.ADDED_TO_MAP, () => {
-      this.hasAttributtion = this.map_.hasControl(Attributions.NAME);
-      if (!this.hasAttributtion) this.map_.addControls(Attributions.NAME);
+      if (!this.map_.hasControl(Attributions.NAME)) this.map_.addControls(Attributions.NAME);
     });
   }
 
