@@ -98,6 +98,29 @@ class KML extends MObject {
   }
 
   /**
+   * Carga los objetos geográficos de la URL del cargador. La promesa se rechaza si la
+   * respuesta es un error HTTP, no es un XML válido o está vacía.
+   * - ⚠️ Advertencia: Este método no debe ser llamado por el usuario.
+   * @public
+   * @function
+   * @param {ol.proj.Projection} projection Proyección.
+   * @param {Number} scaleLabel Escala de la etiqueta.
+   * @param {Array} layers Listado de nombres de carpetas para filtrar KML.
+   * @param {boolean} removeFolderChildren Especifica si mostrar o no los hijos de las carpetas.
+   * @returns {Promise} Promesa con la obtención de los objetos geográficos.
+   */
+  loadStrict(projection, scaleLabel, layers, removeFolderChildren) {
+    return this.loadInternal_(
+      projection,
+      scaleLabel,
+      layers,
+      removeFolderChildren,
+      this.url_,
+      true,
+    );
+  }
+
+  /**
    * Este método obtiene los objetos geográficos a partir de los parámetros
    * especificados.
    * - ⚠️ Advertencia: Este método no debe ser llamado por el usuario.
@@ -224,24 +247,26 @@ class KML extends MObject {
 
           const screenOverlay = this.format_.getScreenOverlay();
 
-          const mFeatures = features.map((olFeature) => {
-            const feature = new FacadeFeature(olFeature.getId(), {
-              geometry: {
-                coordinates: olFeature.getGeometry().getCoordinates(),
-                type: olFeature.getGeometry().getType(),
-              },
-              properties: olFeature.getProperties(),
+          const mFeatures = features
+            .filter((olFeature) => typeof olFeature.getGeometry()?.getCoordinates === 'function')
+            .map((olFeature) => {
+              const feature = new FacadeFeature(olFeature.getId(), {
+                geometry: {
+                  coordinates: olFeature.getGeometry().getCoordinates(),
+                  type: olFeature.getGeometry().getType(),
+                },
+                properties: olFeature.getProperties(),
+              });
+              feature.getImpl().getFeature().setStyle(olFeature.getStyle());
+              feature.getImpl()
+                .getFeature()
+                .getGeometry()
+                .transform(
+                  lastProjection,
+                  this.map_.getProjection().code,
+                );
+              return feature;
             });
-            feature.getImpl().getFeature().setStyle(olFeature.getStyle());
-            feature.getImpl()
-              .getFeature()
-              .getGeometry()
-              .transform(
-                lastProjection,
-                this.map_.getProjection().code,
-              );
-            return feature;
-          });
 
           success({
             features: mFeatures,

@@ -7,7 +7,7 @@
     <meta http-equiv="X-UA-Compatible" content="IE=edge" />
     <meta name="idee" content="yes">
     <title>VectorsManagement Production TEST</title>
-    <link href="https://componentes-beta.idee.es/api-idee/assets/css/apiidee.ol.min.css" rel="stylesheet" />
+    <link href="http://localhost:8080/api-idee/assets/css/apiidee.ol.min.css" rel="stylesheet" />
     <link href="../dist/vectorsmanagement.ol.min.css" rel="stylesheet" />
     <style rel="stylesheet">
         html,
@@ -23,15 +23,38 @@
 
 <body>
     <div id="mapjs" class="container"></div>
-    <script type="text/javascript" src="https://componentes-beta.idee.es/api-idee/js/apiidee.ol.min.js"></script>
-    <script type="text/javascript" src="https://componentes-beta.idee.es/api-idee/js/configuration.js"></script>
+    <script type="text/javascript" src="http://localhost:8080/api-idee/js/apiidee.ol.min.js"></script>
+    <script type="text/javascript" src="http://localhost:8080/api-idee/js/configuration.js"></script>
+    <script type="text/javascript">
+        IDEE.config('implementationswitcher', (IDEE.config.implementationswitcher || []).map((implementation) => (
+            implementation.type === 'cesium' ? {
+                ...implementation,
+                plugins: {
+                    ...implementation.plugins,
+                    vectorsmanagement: {
+                        js: new URL('../dist/vectorsmanagement.cesium.min.js', window.location.href).href,
+                        css: new URL('../dist/vectorsmanagement.cesium.min.css', window.location.href).href,
+                    },
+                },
+            } : implementation)));
+    </script>
     <script type="text/javascript" src="../dist/vectorsmanagement.ol.min.js"></script>
     <script type="text/javascript">
-        const map = IDEE.map({
+        let map = IDEE.map({
             container: 'mapjs',
+            controls: ['implementationswitcher'],
         });
-        const mp = new IDEE.plugin.VectorsManagement();
+        let mp = new IDEE.plugin.VectorsManagement();
         map.addPlugin(mp);
+        window.map = map;
+        window.mp = mp;
+
+        window.addEventListener('idee:implementationchange', ({ detail }) => {
+            map = detail.map;
+            mp = map.getPlugins().find((plugin) => plugin.name === 'vectorsmanagement') || null;
+            window.map = map;
+            window.mp = mp;
+        });
     </script>
 </body>
 

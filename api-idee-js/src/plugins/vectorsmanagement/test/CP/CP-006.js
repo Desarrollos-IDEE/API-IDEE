@@ -1,9 +1,12 @@
 import VectorsManagement from 'facade/vectorsmanagement';
 
+window.IDEE.plugin.VectorsManagement = VectorsManagement;
+
 IDEE.language.setLang('es');
 
 const map = IDEE.map({
   container: 'mapjs',
+  controls: ['implementationswitcher'],
   center: [-458756.9690741142, 4682774.665868655],
   layers: ['OSM'],
   zoom: 6,
@@ -17,25 +20,28 @@ const ogc = new IDEE.layer.OGCAPIFeatures({
 
 map.addLayers([ogc]);
 
+// probar funcionalidad de edición de features
 const mp = new VectorsManagement({
-  position: 'TL',
+  position: 'left',
   tooltip: 'Gestionar mis vectores',
-  // isDraggable => falta implementar
-  // useProxy => falta implementar
   collapsed: false,
-  collapsible: false,
   // Herramientas
-  // selection: false,
+  selection: true,
   // addlayer: false,
   // creation: false,
-  // edition: false,
+  edition: true,
   // style: false,
   // analysis: false,
   // download: false,
-  // help: false,
-  isDraggable: true,
+  // snapping: false,
+  // turf: false,
+  help: true,
 });
 
 map.addPlugin(mp);
 
 window.map = map;
+
+window.addEventListener('idee:implementationchange', ({ detail }) => {
+  window.map = detail.map;
+});

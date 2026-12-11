@@ -54,6 +54,46 @@
                                 "tooltip"</label>
                             <input type="text" name="tooltip" id="inputTooltip" list="tooltipSug" value="">
                         </div>
+                        <div>
+                            <label for="selectUnits" title="Unidades de la escala. Por defecto: metric">Unidades
+                                "vendorOptions.units"</label>
+                            <select name="units" id="selectUnits">
+                                <option value="" selected="selected"></option>
+                                <option value="metric">metric</option>
+                                <option value="imperial">imperial</option>
+                                <option value="nautical">nautical</option>
+                                <option value="us">us</option>
+                                <option value="degrees">degrees</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="inputMinWidth" title="Anchura mínima en píxeles. Por defecto: 64">Ancho mínimo
+                                "vendorOptions.minWidth"</label>
+                            <input type="number" name="minWidth" id="inputMinWidth" value="">
+                        </div>
+                        <div>
+                            <label for="selectBar" title="Barra por tramos en lugar de línea. Por defecto: false">Barra
+                                "vendorOptions.bar"</label>
+                            <select name="bar" id="selectBar">
+                                <option value="" selected="selected"></option>
+                                <option value="true">true</option>
+                                <option value="false">false</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="inputSteps" title="Número de tramos de la barra. Por defecto: 4">Tramos
+                                "vendorOptions.steps"</label>
+                            <input type="number" name="steps" id="inputSteps" value="">
+                        </div>
+                        <div>
+                            <label for="selectText" title="Escala numérica sobre la barra. Por defecto: false">Texto
+                                "vendorOptions.text"</label>
+                            <select name="text" id="selectText">
+                                <option value="" selected="selected"></option>
+                                <option value="true">true</option>
+                                <option value="false">false</option>
+                            </select>
+                        </div>
                     </div>
                     <div class="m-test-buttons">
                         <button name="eliminar control" class="m-test-button" id="removeButton">Eliminar
@@ -73,13 +113,18 @@
                         <script type="text/javascript">
                             const urlParams = new URLSearchParams(window.location.search);
                             IDEE.language.setLang(urlParams.get('language') || 'es');
-                            const map = IDEE.map({
+                            let map = IDEE.map({
                                 container: 'mapjs',
-                                controls: ['scale'],
+                                controls: ['scale', 'implementationswitcher'],
                                 zoom: 5,
                                 maxZoom: 20,
                                 minZoom: 4,
                                 center: [-467062.8225, 4683459.6216],
+                            });
+                            window.map = map;
+                            window.addEventListener('idee:implementationchange', ({ detail }) => {
+                                map = detail.map;
+                                window.map = map;
                             });
 
                             const layerinicial = new IDEE.layer.WMS({
@@ -96,22 +141,25 @@
                                 tiled: false
                             }, {});
 
-                            const ScaleLine = IDEE.control.ScaleLine;
-
                             const create = (options) => {
-                                if (!map.hasControl(ScaleLine.NAME)) {
-                                    map.addControls(new ScaleLine(options));
+                                if (!map.hasControl(IDEE.control.ScaleLine.NAME)) {
+                                    map.addControls(new IDEE.control.ScaleLine(options));
                                 }
                             };
 
                             const remove = () => {
-                                const ctrls = map.getControls(ScaleLine.NAME);
+                                const ctrls = map.getControls(IDEE.control.ScaleLine.NAME);
                                 if (ctrls.length === 1) map.removeControls(ctrls);
                             };
 
                             const selectPosition = document.getElementById('selectPosicion');
                             const inputTooltip = document.getElementById('inputTooltip');
                             const inputOrder = document.getElementById('inputOrder');
+                            const selectUnits = document.getElementById('selectUnits');
+                            const inputMinWidth = document.getElementById('inputMinWidth');
+                            const selectBar = document.getElementById('selectBar');
+                            const inputSteps = document.getElementById('inputSteps');
+                            const selectText = document.getElementById('selectText');
 
                             const recreate = () => {
                                 remove();
@@ -123,6 +171,18 @@
                                 if (inputTooltip.value !== '') options.tooltip = inputTooltip.value;
 
                                 if (inputOrder.value !== undefined) options.order = Number(inputOrder.value);
+
+                                const vendorOptions = {};
+                                const units = selectUnits.options[selectUnits.selectedIndex].value;
+                                if (units !== '') vendorOptions.units = units;
+                                if (inputMinWidth.value !== '') vendorOptions.minWidth = Number(inputMinWidth.value);
+                                const bar = selectBar.options[selectBar.selectedIndex].value;
+                                if (bar !== '') vendorOptions.bar = (bar === 'true');
+                                if (inputSteps.value !== '') vendorOptions.steps = Number(inputSteps.value);
+                                const text = selectText.options[selectText.selectedIndex].value;
+                                if (text !== '') vendorOptions.text = (text === 'true');
+                                options.vendorOptions = vendorOptions;
+
                                 create(options);
                             };
 
@@ -130,6 +190,11 @@
                                 selectPosition,
                                 inputTooltip,
                                 inputOrder,
+                                selectUnits,
+                                inputMinWidth,
+                                selectBar,
+                                inputSteps,
+                                selectText,
                             ].forEach((ctrl) => {
                                 ctrl.addEventListener('change', recreate);
                             });

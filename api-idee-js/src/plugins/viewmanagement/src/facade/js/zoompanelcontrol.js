@@ -21,7 +21,7 @@ class ZoomPanelControl extends IDEE.Control {
     }
     const impl = new ZoomPanelImpl();
     super(ZoomPanelControl.NAME, impl);
-    this.facadeMap_ = map;
+    impl.facadeMap = map;
   }
 
   /**
@@ -53,7 +53,7 @@ class ZoomPanelControl extends IDEE.Control {
         setTimeout(() => {
           evt.target.classList.remove('activated');
         }, 1000);
-        this.facadeMap_.setZoom(this.facadeMap_.getZoom() + 1);
+        this.getImpl().zoomIn();
       });
 
       zoomOutBtn.addEventListener('click', (evt) => {
@@ -61,7 +61,7 @@ class ZoomPanelControl extends IDEE.Control {
         setTimeout(() => {
           evt.target.classList.remove('activated');
         }, 1000);
-        this.facadeMap_.setZoom(this.facadeMap_.getZoom() - 1);
+        this.getImpl().zoomOut();
       });
     }
   }
@@ -80,6 +80,17 @@ class ZoomPanelControl extends IDEE.Control {
     if (panel) {
       document.querySelector('#div-contenedor-viewmanagement').removeChild(panel);
     }
+  }
+
+  /**
+   * Este método destruye el control y libera los recursos de su implementación.
+   *
+   * @public
+   * @function
+   * @api
+   */
+  destroy() {
+    this.getImpl().destroy();
   }
 
   /**

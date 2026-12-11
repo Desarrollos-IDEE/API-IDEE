@@ -105,6 +105,15 @@ function fun(IDEE_) {
   IDEE.config('STATIC_RESOURCES_URL', 'https://componentes.idee.es/estaticos');
 
   /**
+   * URL del JSON de capas precargadas
+   * @const
+   * @type {string}
+   * @public
+   * @api stable
+   */
+  IDEE.config('LIST_PRECHARGED_URL', 'https://componentes.idee.es/estaticos/Datos/json/precharged_layerswitcher_cnig.json');
+
+  /**
    * The path to the API IDEE theme
    * @const
    * @type {string}
@@ -302,12 +311,41 @@ function fun(IDEE_) {
   IDEE.config('DPI', 72);
 
   /**
+   * Tamaño máximo, en MB, de los ficheros que se cargan en el mapa (arrastrar y soltar,
+   * LayerSwitcher > Subir fichero). Es el único lugar donde se define este límite.
+   *
+   * @public
+   * @type {Number}
+   */
+  IDEE.config('MAX_FILE_SIZE_MB', 20);
+
+  /**
+   * URL de la rejilla de ondulación del geoide (GeoTIFF de una banda en grados, como la
+   * rejilla EGM08-REDNAP del IGN en formato PROJ, es_ign_egm08-rednap.tif). La usan las
+   * capas vectoriales con elevation: { heightSystem: 'geoid' } en 3D. Vacía por defecto:
+   * sin rejilla, las alturas se dejan sobre el elipsoide.
+   *
+   * @public
+   * @type {String}
+   */
+  IDEE.config('GEOID_GRID_URL', '');
+
+  /**
    * MAP Viewer - DPI OGC (Dots per inch for OGC services)
    *
    * @private
    * @type {Number}
    */
   IDEE.config('DPI_OGC', 90.714285714);
+
+  /**
+   * MAP Viewer - Renderizado WebGL por defecto de las capas compatibles.
+   * Cada capa puede sobrescribirlo con la opción 'renderer' ('canvas' | 'webgl').
+   *
+   * @private
+   * @type {Boolean}
+   */
+  IDEE.config('WEBGL', false);
 
   /**
    * Mueve el mapa cuando se hace clic sobre un objeto
@@ -406,6 +444,59 @@ function fun(IDEE_) {
     contact: '',
     url: 'https://www.idee.es',
   });
+
+  // eslint-disable-next-line no-param-reassign
+  IDEE_.config.token = {
+    'cnig': {
+      'color': {
+        'primary': '#71a7d3',
+        'links': '#1470db',
+        'primary_dark': '#1d5a9e',
+        'success': '#49d793',
+        'danger': '#e65244',
+        'warning': '#fc8802',
+        'neutral_05': '#f8f9fa',
+        'neutral_10': '#f1f3f5',
+        'neutral_20': '#e9ecef',
+        'neutral_30': '#dee2e6',
+        'neutral_40': '#ced4da',
+        'neutral_50': '#adb5bd',
+        'neutral_60': '#868e96',
+        'neutral_70': '#495057',
+        'neutral_80': '#343a40',
+        'neutral_90': '#212529',
+        'white': '#ffffff',
+        'black': '#000000',
+      },
+      'typography': {
+        'fontFamily': "'Roboto', sans-serif",
+        'fontSize': {
+          'caption': '12px',
+          'body_s': '14px',
+          'body_m': '16px',
+          'body_l': '18px',
+          'heading_m': '24px',
+          'heading_l': '32px',
+        },
+        'fontWeight': {
+          'regular': 400,
+          'bold': 700,
+        },
+        'lineHeight': {
+        },
+        'letterSpacing': {
+        },
+      },
+      'shape': {
+        'border': '',
+        'borderRadius': '',
+        'boxShadow': '',
+      },
+    },
+  };
+
+  // eslint-disable-next-line no-param-reassign
+  IDEE_.config.activeTOKEN = 'cnig';
 }
 
 fun(window.IDEE);

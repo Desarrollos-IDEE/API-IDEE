@@ -2422,7 +2422,7 @@ export const getURLGeoTIFF = (parameter) => {
  * @function
  * @param {string|Mx.parameters.GeoTIFF} parameter Parámetro para obtener la
  * URL del servicio de la capa GeoTIFF.
- * @returns {string} URL del servicio.
+ * @returns {string|Blob|null} URL http(s)/blob:, instancia Blob o null.
  * @throws {IDEE.exception} Si el parámetro no es de un tipo soportado.
  * @api
  */
@@ -2431,7 +2431,14 @@ export const getBlobGeoTIFF = (parameter) => {
   if (isString(parameter)) {
     blob = null;
   } else if (isObject(parameter) && !isNullOrEmpty(parameter.blob)) {
-    blob = parameter.blob.trim();
+    const value = parameter.blob;
+    if (typeof Blob !== 'undefined' && value instanceof Blob) {
+      blob = value;
+    } else if (isString(value)) {
+      blob = value.trim();
+    } else {
+      Exception(getValue('exception').no_param);
+    }
   } else if (!isObject(parameter)) {
     Exception(`El parámetro no es de un tipo soportado: ${typeof parameter}`);
   }
@@ -2613,8 +2620,8 @@ export const getNormalizeGeoTIFF = (parameter) => {
   let params;
   if (isString(parameter)) {
     params = parameter.split('*');
-    if (params.length >= 8) {
-      const value = params[7];
+    if (params.length >= 9) {
+      const value = params[8];
       normalizeParam = isNullOrEmpty(value) ? undefined : value;
     }
   } else if (isObject(parameter) && !isNullOrEmpty(parameter.normalize)) {
@@ -2622,7 +2629,44 @@ export const getNormalizeGeoTIFF = (parameter) => {
   } else if (!isObject(parameter)) {
     Exception(`El parámetro no es de un tipo soportado: ${typeof parameter}`);
   }
+  if (isString(parameter) && !isNullOrEmpty(normalizeParam)) {
+    normalizeParam = /^1|(true)$/i.test(normalizeParam);
+  }
   return normalizeParam;
+};
+
+/**
+ * Analiza el parámetro para obtener el "extract" de la capa GeoTIFF.
+ * - ⚠️ Advertencia: Este método no debe ser llamado por el usuario.
+ *
+ * @public
+ * @function
+ * @param {string|Mx.parameters.GeoTIFF} parameter Parámetro para obtener
+ * el "extract" de la capa GeoTIFF.
+ * @returns {Boolean|undefined} Valor del extract.
+ * @throws {IDEE.exception} Si el parámetro no es de un tipo soportado.
+ * @api
+ */
+export const getExtractGeoTIFF = (parameter) => {
+  let extract;
+  let params;
+  if (isString(parameter)) {
+    params = parameter.split('*');
+    if (params.length >= 10) {
+      const value = params[9];
+      extract = isNullOrEmpty(value) ? undefined : value;
+    }
+  } else if (isObject(parameter) && !isNullOrEmpty(parameter.extract)) {
+    extract = parameter.extract;
+  } else if (!isObject(parameter)) {
+    Exception(`El parámetro no es de un tipo soportado: ${typeof parameter}`);
+  }
+  if (!isNullOrEmpty(extract)) {
+    extract = /^1|(true)$/i.test(extract);
+  } else {
+    extract = undefined;
+  }
+  return extract;
 };
 
 /**
@@ -2985,6 +3029,9 @@ export const getUseCapabilitiesWMTS = (parameter) => {
 /**
  * Analiza los parámetros especificados por el usuario para la capa GeoTIFF.
  *
+ * Cadena REST (separador *): GeoTIFF, legend, url, name, transparent, projection,
+ * displayInLayerSwitcher, visibility, normalize, extract.
+ *
  * @param {string|Mx.parameters.GeoTIFF} userParameters Parámetros para la capa GeoTIFF.
  * @returns {Mx.parameters.GeoTIFF|Array<Mx.parameters.GeoTIFF>} Parámetros de la capa GeoTIFF.
  * @public
@@ -3037,6 +3084,9 @@ export const geotiff = (userParameters) => {
 
     // get normalize
     layerObj.normalize = getNormalizeGeoTIFF(userParam);
+
+    // gets the extract
+    layerObj.extract = getExtractGeoTIFF(userParam);
 
     layerObj.isBase = (layerObj.transparent === undefined)
       ? userParam.isBase
@@ -3277,6 +3327,9 @@ export const xyz = (userParamer) => {
     // gets the legend
     layerObj.legend = getExtraParameter(userParam, layerObj.name, 3, 'legend') || layerObj.name;
 
+    // gets the extract
+    layerObj.extract = getExtraParameter(userParam, undefined, 4, 'extract');
+
     return layerObj;
   });
 
@@ -3386,6 +3439,9 @@ export const tms = (userParamer) => {
 
     // gets tileSize
     layerObj.tileSize = getExtraParameter(userParam, undefined, 6, 'tileSize');
+
+    // TMS: extract solo si viene en parámetros; por defecto false
+    layerObj.extract = getExtraParameter(userParam, undefined, 7, 'extract');
 
     return layerObj;
   });
@@ -3800,6 +3856,38 @@ export const getTileSizeMBTiles = (parameter) => {
     Exception(`El parámetro no es de un tipo soportado: ${typeof parameter}`);
   }
   return tileSize;
+};
+
+/**
+ * Analiza los parámetros de una capa GeoPackage.
+ * Formato REST posicional: GeoPackage*leyenda*url*nombre*loadStrategy, en el mismo orden
+ * que MBTiles; los valores vacíos se omiten. Las opciones por tabla solo se pueden indicar
+ * con el formato con nombre (GeoPackage*url=...;name=...;options=...), que, igual que los
+ * objetos de configuración, se devuelve sin cambios.
+ *
+ * @param {string|Object|Array<string|Object>} userParameters Parámetros de la capa.
+ * @returns {Object|Array<Object>} Parámetros de la capa GeoPackage.
+ * @public
+ * @function
+ * @api
+ * @throws {IDEE.exception} Si el parámetro no es especificado.
+ */
+export const geopackage = (userParameters) => {
+  if (isNullOrEmpty(userParameters)) {
+    Exception(getValue('exception').no_param);
+  }
+  const parse = (userParam) => {
+    if (!isString(userParam)) return userParam;
+    const params = userParam.split('*').slice(1);
+    if (/^\w+=/.test(params.join('*'))) return userParam;
+    const layerObj = { type: LayerType.GeoPackage };
+    ['legend', 'url', 'name', 'loadStrategy'].forEach((key, index) => {
+      const value = isString(params[index]) ? params[index].trim() : '';
+      if (value !== '') layerObj[key] = value;
+    });
+    return layerObj;
+  };
+  return isArray(userParameters) ? userParameters.map(parse) : parse(userParameters);
 };
 
 /**
@@ -4663,6 +4751,39 @@ const generic = (userParameters, type) => {
   };
 };
 
+/**
+ * Genera la cadena REST posicional que interpreta "generic" para una capa genérica
+ * creada a partir de otra cadena REST.
+ * - ⚠️ Advertencia: Este método no debe ser llamado por el usuario.
+ *
+ * @public
+ * @function
+ * @param {IDEE.layer.GenericRaster|IDEE.layer.GenericVector} layer Capa genérica.
+ * @param {String} restLayer Cadena REST con la que se creó la capa.
+ * @returns {String} Cadena REST de la capa.
+ */
+export const genericRestLayer = (layer, restLayer) => {
+  const text = (value) => (isNullOrEmpty(value) ? '' : String(value).replace(/[*,]/g, ''));
+  const zoomLevel = (value) => (Number.isFinite(value) ? value : '');
+  let visibility = '';
+  try {
+    visibility = layer.isVisible();
+  } catch (error) {
+    visibility = '';
+  }
+  return [
+    layer.type,
+    restLayer.split('*')[1],
+    text(layer.name),
+    text(layer.legend),
+    !layer.isBase,
+    zoomLevel(layer.minZoom),
+    zoomLevel(layer.maxZoom),
+    layer.displayInLayerSwitcher !== false,
+    visibility,
+  ].join('*');
+};
+
 const genericvector = (userParameters) => {
   return generic(userParameters, 'GenericVector');
 };
@@ -4721,8 +4842,8 @@ export const getLegendTiles3D = (parameter) => {
  * @public
  * @function
  * @param {string|Mx.parameters.Tiles3D} parameter Parámetro para obtener la
- * URL del servicio de la capa Tiles3D.
- * @returns {string} URL del servicio.
+ * URL del servicio de la capa Tiles3D. La URL es opcional si se indica ionAssetId.
+ * @returns {string|undefined} URL del servicio.
  * @throws {IDEE.exception} Si el parámetro no es de un tipo soportado.
  * @api
  */
@@ -4864,11 +4985,13 @@ export const tiles3d = (userParameters) => {
     const name = getNameTiles3D(userParam);
     const visibility = getVisibilityTiles3D(userParam);
     const displayInLayerSwitcher = getDisplayInLayerSwitcherTiles3D(userParam);
+    const ionAssetId = isObject(userParam) ? userParam.ionAssetId : undefined;
 
     return {
       type,
       legend,
       url,
+      ionAssetId,
       name,
       visibility,
       displayInLayerSwitcher,
@@ -5305,6 +5428,7 @@ const parameterFunction = {
   xyz,
   tms,
   mbtiles,
+  geopackage,
   mbtilesvector,
   ogcapifeatures,
   dataidee,

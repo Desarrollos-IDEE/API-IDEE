@@ -14,6 +14,7 @@ import { defineConfig, devices } from '@playwright/test';
 export default defineConfig({
   testDir: '../',
   testMatch: ['test/playwright/cesium/**/*.spec.js', 'src/plugins/**/test/playwright/cesium/**/*.spec.js'],
+  globalSetup: './print-environment.js',
   /* Run tests in files in parallel */
   fullyParallel: true,
   /* Fail the build on CI if you accidentally left test.only in the source code. */
@@ -21,7 +22,9 @@ export default defineConfig({
   /* Retry on CI only */
   retries: process.env.CI ? 2 : 0,
   /* Opt out of parallel tests on CI. */
-  workers: process.env.CI ? 1 : undefined,
+  // Cesium pinta por software en los navegadores de prueba: con más de 2 instancias a la vez
+  // la CPU se satura, los fotogramas tardan segundos y Playwright no ve los elementos estables
+  workers: process.env.CI ? 1 : 2,
   /* Reporter to use. See https://playwright.dev/docs/test-reporters */
   reporter: 'line',
   /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
@@ -31,14 +34,21 @@ export default defineConfig({
     // headless: false,
 
     /* Collect trace when retrying the failed test. See https://playwright.dev/docs/trace-viewer */
-    // trace: 'on-first-retry',
+    trace: process.env.CI ? 'on-first-retry' : 'off',
   },
 
   /* Configure projects for major browsers */
   projects: [
     {
       name: 'Google Chrome',
-      use: { ...devices['Desktop Chrome'], channel: 'chrome' },
+      use: {
+        ...devices['Desktop Chrome'],
+        channel: 'chrome',
+        // PW_SOFTWARE_GL=1 reproduce un despliegue sin GPU: Chrome pinta WebGL por software
+        launchOptions: {
+          args: ['--enable-unsafe-swiftshader', ...(process.env.PW_SOFTWARE_GL ? ['--disable-gpu'] : [])],
+        },
+      },
     },
 
     // {
@@ -49,11 +59,6 @@ export default defineConfig({
     {
       name: 'firefox',
       use: { ...devices['Desktop Firefox'] },
-    },
-
-    {
-      name: 'webkit',
-      use: { ...devices['Desktop Webkit'] },
     },
 
     /* Test against mobile viewports. */

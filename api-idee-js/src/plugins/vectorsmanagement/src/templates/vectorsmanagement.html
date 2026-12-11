@@ -1,26 +1,27 @@
 <div id="plugin-panel-content-vectorsmanagement" class="m-plugin-panel-content" aria-label="Plugin vectorsmanagement" role="menuitem">
     <section tabindex="0" class="m-vectorsmanagement-selection-layer">
         <!-- Selección de capa -->
-        <div id="m-vectorsmanagement-layer-selector" class="vectorsmanagement-icon-selector-arrow-up">
+        <div id="m-vectorsmanagement-layer-selector" class="vectorsmanagement-icon-selector-arrow-down">
             <span id="m-vectorsmanagement-layer-selected">{{translations.selectLayerDefault}}...</span>
-            <div id="m-vectorsmanagement-layer-selector-options">
+            <div id="m-vectorsmanagement-layer-selector-options" class="closed">
               {{#each layer}}
-                  <span value="{{value}}">{{text}}</span>
+                  <span data-value="{{value}}">{{text}}</span>
               {{/each}}
             </div>
         </div>
         {{#if addlayer}}
-        <button tabindex="0" id="layerdrawing" title="{{translations.creationLayer}}" class="vectorsmanagement-icon-layers"></button>
+        <button tabindex="0" id="layerdrawing" title="{{translations.addlayer}}" class="vectorsmanagement-icon-layers"></button>
         {{/if}}
         {{#if help}}
         <button tabindex="0" id="m-vectorsmanagement-help" title="{{translations.help}}" class="vectorsmanagement-icon-ayuda"></button>
         {{/if}}
     </section>
+
     <!-- Contenedor de controles -->
     <section id="m-vectorsmanagement-previews" class="m-vectorsmanagement-previews closed">
         <div class="m-vectorsmanagement-toolsContent">
             {{#if selection}}
-            <button tabindex="0" id="m-vectorsmanagement-selection" title="{{translations.selection}}" class="vectorsmanagement-icon-seleccionar"></button>
+            <button tabindex="0" id="m-vectorsmanagement-selection" title="{{translations.selection}}" class="vectorsmanagement-icon-seleccionar g-cartografia-seleccionar"></button>
             {{/if}}
             {{#if creation}}
              <button tabindex="0" id="m-vectorsmanagement-creation" title="{{translations.creation}}" class="vectorsmanagement-icon-mas"></button>
@@ -33,6 +34,9 @@
              {{/if}}
              {{#if analysis}}
              <button tabindex="0" id="m-vectorsmanagement-analysis" title="{{translations.analysis}}" class="vectorsmanagement-icon-analisis"></button>
+             {{/if}}
+             {{#if turf}}
+             <button tabindex="0" id="m-vectorsmanagement-turf" title="{{translations.turf}}" class="vectorsmanagement-icon-scissors"></button>
              {{/if}}
              {{#if download}}
              <button tabindex="0" id="m-vectorsmanagement-download" title="{{translations.download}}" class="vectorsmanagement-icon-descargar"></button>

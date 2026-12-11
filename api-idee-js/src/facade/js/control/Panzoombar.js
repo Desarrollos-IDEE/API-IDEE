@@ -1,7 +1,9 @@
 /**
  * @module IDEE/control/Panzoombar
  */
+import 'assets/css/controls/panzoombar';
 import myhelp from 'templates/panzoombarhelp';
+import templateCesium from 'templates/panzoombarCesium';
 import PanzoombarImpl from 'impl/control/Panzoombar';
 import FacadeControl from './Control';
 import { isUndefined, isNullOrEmpty, isObject } from '../util/Utils';
@@ -9,6 +11,7 @@ import Exception from '../exception/exception';
 import { compileSync as compileTemplate } from '../util/Template';
 import { getValue } from '../i18n/language';
 import * as Position from '../ui/position';
+import * as MapImplType from '../../../impl/common/mapImplType';
 
 /**
  * @typedef {Object} module:IDEE/control/Panzoombar~Options
@@ -68,6 +71,11 @@ class Panzoombar extends FacadeControl {
    * @api
    */
   createView(map) {
+    if (map.getImplementation() === MapImplType.Cesium) {
+      // Asigna al elemento de Fachada
+      this.element = compileTemplate(templateCesium);
+      return this.element;
+    }
     // Obtiene el DOM de OL
     const element = this.getImpl().getElement();
     // Asigna al elemento de Fachada

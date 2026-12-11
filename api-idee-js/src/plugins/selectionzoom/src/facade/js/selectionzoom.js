@@ -10,7 +10,7 @@ import myhelp from '../../templates/myhelp';
 import es from './i18n/es';
 import en from './i18n/en';
 
-const DEFAULT_LAYER_OPTIONS = [
+const DEFAULT_VIEWS = [
   {
     id: 'peninsula',
     title: 'Peninsula',
@@ -64,13 +64,6 @@ export default class SelectionZoom extends IDEE.Plugin {
     });
 
     /**
-     * Plugin name
-     * @public
-     * @type {String}
-     */
-    this.name = 'selectionzoom';
-
-    /**
      * Plugin parameters
      * @public
      * @type {object}
@@ -93,71 +86,14 @@ export default class SelectionZoom extends IDEE.Plugin {
     this.metadata_ = api.metadata;
 
     /**
-     * Array of objects. Each one has the configuration of a layer
+     * Predefined views. Each one is an object with id, title, preview and bbox or
+     * center + zoom. It is passed to the control without changes: the control normalizes
+     * and validates it.
      * @public
-     * @type {Array<Object>}
-     * @default DEFAULT_LAYER_OPTIONS
+     * @type {Array<Object>|String}
+     * @default DEFAULT_VIEWS
      */
-    this.layerOpts = options.options || DEFAULT_LAYER_OPTIONS;
-
-    /**
-     * IDs of each options layer
-     * @public
-     * @type {String}
-     */
-    this.ids = this.layerOpts.map((l) => l.id).toString();
-
-    /**
-     * Titles of each options layer
-     * @public
-     * @type {String}
-     */
-    this.titles = this.layerOpts.map((l) => l.title).toString();
-
-    /**
-     * Previews of each options layer
-     * @public
-     * @type {String}
-     */
-    this.previews = this.layerOpts.map((l) => l.preview).toString();
-
-    /**
-     * Bboxs of each options layer
-     * @public
-     * @type {Array}
-     */
-    this.bboxs = [];
-
-    /**
-     * Zooms of each options layer
-     * @public
-     * @type {String}
-     */
-    this.zooms = [];
-
-    /**
-     * Centers of each options layer
-     * @public
-     * @type {Array}
-     */
-    this.centers = [];
-
-    this.layerOpts.forEach((l, i) => {
-      if ('bbox' in l) {
-        this.bboxs[i] = l.bbox;
-        this.zooms[i] = '';
-        this.centers[i] = '';
-      } else if ('zoom' in l && 'center' in l) {
-        this.bboxs[i] = '';
-        this.zooms[i] = l.zoom;
-        this.centers[i] = l.center;
-      } else {
-        this.bboxs[i] = '';
-        this.zooms[i] = '';
-        this.centers[i] = '';
-      }
-    });
-    this.zooms = this.zooms.toString();
+    this.views = options.options || DEFAULT_VIEWS;
   }
 
   /**
@@ -205,16 +141,7 @@ export default class SelectionZoom extends IDEE.Plugin {
       order: this.order,
     });
 
-    this.controls.push(new SelectionZoomControl(
-      this.map,
-      this.ids,
-      this.titles,
-      this.previews,
-      this.bboxs,
-      this.zooms,
-      this.centers,
-      this.order,
-    ));
+    this.controls.push(new SelectionZoomControl(this.views, this.order));
 
     this.controls[0].on(IDEE.evt.ADDED_TO_MAP, () => {
       this.fire(IDEE.evt.ADDED_TO_MAP);
@@ -236,7 +163,7 @@ export default class SelectionZoom extends IDEE.Plugin {
    * @api
    */
   getAPIRest() {
-    return `${this.name}=${this.position}*${this.collapsed}*${this.order}*${this.tooltip}*${this.layerOpts}`;
+    return `${this.name}=${IDEE.utils.serializeUrlParams(this.options)}`;
   }
 
   /**
@@ -248,39 +175,6 @@ export default class SelectionZoom extends IDEE.Plugin {
    */
   getAPIRestBase64() {
     return `${this.name}=base64=${IDEE.utils.encodeBase64(this.options)}`;
-  }
-
-  /**
-   * Turns layerOpts parameter into piece of REST url.
-   * @public
-   * @function
-   * @api
-   */
-  turnLayerOptsIntoUrl() {
-    let ids = '';
-    let titles = '';
-    let previews = '';
-    let bboxs = '';
-    let zooms = '';
-
-    this.layerOpts.forEach((l) => {
-      const backLayerIndex = this.layerOpts.indexOf(l);
-      if (backLayerIndex !== 0) {
-        ids += ',';
-        titles += ',';
-        previews += ',';
-        bboxs += ',';
-        zooms += ',';
-      }
-
-      ids += l.ids;
-      titles += l.titles;
-      previews += l.previews;
-      bboxs += l.zooms;
-      zooms += l.zooms;
-    });
-
-    return `${ids}s*${titles}*${previews}*${bboxs}*${zooms}`;
   }
 
   /**

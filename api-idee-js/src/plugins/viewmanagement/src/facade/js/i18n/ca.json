@@ -5,7 +5,21 @@
         "impl_viewhistory": "La implementació usada no pot crear controls ViewHistoryControl.",
         "impl_zoompanel": "La implementació usada no pot crear controls ZoomPanelControl.",
         "impl_predefinedzoom": "La implementació usada no pot crear controls PredefinedZoomControl.",
-        "no_controls": "El plugin ViewManagement necessita activar com a mínim un control."
+        "no_controls": "El plugin ViewManagement necessita activar com a mínim un control.",
+        "invalid_options_title": "Zoom predefinit no vàlid",
+        "option": "Vista",
+        "invalid_options": "predefinedZoom ha de ser true, false o una llista de vistes.",
+        "no_views": "predefinedZoom no conté cap vista vàlida; el zoom predefinit no es mostra.",
+        "invalid_option": "La vista ha de ser un objecte.",
+        "mixed_modes": "bbox no pot coexistir amb center ni amb zoom.",
+        "center_without_zoom": "center requereix zoom.",
+        "zoom_without_center": "zoom requereix center.",
+        "invalid_center": "center ha de contenir dues o tres coordenades numèriques vàlides.",
+        "invalid_bbox": "bbox ha de contenir quatre coordenades numèriques vàlides [minX, minY, maxX, maxY], amb els mínims més petits que els màxims.",
+        "invalid_zoom": "zoom ha de ser un nombre més gran o igual que 0.",
+        "no_spatial": "La configuració espacial no hi és o no és vàlida: indiqueu bbox, o center i zoom.",
+        "invalid_name": "name no és un text i s'ignora; es mostra el número de la vista.",
+        "zoomextent_no_surface": "No es pot fer zoom al requadre: totes les seves cantonades han de quedar sobre el mapa."
     },
     "textHelp": {
         "help1": "L'extensió de gestió de la vista permet interactuar mitjançant un panell amb els controls de la vista.",
@@ -19,6 +33,8 @@
         "help9": "L'exemple d'ús dels seus paràmetres pot comprovar-se a"
     },
     "tooltip": "Gestió de la vista",
+    "plugin": "Plugin ViewManagement",
+    "view": "Vista",
     "viewhistory": "Historial",
     "nextView": "Vista següent",
     "previousView": "Vista anterior",
