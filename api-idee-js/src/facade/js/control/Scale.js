@@ -61,9 +61,10 @@ class Scale extends ControlBase {
 
     const impl = new ScaleImpl(vendorOptions);
 
-    super(Scale.NAME, impl, options);
-
-    this.position = options.position ?? Position.DOWN;
+    super(Scale.NAME, impl, {
+      ...options,
+      position: options.position ?? Position.DOWN,
+    });
   }
 
   /**

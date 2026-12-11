@@ -6063,7 +6063,7 @@ class Timeline extends Control {
       }
     }
 
-    this.position = Position.isValid(options.position) ? options.position : Position.LEFT;
+    this.position = Position.isValid(options.position) ? options.position : Position.RIGHT;
 
     this.tooltip = isString(options.tooltip) ? options.tooltip : this.translation.tooltip ?? '';
 
