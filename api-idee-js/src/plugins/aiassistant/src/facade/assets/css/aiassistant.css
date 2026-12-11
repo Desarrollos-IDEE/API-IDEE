@@ -1,0 +1,313 @@
+/* Contenedor del chat: el control cuelga directamente del panel lateral
+   (#plugin-panel-aiassistant), que es una columna flex de alto completo.
+   El chat ocupa todo el alto restante bajo el título y gestiona su propio
+   scroll en la lista de mensajes, dejando la caja de texto abajo. */
+#plugin-panel-aiassistant > div.m-aiassistant.m-control.m-container {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  /* border-box: el core añade padding a .m-control.m-container y, con
+     content-box, el 100% de ancho desbordaba el panel (scroll horizontal). */
+  box-sizing: border-box;
+  width: 100%;
+  background-color: var(--idee-color-white);
+  overflow: hidden;
+}
+
+.m-aiassistant-toolbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-bottom: 1px solid #e0e0e0;
+}
+
+div.m-control button.m-aiassistant-new-conversation.m-aiassistant-new-conversation {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--idee-color-primary);
+  border-radius: 50%;
+  background-color: var(--idee-color-primary);
+  color: var(--idee-color-white);
+  font-size: var(--idee-font-size-body-s);
+  opacity: 1;
+  margin: 0;
+  cursor: pointer;
+}
+
+div.m-control button.m-aiassistant-new-conversation.m-aiassistant-new-conversation::before {
+  width: 16px;
+}
+
+div.m-control button.m-aiassistant-new-conversation.m-aiassistant-new-conversation:hover {
+  background-color: var(--idee-color-white) !important;
+  color: var(--idee-color-primary) !important;
+  opacity: 1 !important;
+}
+
+.m-aiassistant-messages {
+  flex: 1 1 auto;
+  /* Sin min-height:0 un hijo flex no se encoge por debajo de su contenido,
+     así que en vez de hacer scroll interno empujaba el alto del panel. */
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Ancla los mensajes al fondo con un "spacer" (margin-top:auto) en vez de
+   justify-content:flex-end: con flex-end, cuando el contenido desborda por
+   arriba el navegador no lo hace accesible mediante scroll (bug conocido
+   de flexbox + overflow). El spacer se encoge a 0 en cuanto hay overflow,
+   y entonces el scroll funciona con normalidad. */
+.m-aiassistant-spacer {
+  margin-top: auto;
+}
+
+.m-aiassistant-message {
+  max-width: 85%;
+  margin-top: 6px;
+  padding: 6px 10px;
+  border-radius: calc(var(--idee-shape-border-radius) * 3);
+  font-size: var(--idee-font-size-body-s);
+  line-height: 1.3;
+  word-wrap: break-word;
+  white-space: pre-wrap;
+}
+
+.m-aiassistant-message-user {
+  align-self: flex-end;
+  background-color: var(--idee-color-primary);
+  color: var(--idee-color-white);
+  border-bottom-right-radius: calc(var(--idee-shape-border-radius) / 2);
+}
+
+.m-aiassistant-message-assistant {
+  align-self: flex-start;
+  background-color: #eef2f5;
+  color: #333;
+  border-bottom-left-radius: calc(var(--idee-shape-border-radius) / 2);
+}
+
+.m-aiassistant-message-pending {
+  font-style: italic;
+  opacity: 0.7;
+}
+
+.m-aiassistant-typing {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 5px;
+  vertical-align: middle;
+}
+
+.m-aiassistant-typing span {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background-color: currentColor;
+  opacity: 0.35;
+  animation: m-aiassistant-typing-bounce 1.2s infinite ease-in-out both;
+}
+
+.m-aiassistant-typing span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.m-aiassistant-typing span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes m-aiassistant-typing-bounce {
+  0%, 80%, 100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 0.9;
+    transform: translateY(-2px);
+  }
+}
+
+.m-aiassistant-message-error {
+  background-color: #fbe1e1;
+  color: #8a1f1f;
+}
+
+.m-aiassistant-meta {
+  max-width: 90%;
+  border: 1px solid #d8e3ec;
+}
+
+.m-aiassistant-meta-title {
+  font-weight: var(--idee-font-weight-bold);
+  margin-bottom: 4px;
+}
+
+.m-aiassistant-meta-list {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  font-size: var(--idee-font-size-caption);
+  color: #555;
+}
+
+.m-aiassistant-meta-download {
+  border: 1px solid var(--idee-color-primary);
+  border-radius: var(--idee-shape-border-radius);
+  background-color: var(--idee-color-white);
+  color: var(--idee-color-primary);
+  font-size: var(--idee-font-size-caption);
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+.m-aiassistant-meta-download:hover:not(:disabled) {
+  background-color: var(--idee-color-primary);
+  color: var(--idee-color-white);
+}
+
+.m-aiassistant-meta-download:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.m-aiassistant-meta-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.m-aiassistant-meta-details-toggle {
+  border: 1px solid var(--idee-color-primary);
+  border-radius: var(--idee-shape-border-radius);
+  background-color: var(--idee-color-white);
+  color: var(--idee-color-primary);
+  font-size: var(--idee-font-size-caption);
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+.m-aiassistant-meta-details-toggle:hover:not(:disabled) {
+  background-color: var(--idee-color-primary);
+  color: var(--idee-color-white);
+}
+
+.m-aiassistant-meta-details-toggle:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.m-aiassistant-meta-details {
+  margin: 8px 0 0;
+  padding: 8px 0 0;
+  border-top: 1px solid #d8e3ec;
+  max-height: 220px;
+  overflow-y: auto;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.m-aiassistant-meta-details:not([hidden]) {
+  display: flex;
+}
+
+.m-aiassistant-feature-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  border: 1px solid #d8e3ec;
+  border-radius: var(--idee-shape-border-radius);
+  padding: 6px 8px;
+  background-color: #f7fafc;
+}
+
+.m-aiassistant-feature-props {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: var(--idee-font-size-caption);
+  color: #555;
+}
+
+.m-aiassistant-feature-props li {
+  padding: 1px 0;
+}
+
+.m-aiassistant-feature-prop-key {
+  font-weight: var(--idee-font-weight-bold);
+}
+
+.m-aiassistant-feature-prop-value {
+  font-weight: var(--idee-font-weight-regular);
+}
+
+.m-aiassistant-feature-add {
+  align-self: center;
+  border: 1px solid var(--idee-color-primary);
+  border-radius: var(--idee-shape-border-radius);
+  background-color: var(--idee-color-white);
+  color: var(--idee-color-primary);
+  font-size: var(--idee-font-size-caption);
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+.m-aiassistant-feature-add:hover:not(:disabled) {
+  background-color: var(--idee-color-primary);
+  color: var(--idee-color-white);
+}
+
+.m-aiassistant-feature-add:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.m-aiassistant-inputbar {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  padding: 8px;
+  border-top: 1px solid #e0e0e0;
+}
+
+.m-aiassistant-input {
+  flex: 1 1 auto;
+  box-sizing: border-box;
+  resize: none;
+  overflow-y: auto;
+  border: 1px solid #ccc;
+  border-radius: var(--idee-shape-border-radius);
+  padding: 6px 8px;
+  font-family: inherit;
+  font-size: var(--idee-font-size-body-s);
+  max-height: 80px;
+}
+
+.m-aiassistant-stream-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--idee-font-size-caption);
+  color: var(--idee-color-primary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.m-aiassistant-stream-checkbox {
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  accent-color: var(--idee-color-primary);
+  cursor: pointer;
+}

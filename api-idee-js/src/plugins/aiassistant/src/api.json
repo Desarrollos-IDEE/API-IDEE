@@ -1,0 +1,77 @@
+{
+  "url": {
+    "name": "aiassistant",
+    "separator": "*"
+  },
+  "constructor": "IDEE.plugin.AIAssistant",
+  "parameters": [
+    {
+      "type": "object",
+      "properties": [
+        {
+          "type": "simple",
+          "name": "position",
+          "position": 0,
+          "possibleValues": [
+            "left",
+            "right"
+          ]
+        },
+        {
+          "type": "boolean",
+          "name": "collapsed",
+          "position": 1
+        },
+        {
+          "type": "number",
+          "name": "order",
+          "position": 2
+        },
+        {
+          "type": "simple",
+          "name": "tooltip",
+          "position": 3
+        },
+        {
+          "type": "simple",
+          "name": "serviceUrl",
+          "position": 4
+        }
+      ]
+    }
+  ],
+  "files": {
+    "ol": {
+      "scripts": [
+        "aiassistant.ol.min.js"
+      ],
+      "styles": [
+        "aiassistant.ol.min.css"
+      ]
+    },
+    "cesium": {
+      "scripts": [
+        "aiassistant.cesium.min.js"
+      ],
+      "styles": [
+        "aiassistant.cesium.min.css"
+      ]
+    }
+  },
+  "metadata": {
+    "name": "AIAssistant",
+    "description": "Añade un botón que abre un panel de chat con un asistente de IA",
+    "text": "Abre un panel lateral con un chat asistido por IA que permite consultar la información disponible y añadir al mapa los resultados geográficos.",
+    "version": "1.0.0",
+    "date": "18/09/26",
+    "author": "Guadaltel",
+    "org": "CNIG",
+    "homepage": "https://www.idee.es",
+    "funding": "Desarrollo financiado por los nodos participantes en el Grupo Técnico de Trabajo Desarrollos IDEE",
+    "tags": "api-idee,plugin",
+    "icon": "./facade/assets/images/aiassistant.svg",
+    "compatibility": [
+      "2"
+    ]
+  }
+}

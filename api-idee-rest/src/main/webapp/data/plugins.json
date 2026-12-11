@@ -1,5 +1,17 @@
 [
   {
+    "name": "aiassistant",
+    "plugin": "[aiassistant]",
+    "version": "v1.0",
+    "url_es": "aiassistant.jsp?language=es",
+    "url_en": "aiassistant.jsp?language=en",
+    "url_ca": "aiassistant.jsp?language=ca",
+    "url_git": "https://github.com/Desarrollos-IDEE/API-IDEE/tree/master/api-idee-js/src/plugins/aiassistant",
+    "image": "img/api-logo.png",
+    "description": "Plugin que añade un botón al mapa para abrir un panel con un chat asistido por IA.",
+    "obsolete": false
+  },
+  {
     "name": "attributions",
     "plugin": "[attributions]",
     "version": "v1.0",
