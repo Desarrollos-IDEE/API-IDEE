@@ -3,12 +3,28 @@
     "impl": "El programa no puede usar los controles de SelectionZoom.",
     "formatMRE": "No se ha especificado ningún valor para los parámetros bbox o zoom y centro.",
     "parameterizationDeprecated": "Advertencia IDEE.plugin.selectionzoom: la definición de parámetros establecidas en el plugin ha quedado obsoleta. Revise la nueva definición: https://github.com/Desarrollos-IDEE/API-IDEE/tree/master/api-idee-js/src/plugins/selectionzoom",
-    "formatBBoxAndZoom": "No se ha especificado ningún valor para los parámetros bbox o zoom."
+    "formatBBoxAndZoom": "No se ha especificado ningún valor para los parámetros bbox o zoom.",
+    "invalid_options_title": "Opciones de SelectionZoom no válidas",
+    "option": "Opción",
+    "invalid_options": "Las opciones deben ser una lista de objetos.",
+    "invalid_option": "La opción debe ser un objeto.",
+    "mixed_modes": "bbox no puede coexistir con center ni con zoom.",
+    "center_without_zoom": "center requiere zoom.",
+    "zoom_without_center": "zoom requiere center.",
+    "invalid_center": "center debe contener dos o tres coordenadas numéricas válidas.",
+    "invalid_bbox": "bbox debe contener cuatro coordenadas numéricas válidas [minX, minY, maxX, maxY], con los mínimos menores que los máximos.",
+    "invalid_zoom": "zoom debe ser un número mayor o igual que 0.",
+    "no_spatial": "La configuración espacial está ausente o no es válida: indique bbox, o center y zoom.",
+    "invalid_id": "id debe ser un texto o un número.",
+    "duplicated_id": "id repetido; se usa la primera opción con ese id.",
+    "invalid_title": "title no es un texto y se ignora; se muestra el id.",
+    "invalid_preview": "preview no es un texto y se ignora; la opción se muestra sin previsualización."
   },
   "textHelp": {
     "help1": "Permite desplazar el mapa de una manera rápida a las vistas predefinidas: Península, Canarias, Baleares, Ceuta o Melilla.",
     "help2": "La información relevante a la extensión y su posible parametrización está documentada en",
     "help3": "El ejemplo de uso de sus parámetros puede comprobarse en"
   },
-  "tooltip": "Vistas predefinidas"
+  "tooltip": "Vistas predefinidas",
+  "plugin": "Plugin SelectionZoom"
 }

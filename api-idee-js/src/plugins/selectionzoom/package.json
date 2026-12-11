@@ -21,7 +21,8 @@
     "build": "webpack --config=webpack-config/webpack.production-ol.config.js && webpack --config=webpack-config/webpack.production-cesium.config.js",
     "test-build": "npm run build && live-server --open=test/prod.html",
     "test:playwright-ol": "playwright test /selectionzoom/test/playwright/ol/* --config=../../../playwright-config/playwright-ol.config.js",
-    "test:all": "npm run test:playwright-ol",
+    "test:playwright-cesium": "playwright test /selectionzoom/test/playwright/cesium/* --config=../../../playwright-config/playwright-cesium.config.js",
+    "test:all": "npm run test:playwright-ol; ol=$?; npm run test:playwright-cesium; ce=$?; exit $((ol || ce))",
     "check": "eslint ./src",
     "fix": "eslint --fix ./src"
   },
@@ -41,7 +42,6 @@
     "eslint-plugin-react": "7.37.4",
     "eslint-webpack-plugin": "^4.0.1",
     "fs-extra": "11.2.0",
-    "handlebars": "^4.1.2",
     "html-loader": "^0.5.5",
     "live-server": "^1.2.1",
     "mini-css-extract-plugin": "2.7.6",

@@ -19,8 +19,6 @@ import {
   BillboardGraphics,
   Color,
   CustomDataSource,
-  GeoJsonDataSource,
-  ImageMaterialProperty,
   ModelGraphics,
   PathGraphics,
   PointGraphics,
@@ -31,6 +29,11 @@ import { getValue } from 'IDEE/i18n/language';
 import Layer from './Layer';
 import ImplUtils from '../util/Utils';
 import Feature from '../feature/Feature';
+import { findStyleProperties } from '../style/builder';
+import ItemExtentClipPolicy, { toExtentArray } from '../../../common/scene/ItemExtentClipPolicy';
+import { createEntityItems } from '../scene/adapters';
+import { placeEntity } from '../scene/elevation';
+import { getParts } from '../feature/parts';
 
 /**
  * @classdesc
@@ -40,6 +43,32 @@ import Feature from '../feature/Feature';
  * @api
  * @extends {IDEE.impl.layer.Layer}
  */
+/**
+ * Valor actual de una propiedad de Cesium, o el propio valor si no lo es.
+ * @param {Cesium.Property|*} property Propiedad.
+ * @returns {*} Valor.
+ */
+const valueOf = (property) => {
+  return property && typeof property.getValue === 'function' ? property.getValue() : property;
+};
+
+const UNSUPPORTED_STYLE_PROPERTIES = [
+  { path: 'stroke.linecap' },
+  { path: 'stroke.linedash' },
+  { path: 'stroke.linejoin' },
+  { path: 'stroke.miterlimit' },
+  { path: 'stroke.pattern' },
+  { path: 'label.overflow' },
+  { path: 'label.rotate' },
+  { path: 'label.rotation' },
+  { path: 'label.path' },
+  { path: 'label.smooth' },
+  { path: 'label.stroke.linecap' },
+  { path: 'label.stroke.linedash' },
+  { path: 'label.stroke.linejoin' },
+  { path: 'stroke', geometries: ['line'], when: (stroke, line) => !isNullOrEmpty(line.fill) },
+];
+
 class Vector extends Layer {
   /**
    * Constructor principal de la clase. Crea una capa vectorial
@@ -121,6 +150,12 @@ class Vector extends Layer {
     this.clampToGround = options.clampToGround;
 
     /**
+     * elevation. Colocación en altura de los objetos geográficos
+     * ({ mode, offset, heightSystem }); por defecto el modo "auto".
+     */
+    this.elevation = options.elevation;
+
+    /**
      * countFeatures_. Define el número de objetos geográficos de la capa.
      */
     this.countFeatures_ = 0;
@@ -129,6 +164,21 @@ class Vector extends Layer {
      * countPromise_. Define el número de promesas completadas.
      */
     this.countPromise_ = 0;
+
+    /**
+     * Objetos geográficos que se están añadiendo (las entidades de Cesium se crean de
+     * forma asíncrona). Se registran al llamar a addFeatures.
+     * @private
+     * @type {Set<IDEE.Feature>}
+     */
+    this.pendingAdds_ = new Set();
+
+    /**
+     * Objetos geográficos eliminados antes de terminar de añadirse: no se añaden.
+     * @private
+     * @type {WeakSet<IDEE.Feature>}
+     */
+    this.cancelledAdds_ = new WeakSet();
   }
 
   /**
@@ -140,7 +190,6 @@ class Vector extends Layer {
    * @api stable
    */
   addTo(map) {
-    this.facadeVector_.userMaxExtent = null;
     this.map = map;
     map.on(EventType.CHANGE_PROJ, this.setProjection_.bind(this), this);
     this.cesiumLayer = new CustomDataSource(this.name);
@@ -148,7 +197,7 @@ class Vector extends Layer {
     const cesiumMap = this.map.getMapImpl();
     cesiumMap.dataSources.add(this.cesiumLayer);
     this.completeLoad_();
-    this.fire(EventType.ADDED_TO_MAP);
+    this.fireAddedToMap_();
   }
 
   /**
@@ -160,12 +209,11 @@ class Vector extends Layer {
     * @expose
     */
   getOpacity() {
-    const features = this.getFeatures(true);
-    if (features.length > 0) {
-      const feature = features[0];
-      this.opacity_ = feature.getImpl().getFeatureOpacity();
+    if (isNullOrEmpty(this.opacity_)) {
+      const [feature] = this.getFeatures(true);
+      return feature?.getImpl().getFeatureOpacity() || 1;
     }
-    return this.opacity_ || 1;
+    return this.opacity_;
   }
 
   /**
@@ -188,30 +236,40 @@ class Vector extends Layer {
       const f = !isNullOrEmpty(features) ? features : this.getLayer().entities.values;
       f.forEach((feature) => {
         const geometry = ImplUtils.getGeometryEntity(feature);
+        if (isNullOrEmpty(geometry)) return;
+        // Las entidades importadas (KML, GPX...) pueden no tener color, contorno o material
         if (geometry instanceof PointGraphics) {
-          const currentColor = geometry.color.getValue();
-          geometry.color = Color.fromAlpha(currentColor, opacityParsed);
-          const currentOutlineColor = geometry.outlineColor.getValue();
-          geometry.outlineColor = Color.fromAlpha(currentOutlineColor, opacityParsed);
+          geometry.color = Color.fromAlpha(valueOf(geometry.color) || Color.WHITE, opacityParsed);
+          geometry.outlineColor = Color.fromAlpha(
+            valueOf(geometry.outlineColor) || Color.BLACK,
+            opacityParsed,
+          );
         } else if (geometry instanceof BillboardGraphics || geometry instanceof ModelGraphics) {
-          geometry.color = new Color(1.0, 1.0, 1.0, opacity);
-        } else if (!isNullOrEmpty(geometry)) {
-          if (!(geometry instanceof PolylineGraphics) && !(geometry instanceof PathGraphics)
-            && !(geometry instanceof BillboardGraphics) && !(geometry instanceof ModelGraphics)) {
-            const currentOutlineColor = geometry.outlineColor.getValue();
-            geometry.outlineColor = Color.fromAlpha(currentOutlineColor, opacityParsed);
+          geometry.color = new Color(1.0, 1.0, 1.0, opacityParsed);
+        } else {
+          if (!(geometry instanceof PolylineGraphics) && !(geometry instanceof PathGraphics)) {
+            const outlineColor = valueOf(geometry.outlineColor);
+            if (outlineColor) geometry.outlineColor = Color.fromAlpha(outlineColor, opacityParsed);
           }
-
-          const currentColor = geometry.material.getValue().color;
-          if (!(geometry.material instanceof ImageMaterialProperty)
-            && !(geometry.material instanceof PolylineOutlineMaterialProperty)) {
-            geometry.material.color = Color.fromAlpha(currentColor, opacityParsed);
-          } else if (geometry.material instanceof PolylineOutlineMaterialProperty) {
-            geometry.material.color = Color.fromAlpha(currentColor, opacityParsed);
-            const currentOutlineColor = geometry.material.outlineColor.getValue();
-            geometry.material.outlineColor = Color.fromAlpha(currentOutlineColor, opacityParsed);
+          const { material } = geometry;
+          const currentColor = valueOf(material)?.color || Color.WHITE;
+          if (geometry === feature.polygon && feature.polyline) {
+            const outline = valueOf(feature.polyline.material)?.color;
+            if (outline) {
+              // eslint-disable-next-line no-param-reassign
+              feature.polyline.material = Color.fromAlpha(outline, opacityParsed);
+            }
+          }
+          if (isNullOrEmpty(material)) {
+            geometry.material = Color.fromAlpha(currentColor, opacityParsed);
           } else {
-            geometry.material.color = Color.fromAlpha(currentColor, opacityParsed);
+            material.color = Color.fromAlpha(currentColor, opacityParsed);
+            if (material instanceof PolylineOutlineMaterialProperty) {
+              const outlineColor = valueOf(material.outlineColor);
+              if (outlineColor) {
+                material.outlineColor = Color.fromAlpha(outlineColor, opacityParsed);
+              }
+            }
           }
         }
       });
@@ -227,14 +285,12 @@ class Vector extends Layer {
    * @expose
    */
   getZIndex() {
-    if (!isNullOrEmpty(this.getLayer())) {
-      this.zIndex_ = this.map.getMapImpl().dataSources.indexOf(this.getLayer());
-    }
     return this.zIndex_;
   }
 
   /**
-   * Este método establece el índice z de esta capa.
+   * Este método establece el índice z de esta capa. El índice es la clave de
+   * orden de la capa en su colección del visor; el mapa reordena la colección.
    *
    * @function
    * @param {Number} zIndex Índice de la capa.
@@ -243,32 +299,9 @@ class Vector extends Layer {
    */
   setZIndex(zIndex) {
     this.zIndex_ = zIndex;
-    if (!isNullOrEmpty(this.getLayer())) {
-      const cesiumMap = this.map.getMapImpl();
+    if (!isNullOrEmpty(this.map) && !isNullOrEmpty(this.getLayer())) {
       // eslint-disable-next-line no-underscore-dangle
-      if ((cesiumMap.dataSources._dataSources.length - 1) >= zIndex) {
-        const oldIndex = cesiumMap.dataSources.indexOf(this.cesiumLayer);
-        const difIndex = zIndex - oldIndex;
-        for (let i = 0; i < Math.abs(difIndex); i += 1) {
-          if (difIndex < 0) {
-            cesiumMap.dataSources.lower(this.cesiumLayer);
-          } else {
-            cesiumMap.dataSources.raise(this.cesiumLayer);
-          }
-        }
-        this.map.getLayers().forEach((layer) => {
-          const layerImpl = layer.getImpl().getLayer();
-          if (layerImpl instanceof CustomDataSource || layerImpl instanceof GeoJsonDataSource) {
-            // eslint-disable-next-line
-            layer.zindex_ = this.map.getMapImpl().dataSources.indexOf(layerImpl);
-            // eslint-disable-next-line
-            layer.isBase = false;
-          }
-        });
-      } else {
-        // eslint-disable-next-line no-console
-        console.error(getValue('exception').index_error);
-      }
+      this.map.getImpl().sortLayers_();
     }
   }
 
@@ -338,16 +371,20 @@ class Vector extends Layer {
   }
 
   /**
-   * Este método indica si la capa tiene rango.
-   *
+   * Oculta los objetos geográficos que quedan fuera de la extensión máxima, sin
+   * borrarlos, igual que OpenLayers deja de dibujarlos.
+   * - ⚠️ Advertencia: Este método no debe ser llamado por el usuario.
    * @function
-   * @returns {Boolean} Verdadero.
-   * @api stable
-   * @expose
+   * @public
+   * @param {Array<Number>|Object|null} extent Extensión máxima en grados.
    */
-  inRange() {
-    // vectors are always in range
-    return true;
+  syncExtentClip_(extent) {
+    if (isNullOrEmpty(this.cesiumLayer)) return;
+    if (!this.extentClip_) {
+      if (toExtentArray(extent) === null) return;
+      this.extentClip_ = new ItemExtentClipPolicy(createEntityItems(() => this.cesiumLayer));
+    }
+    this.extentClip_.setExtent(extent);
   }
 
   /**
@@ -416,22 +453,60 @@ class Vector extends Layer {
    * @api stable
    */
   addFeatures(features, update) {
-    if (!isNullOrEmpty(this.map)) {
-      const cesiumMap = this.map.getMapImpl();
-      const terrain = this.map.getTerrain();
-      // eslint-disable-next-line no-underscore-dangle
-      if (terrain.length === 1 && terrain[0].getImpl().isLoaded_
-        && cesiumMap.scene.globe.tilesLoaded) {
-        this.handlerAddFeatures_(features, update);
-      } else if (terrain.length === 0 && cesiumMap.scene.globe.tilesLoaded) {
-        this.handlerAddFeatures_(features, update);
-      } else {
-        this.tileLoadHandler = this.handlerAddFeatures_.bind(this, features, update);
-        cesiumMap.scene.globe.tileLoadProgressEvent.addEventListener(this.tileLoadHandler);
-      }
-    } else {
+    features.forEach((feature) => {
+      this.pendingAdds_.add(feature);
+      this.cancelledAdds_.delete(feature);
+    });
+    if (isNullOrEmpty(this.map)) {
       this.addFeatures_(features, update);
+      return;
     }
+    const cesiumMap = this.map.getMapImpl();
+    const terrain = this.map.getTerrain();
+    if (terrain.length === 0) {
+      this.handlerAddFeatures_(features, update);
+      return;
+    }
+    // eslint-disable-next-line no-underscore-dangle
+    if (terrain[0].getImpl().isLoaded_ && cesiumMap.scene.globe.tilesLoaded) {
+      this.handlerAddFeatures_(features, update);
+      return;
+    }
+    // Se añaden cuando el globo termine de cargar, en el orden en que se pidieron y con
+    // un único escuchador (antes cada llamada sustituía al anterior sin darlo de baja)
+    this.pendingFeatures_ = (this.pendingFeatures_ || []).concat([[features, update]]);
+    if (isNullOrEmpty(this.tileLoadHandler)) {
+      this.tileLoadHandler = () => this.flushPendingFeatures_();
+      cesiumMap.scene.globe.tileLoadProgressEvent.addEventListener(this.tileLoadHandler);
+    }
+  }
+
+  /**
+   * Añade los objetos geográficos pendientes cuando el globo ha cargado sus teselas.
+   *
+   * @private
+   * @function
+   */
+  flushPendingFeatures_() {
+    if (isNullOrEmpty(this.map) || !this.map.getMapImpl().scene.globe.tilesLoaded) return;
+    const pending = this.pendingFeatures_ || [];
+    this.pendingFeatures_ = [];
+    this.removeTileLoadHandler_();
+    pending.forEach(([features, update]) => this.handlerAddFeatures_(features, update));
+  }
+
+  /**
+   * Da de baja el escuchador de carga de teselas.
+   *
+   * @private
+   * @function
+   */
+  removeTileLoadHandler_() {
+    if (!isNullOrEmpty(this.tileLoadHandler) && !isNullOrEmpty(this.map)) {
+      this.map.getMapImpl().scene.globe.tileLoadProgressEvent
+        .removeEventListener(this.tileLoadHandler);
+    }
+    this.tileLoadHandler = null;
   }
 
   /**
@@ -449,10 +524,7 @@ class Vector extends Layer {
     if (isNullOrEmpty(this.map)) {
       return;
     }
-    const cesiumMap = this.map.getMapImpl();
-    if (cesiumMap.scene.globe.tilesLoaded) {
-      this.addFeatures_(features, update);
-    }
+    this.addFeatures_(features, update);
   }
 
   /**
@@ -492,8 +564,10 @@ class Vector extends Layer {
       const othersEntities = [];
       features.forEach((newFeature) => {
         this.countPromise_ += 1;
+        this.pendingAdds_.delete(newFeature);
+        const cancelled = this.cancelledAdds_.delete(newFeature);
         const feature = this.features_.find((feature2) => feature2.equals(newFeature));
-        if (isNullOrEmpty(feature)) {
+        if (!cancelled && isNullOrEmpty(feature)) {
           if (newFeature.getImpl().othersEntities) {
             othersEntities.push(...newFeature.getImpl().othersEntities);
           }
@@ -505,32 +579,39 @@ class Vector extends Layer {
 
           // Modificar altura
           implFeature.setHeightGeometry(this.height);
-
           const entity = Feature.facade2Feature(newFeature);
-          this.prepareAutoRefreshFeature_(entity);
+          const parts = getParts(entity);
+          parts.forEach((part) => placeEntity(part, this.elevation));
+          parts.forEach((part) => this.prepareAutoRefreshFeature_(part));
 
           if (isNullOrEmpty(featureStyle)) {
             if (newFeature.getAttribute('vendor.api_idee.icon')) {
               // eslint-disable-next-line no-underscore-dangle, no-param-reassign
               newFeature.getImpl().hasPropertyIcon_ = true;
             }
-            newFeature.setStyle(styleLayer);
-          } else if (this.opacity_) {
-            this.setOpacity(this.opacity_, [entity]);
+            if (isNullOrEmpty(styleLayer)) {
+              implFeature.clearStyle();
+            } else {
+              implFeature.applyLayerStyle(styleLayer);
+            }
+          } else if (!isNullOrEmpty(this.opacity_)) {
+            this.setOpacity(this.opacity_, getParts(entity));
           }
 
-          if (isNullOrEmpty(this.getLayer())) {
-            this.on(EventType.ADDED_TO_MAP, () => {
-              this.getLayer().entities.add(entity);
-            });
-          } else {
-            this.getLayer().entities.add(entity);
+          const addParts = () => getParts(entity)
+            .filter((part) => !this.getLayer().entities.contains(part))
+            .forEach((part) => this.getLayer().entities.add(part));
+          const shown = this.matchesFilter_(newFeature);
+          if (shown && isNullOrEmpty(this.getLayer())) {
+            this.on(EventType.ADDED_TO_MAP, addParts);
+          } else if (shown) {
+            addParts();
           }
 
           newFeature.on(EventType.COMPLETED_CHANGE_STYLE_FEATURE, () => {
-            if (this.opacity_) {
+            if (!isNullOrEmpty(this.opacity_)) {
               // Modificar opacidad
-              this.setOpacity(this.opacity_, [entity]);
+              this.setOpacity(this.opacity_, getParts(entity));
             }
           });
 
@@ -542,6 +623,8 @@ class Vector extends Layer {
         }
       });
 
+      this.syncExtentClip_(this.facadeVector_.userMaxExtent);
+
       if (this.countFeatures_ === this.countPromise_) {
         this.facadeVector_.initializeAutoRefresh();
         this.facadeVector_.fire(EventType.LOAD);
@@ -551,11 +634,6 @@ class Vector extends Layer {
 
       if (update) {
         this.updateLayer_();
-      }
-
-      if (!isNullOrEmpty(this.tileLoadHandler)) {
-        this.map.getMapImpl().scene.globe.tileLoadProgressEvent
-          .removeEventListener(this.tileLoadHandler);
       }
     });
     if (forRefresh) return loading;
@@ -597,6 +675,21 @@ class Vector extends Layer {
   }
 
   /**
+   * Indica si un objeto geográfico está en la capa o se está añadiendo a ella (las
+   * entidades de Cesium se crean de forma asíncrona, así que justo después de
+   * addFeatures todavía no aparecen en getFeatures).
+   *
+   * @function
+   * @public
+   * @param {IDEE.Feature} feature Objeto geográfico.
+   * @return {Boolean} Verdadero si la capa lo tiene o lo va a tener.
+   * @api
+   */
+  containsFeature(feature) {
+    return this.features_.includes(feature) || this.pendingAdds_.has(feature);
+  }
+
+  /**
    * Este método devuelve un objeto geográfico por su id.
    *
    * @function
@@ -619,6 +712,9 @@ class Vector extends Layer {
    * @api stable
    */
   removeFeatures(features) {
+    features.forEach((feature) => {
+      if (this.pendingAdds_.delete(feature)) this.cancelledAdds_.add(feature);
+    });
     this.features_ = this.features_.filter((f) => !(features.includes(f)));
     this.redraw();
     const style = this.facadeVector_.getStyle();
@@ -642,14 +738,29 @@ class Vector extends Layer {
       cesiumFeatures.removeAll();
 
       const features = this.facadeVector_.getFeatures();
-      features.forEach((feature) => {
-        feature.getImpl().setHeightGeometry(this.height);
-      });
-      const entities = features.map(Feature.facade2Feature);
+      const entities = features.flatMap((feature) => getParts(Feature.facade2Feature(feature)));
+      features.forEach((feature) => feature.getImpl().setHeightGeometry(this.height));
       entities.forEach((entity) => {
+        placeEntity(entity, this.elevation);
         cesiumLayer.entities.add(entity);
       });
+      this.map?.getMapImpl()?.scene?.requestRender();
     }
+  }
+
+  /**
+   * Indica si una entidad cumple el filtro de la capa; sin filtro, todas lo cumplen.
+   * Las entidades que se añaden con un filtro activo solo se muestran si lo cumplen,
+   * como al redibujar.
+   *
+   * @function
+   * @protected
+   * @param {IDEE.Feature} feature Entidad.
+   * @returns {Boolean} Verdadero si se muestra.
+   */
+  matchesFilter_(feature) {
+    const filter = this.facadeVector_?.getFilter?.();
+    return isNullOrEmpty(filter) || filter.execute([feature]).length > 0;
   }
 
   /**
@@ -868,6 +979,19 @@ class Vector extends Layer {
   }
 
   /**
+   * Devuelve las propiedades del estilo que no se pueden representar con las
+   * entidades de Cesium.
+   *
+   * @function
+   * @param {IDEE.Style} style Estilo.
+   * @returns {Array<String>} Propiedades no representables.
+   * @api stable
+   */
+  getUnsupportedStyleProperties(style) {
+    return findStyleProperties(style, UNSUPPORTED_STYLE_PROPERTIES);
+  }
+
+  /**
    * Este método destruye esta capa, limpiando el HTML
    * y anulando el registro de todos los eventos.
    *
@@ -878,58 +1002,29 @@ class Vector extends Layer {
   destroy() {
     this.facadeVector_?.stopAutoRefresh();
     const cesiumMap = this.map.getMapImpl();
-    // Eliminar el listener de tileLoadProgressEvent si existe
-    if (!isNullOrEmpty(this.tileLoadHandler)) {
-      cesiumMap.scene.globe.tileLoadProgressEvent.removeEventListener(this.tileLoadHandler);
-      this.tileLoadHandler = null;
-    }
+    // Eliminar el listener de tileLoadProgressEvent y lo pendiente de añadir
+    this.removeTileLoadHandler_();
+    this.pendingFeatures_ = [];
+    this.pendingAdds_.clear();
     if (!isNullOrEmpty(this.cesiumLayer)) {
       cesiumMap.dataSources.remove(this.cesiumLayer, true);
       this.cesiumLayer = null;
     }
+    this.extentClip_ = null;
     this.map = null;
   }
 
   /**
-   * Este método establece el zoom mínimo de esta capa.
-   * No disponible para Cesium.
+   * Este método establece la extensión máxima de la capa: los objetos geográficos que
+   * quedan fuera dejan de dibujarse.
    *
    * @function
-   * @param {Number} zoom Zoom mínimo aplicable a la capa.
-   * @api stable
-   * @expose
-   */
-  setMinZoom(zoom) {
-    // eslint-disable-next-line no-console
-    console.warn(getValue('exception').setminzoom_method);
-  }
-
-  /**
-   * Este método establece el zoom máximo de esta capa.
-   * No disponible para Cesium.
-   *
-   * @function
-   * @param {Number} zoom Zoom máximo aplicable a la capa.
-   * @api stable
-   * @expose
-   */
-  setMaxZoom(zoom) {
-    // eslint-disable-next-line no-console
-    console.warn(getValue('exception').setmaxzoom_method);
-  }
-
-  /**
-   * Este método establece la extensión máxima de la capa.
-   * No disponible para Cesium.
-   *
-   * @function
-   * @param {Array<Number>} extent Extensión máxima.
+   * @param {Array<Number>|Object} extent Extensión máxima en grados.
    * @api stable
    * @expose
    */
   setMaxExtent(extent) {
-    // eslint-disable-next-line no-console
-    console.warn(getValue('exception').setmaxextent_method);
+    this.syncExtentClip_(extent);
   }
 }
 

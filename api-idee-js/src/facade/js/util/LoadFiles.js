@@ -5,13 +5,56 @@
  * @example import utils from 'IDEE/loadFiles';
  */
 import * as shp from 'shpjs';
+import LoadFilesImpl from 'impl/util/LoadFiles';
 import * as Gdal from './Gdal';
-import LoadFilesImpl from '../../../impl/ol/js/util/LoadFiles';
 import * as Dialog from '../dialog';
 import { getValue } from '../i18n/language';
+import { isUrl } from './Utils';
+import * as EventType from '../event/eventtype';
 import Vector from '../layer/Vector';
 import GeoTIFF from '../layer/GeoTIFF';
+import KML from '../layer/KML';
 import KMZ from '../layer/KMZ';
+import GPX from '../layer/GPX';
+import GeoPackage from '../layer/GeoPackage';
+
+/**
+ * Valor para el parámetro blob de GeoTIFF según el origen (URL, File/Blob u otro).
+ *
+ * @param {string | Blob | File} source Origen del GeoTIFF.
+ * @returns {string | Blob}
+ */
+function resolveGeotiffBlobParam(source) {
+  if (typeof source === 'string' && isUrl(source)) {
+    return source;
+  }
+  if (typeof Blob !== 'undefined' && source instanceof Blob) {
+    return source;
+  }
+  return URL.createObjectURL(source);
+}
+
+/**
+ * Centra el mapa en la extensión de la capa GeoTIFF cuando termina de cargar.
+ *
+ * @param {IDEE.Map} map Mapa.
+ * @param {IDEE.layer.GeoTIFF} geoTiffLayer Capa GeoTIFF.
+ */
+function fitMapToGeotiffLayerWhenReady(map, geoTiffLayer) {
+  geoTiffLayer.once(EventType.LOAD, () => {
+    setTimeout(() => {
+      try {
+        const extent = geoTiffLayer.getMaxExtent();
+        if (Array.isArray(extent) && extent.length === 4) {
+          LoadFilesImpl.fitMapToExtent(map, extent);
+        }
+      } catch (err) {
+        // eslint-disable-next-line no-console
+        console.warn(getValue('exception').invalid_maxextent_param);
+      }
+    }, 200);
+  });
+}
 
 /**
  * Esta función añade al mapa una capa vector con los features
@@ -75,7 +118,7 @@ export const loadGeotiffLayer = (
   legend = name,
 ) => {
   const geoTiffLayer = new GeoTIFF({
-    blob: IDEE.utils.isUrl(source) ? source : URL.createObjectURL(source),
+    blob: resolveGeotiffBlobParam(source),
     name,
     legend,
     visibility: true,
@@ -85,21 +128,52 @@ export const loadGeotiffLayer = (
   }, {
     opacity: 1,
   });
-  map.once(IDEE.evt.ADDED_GEOTIFF, async () => {
-    // Get some time to load geotiff
-    setTimeout(() => {
-      try {
-        const extent = geoTiffLayer.getMaxExtent();
-        if (Array.isArray(extent) && extent.length === 4) {
-          IDEE.impl.loadFiles.fitMapToExtent(map, extent);
-        }
-      } catch (err) {
-        // eslint-disable-next-line no-console
-        console.warn(getValue('exception').invalid_maxextent_param);
-      }
-    }, 200);
-  });
+  fitMapToGeotiffLayerWhenReady(map, geoTiffLayer);
   map.addLayers(geoTiffLayer);
+};
+
+const LOCAL_LAYERS = { kml: KML, kmz: KMZ, gpx: GPX };
+
+/**
+ * Capa nativa con la que se carga un fichero local: KML (salvo los exportados con
+ * etiquetas de texto lbl_txt, que se dibujan como objetos geográficos), KMZ y GPX.
+ * @param {String} fileExt Extensión del fichero.
+ * @param {String|ArrayBuffer} source Contenido del fichero.
+ * @returns {Function|undefined} Clase de la capa.
+ */
+const nativeLayerFor = (fileExt, source) => {
+  if (fileExt === 'kml' && typeof source === 'string' && source.includes('lbl_txt')) {
+    return undefined;
+  }
+  return LOCAL_LAYERS[fileExt];
+};
+
+/**
+ * Añade una capa local al mapa y encuadra su extensión cuando carga.
+ * @param {IDEE.Map} map Mapa.
+ * @param {IDEE.layer.Vector} layer Capa.
+ */
+const addLocalLayer = (map, layer) => {
+  layer.once(EventType.LOAD, () => {
+    Promise.resolve(layer.calculateMaxExtent()).then((extent) => {
+      if (Array.isArray(extent) && extent.every(Number.isFinite)) map.setBbox(extent);
+    });
+  });
+  map.addLayers(layer);
+};
+
+/**
+ * Carga un GeoPackage local completo (tablas vectoriales y de teselas).
+ * @param {IDEE.Map} map Mapa.
+ * @param {File} file Fichero.
+ * @param {String} name Nombre.
+ * @returns {Promise<void>} Se resuelve al añadirlo.
+ */
+export const loadGeoPackageFile = (map, file, name) => {
+  const geopackage = new GeoPackage({ source: file, name });
+  return geopackage.whenReady()
+    .then(() => map.addGeoPackage(geopackage))
+    .catch((error) => Dialog.error(String(error?.message || error)));
 };
 
 /**
@@ -114,38 +188,32 @@ export const loadGeotiffLayer = (
  */
 export const loadFeaturesFromSource = async (map, source, layerName, fileExt) => {
   try {
-    const projection = map.getProjection().code;
-    if (fileExt === 'kmz') {
-      const url = URL.createObjectURL(new Blob([source]));
-      const layer = new KMZ({
-        name: layerName, legend: layerName, url, extract: true,
-      });
-      const release = () => URL.revokeObjectURL(url);
-      layer.once('load:error', release);
-      layer.once('removed:map', release);
-      layer.once('load', () => {
-        layer.calculateMaxExtent().then((extent) => map.setBbox(extent));
-      });
-      map.addLayers(layer);
+    const projection = LoadFilesImpl.getFileProjection(map);
+    const NativeLayer = nativeLayerFor(fileExt, source);
+    if (NativeLayer) {
+      addLocalLayer(map, new NativeLayer({
+        name: layerName, legend: layerName, source, extract: true,
+      }));
     } else if (fileExt === 'zip') {
-      shp.parseZip(source).then((data) => {
+      shp.parseZip(source).then(async (data) => {
         const geojsonArray = [].concat(data);
-        const features = LoadFilesImpl.loadAllInGeoJSONLayer(geojsonArray, projection);
+        const features = await LoadFilesImpl.loadAllInGeoJSONLayer(geojsonArray, projection);
         loadFeaturesLoadFilesImpl(map, layerName, features);
       });
     } else {
       let features = [];
       if (fileExt === 'kml') {
-        features = LoadFilesImpl.loadKMLLayer(source, projection, false);
+        const hasStyles = /<(?:[\w-]+:)?(?:StyleMap|Style)[\s>]/i.test(source);
+        features = await LoadFilesImpl.loadKMLLayer(source, projection, hasStyles);
       } else if (Gdal.extensionFiles.includes(fileExt)) {
         const { vectors } = await Gdal.processFile(source, projection);
-        features = LoadFilesImpl.loadAllInGeoJSONLayer(vectors ?? [], projection);
+        features = await LoadFilesImpl.loadAllInGeoJSONLayer(vectors ?? [], projection);
       } else if (fileExt === 'gpx') {
-        features = LoadFilesImpl.loadGPXLayer(source, projection);
+        features = await LoadFilesImpl.loadGPXLayer(source, projection);
       } else if (fileExt === 'geojson' || fileExt === 'json') {
-        features = LoadFilesImpl.loadGeoJSONLayer(source, projection);
+        features = await LoadFilesImpl.loadGeoJSONLayer(source, projection);
       } else if (fileExt === 'gml') {
-        features = LoadFilesImpl.loadGMLLayer(source, projection);
+        features = await LoadFilesImpl.loadGMLLayer(source, projection);
       } else {
         Dialog.error(getValue('exception').file_load);
       }
@@ -157,10 +225,51 @@ export const loadFeaturesFromSource = async (map, source, layerName, fileExt) =>
 };
 
 /**
+ * Indica si ya se ha avisado de que no hay límite de tamaño configurado.
+ * @type {Boolean}
+ */
+let missingLimitWarned = false;
+
+/**
+ * Esta función devuelve el tamaño máximo, en bytes, de los ficheros que se cargan en el
+ * mapa. Se define en la configuración con IDEE.config('MAX_FILE_SIZE_MB', megas); si no
+ * está configurado, no se limita el tamaño.
+ *
+ * @function
+ * @returns {Number} Tamaño máximo en bytes; Infinity si no hay límite configurado.
+ * @api
+ */
+export const getMaxFileSize = () => {
+  const megabytes = Number(IDEE.config.MAX_FILE_SIZE_MB);
+  if (!Number.isFinite(megabytes) || megabytes <= 0) {
+    if (!missingLimitWarned) {
+      missingLimitWarned = true;
+      // eslint-disable-next-line no-console
+      console.warn(getValue('exception').file_size_missing);
+    }
+    return Number.POSITIVE_INFINITY;
+  }
+  return megabytes * 1024 * 1024;
+};
+
+/**
+ * Esta función devuelve el aviso de fichero demasiado grande con el tamaño máximo
+ * configurado en IDEE.config.MAX_FILE_SIZE_MB.
+ *
+ * @function
+ * @returns {String} Mensaje.
+ * @api
+ */
+export const getFileSizeMessage = () => getValue('exception').file_size
+  .replace('{size}', String(IDEE.config.MAX_FILE_SIZE_MB));
+
+/**
  * Esta función añade al mapa una capa vector con los features
  * de un fichero
  * @param {IDEE.map} map objeto mapa
  * @param {Object} file fichero del que se obtienen los features
+ * @returns {Boolean} Verdadero si el fichero se acepta para cargarlo; falso si se rechaza
+ * por tamaño o formato.
  * @function
  * @api
  */
@@ -200,8 +309,11 @@ export const addFileToMap = (map, file) => {
 
     if (rasterFormats.includes(fileExt)) {
       loadGeotiffLayer(map, file, layerName);
-    } else if (file.size > 20971520) {
-      Dialog.info(getValue('exception').file_size);
+    } else if (file.size > getMaxFileSize()) {
+      Dialog.info(getFileSizeMessage());
+      return false;
+    } else if (fileExt === 'gpkg') {
+      loadGeoPackageFile(map, file, layerName);
     } else {
       const fileReader = new window.FileReader();
       fileReader.addEventListener('load', (e) => {
@@ -216,12 +328,15 @@ export const addFileToMap = (map, file) => {
         loadFeaturesFromSource(map, file, layerName, fileExt);
       } else {
         Dialog.error(getValue('exception').file_extension);
+        return false;
       }
     }
+    return true;
   }
   // else {
   //   Dialog.error(getValue('exception').file_empty);
   // }
+  return false;
 };
 
 export default {};

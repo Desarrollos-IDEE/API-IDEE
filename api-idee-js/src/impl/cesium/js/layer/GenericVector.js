@@ -92,7 +92,6 @@ class GenericVector extends Vector {
    */
   addTo(map) {
     this.map = map;
-    this.facadeLayer_.userMaxExtent = null;
     this.facadeVector_ = this.facadeLayer_;
 
     this.once(EventType.LOAD_GENERIC_VECTOR, () => {
@@ -103,6 +102,7 @@ class GenericVector extends Vector {
       this.cesiumLayer.show = this.visibility;
 
       this.map.getMapImpl().dataSources.add(this.cesiumLayer);
+      this.fireAddedToMap_();
 
       // ? Capas con features ya cargados
       if (this.cesiumLayer && !this.loaded_) {

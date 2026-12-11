@@ -147,7 +147,7 @@ class Features extends Base {
 
           const prevFeatures = [...(this.prevSelectedFeatures_[layer.idLayer])];
           // no features selected then unselect prev selected features
-          if (i === 1 && prevFeatures[0] === clickedFeatures[0]) {
+          if (i === 1 && clickedFeatures.length > 0 && prevFeatures[0] === clickedFeatures[0]) {
             this.selectFeatures(prevFeatures, layer, evt);
           }
           if (clickedFeatures.length === 0 && prevFeatures.length > 0) {
@@ -260,8 +260,9 @@ class Features extends Base {
    * @api
    */
   selectFeatures(features, layer, evt) {
-    this.prevSelectedFeatures_[layer.idLayer] = this.prevSelectedFeatures_[layer.idLayer]
-      .concat(features);
+    const prevFeatures = this.prevSelectedFeatures_[layer.idLayer];
+    this.prevSelectedFeatures_[layer.idLayer] = prevFeatures
+      .concat(features.filter((f) => !prevFeatures.includes(f)));
     const layerImpl = layer.getImpl();
     if (isFunction(layerImpl.selectFeatures)) {
       layerImpl.selectFeatures(features, evt.coord, evt);

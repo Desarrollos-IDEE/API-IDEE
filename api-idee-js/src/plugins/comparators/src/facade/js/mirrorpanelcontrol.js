@@ -107,11 +107,32 @@ export default class MirrorpanelControl extends IDEE.Control {
     // TO-DO ?¿
     this.backImgLayersConfig = values.backImgLayersConfig;
 
-    // eslint-disable-next-line no-underscore-dangle
-    this.target = map.getMapImpl().values_.target;
+    /**
+     * Elemento del mapa principal que se mueve a la rejilla
+     * @private
+     * @type {HTMLElement}
+     */
+    this.mapElement_ = impl.getMapElement(map);
 
     /**
-    * Defining cursor style
+     * Listeners de los cursores sincronizados por mapa
+     * @private
+     * @type {Object}
+     */
+    this.cursorListeners_ = {
+      A: null, B: null, C: null, D: null,
+    };
+
+    /**
+     * Cargas en curso o terminadas de los plugins de enabledControlsPlugins que no estaban
+     * en el núcleo activo.
+     * @private
+     * @type {Object<string, Promise>}
+     */
+    this.pluginLoads_ = {};
+
+    /**
+    * Estilo del cursor.
     */
     this.styleCursor = new IDEE.style.Point({
       icon: {
@@ -120,7 +141,6 @@ export default class MirrorpanelControl extends IDEE.Control {
         radius: 5,
         rotation: 0,
         rotate: false,
-        offset: [0, 0],
         color: 'black',
         fill: 'red',
         gradientcolor: '#088A85',
@@ -339,10 +359,10 @@ export default class MirrorpanelControl extends IDEE.Control {
     const bigContainer = document.createElement('div');
     bigContainer.id = 'lienzo';
     bigContainer.classList.add('mirrorpanel-grid');
-    const defaultBaseMap = document.getElementById(this.target.id);
+    const defaultBaseMap = this.mapElement_;
     this.oldClass = defaultBaseMap.classList.toString();
+    const toolsContainer = defaultBaseMap.parentElement.querySelector(':scope > .m-api-idee-tool-panels-container');
     defaultBaseMap.parentElement.insertBefore(bigContainer, defaultBaseMap);
-    const toolsContainer = document.querySelector('.m-api-idee-tool-panels-container');
 
     const mapjsA = document.createElement('div');
     mapjsA.id = 'mapjsA';
@@ -433,11 +453,19 @@ export default class MirrorpanelControl extends IDEE.Control {
 
     this.defaultCompareViz = modeViz;
     this.template.querySelector(`#set-mirror-${modeViz}`).classList.add('activatedComparators');
-    this.map_.refresh();
-    if (this.mapL.B !== null) { this.mapL.B.refresh(); }
-    if (this.mapL.C !== null) { this.mapL.C.refresh(); }
-    if (this.mapL.D !== null) { this.mapL.D.refresh(); }
-    this.syncMainViewportSize_();
+    this.updateViewports_();
+  }
+
+  /**
+   * Ajusta todos los mapas del espejo al tamaño de su celda.
+   *
+   * @private
+   * @function
+   */
+  updateViewports_() {
+    Object.values(this.mapL)
+      .filter((map) => map !== null)
+      .forEach((map) => this.getImpl().updateViewport(map));
   }
 
   /**
@@ -489,16 +517,14 @@ export default class MirrorpanelControl extends IDEE.Control {
       });
     }
 
-    // Le pasa la referencia del mapa principal al resto de mapas y así permite mover
-    // todos los mapas a la vez
-    this.mapL[mapLyr].getMapImpl().setView(this.map_.getMapImpl().getView());
+    this.getImpl().shareView(this.map_, this.mapL[mapLyr]);
 
     if (this.enabledControlsPlugins) {
       this.addPluginsControls(mapLyr);
     }
 
     if (this.showCursors) { this.addLayerCursor(mapLyr); }
-    this.mapL[mapLyr].refresh();
+    this.getImpl().updateViewport(this.mapL[mapLyr]);
   }
 
   createControls(control) {
@@ -530,14 +556,37 @@ export default class MirrorpanelControl extends IDEE.Control {
   }
 
   addControlsPlugins(mapLyr, p, k) {
+    const options = this.enabledControlsPlugins[k][p];
+    const mirrorMap = this.mapL[mapLyr];
     if (p === 'controls') {
-      this.mapL[mapLyr].addControls(this.enabledControlsPlugins[k][p]);
+      mirrorMap.addControls(options);
+    } else if (IDEE.plugin[p] === undefined && typeof IDEE.loadImplementation === 'function') {
+      this.loadPlugin_(p).then(() => {
+        if (this.mapL[mapLyr] === mirrorMap) {
+          this.addPluginToMap_(mirrorMap, p, options);
+        }
+      });
     } else {
-      try {
-        this.mapL[mapLyr].addPlugin(new IDEE.plugin[p](this.enabledControlsPlugins[k][p]));
-      } catch (error) {
-        IDEE.toast.error('Error: enabledControlsPlugins');
-      }
+      this.addPluginToMap_(mirrorMap, p, options);
+    }
+  }
+
+  loadPlugin_(p) {
+    const implementation = this.map_.getImplementation();
+    const key = `${implementation}/${p}`;
+    if (this.pluginLoads_[key] === undefined) {
+      this.pluginLoads_[key] = IDEE.loadImplementation(implementation, {
+        plugins: [p.toLowerCase()],
+      }).catch(() => undefined);
+    }
+    return this.pluginLoads_[key];
+  }
+
+  addPluginToMap_(mirrorMap, p, options) {
+    try {
+      mirrorMap.addPlugin(new IDEE.plugin[p](options));
+    } catch (error) {
+      IDEE.toast.error(`${getValue('exception.enabledControlsPlugins')}: ${p}`);
     }
   }
 
@@ -550,12 +599,13 @@ export default class MirrorpanelControl extends IDEE.Control {
       name: `Coordenadas centro ${mapLyr}`,
     }, { displayInLayerSwitcher: false });
 
+    const { x, y } = this.mapL[mapLyr].getCenter();
     this.featureLyrCursor[mapLyr] = new IDEE.Feature(`Center${mapLyr}`, {
       type: 'Feature',
       properties: {},
       geometry: {
         type: 'Point',
-        coordinates: this.mapL[mapLyr].getCenter(),
+        coordinates: [x, y],
       },
     });
 
@@ -563,20 +613,19 @@ export default class MirrorpanelControl extends IDEE.Control {
     this.lyrCursor[mapLyr].setStyle(this.styleCursor);
     this.lyrCursor[mapLyr].setZIndex(5000);
     this.mapL[mapLyr].addLayers(this.lyrCursor[mapLyr]);
-    this.mapL[mapLyr].getMapImpl().on('pointermove', (event) => {
+    this.cursorListeners_[mapLyr] = ({ coord }) => {
       this.lyrCursor[mapLyr].setVisible(false);
       Object.keys(this.featureLyrCursor).forEach((k) => {
-        if (k !== mapLyr) {
-          if (this.featureLyrCursor[k] !== null) {
-            this.lyrCursor[k].setVisible(true);
-            this.featureLyrCursor[k].setGeometry({
-              type: 'Point',
-              coordinates: event.coordinate,
-            });
-          }
+        if (k !== mapLyr && this.featureLyrCursor[k] !== null) {
+          this.lyrCursor[k].setVisible(true);
+          this.featureLyrCursor[k].setGeometry({
+            type: 'Point',
+            coordinates: coord,
+          });
         }
       });
-    });
+    };
+    this.mapL[mapLyr].on(IDEE.evt.MOVE_MOUSE, this.cursorListeners_[mapLyr]);
   }
 
   manageLyrAvailable(lyrList) {
@@ -606,6 +655,24 @@ export default class MirrorpanelControl extends IDEE.Control {
      * @api stable
      */
   removeMaps() {
+    if (this.cursorListeners_.A !== null) {
+      this.map_.un(IDEE.evt.MOVE_MOUSE, this.cursorListeners_.A);
+    }
+    if (this.lyrCursor.A !== null) {
+      this.map_.removeLayers(this.lyrCursor.A);
+    }
+    ['B', 'C', 'D'].forEach((key) => {
+      const mirrorMap = this.mapL[key];
+      if (mirrorMap) {
+        this.getImpl().unshareView(mirrorMap);
+        this.getImpl().releaseMap(mirrorMap);
+      }
+    });
+    this.maps.forEach((key) => {
+      this.cursorListeners_[key] = null;
+      this.lyrCursor[key] = null;
+      this.featureLyrCursor[key] = null;
+    });
     this.mapL.A = null;
     this.mapL.B = null;
     this.mapL.C = null;
@@ -613,19 +680,21 @@ export default class MirrorpanelControl extends IDEE.Control {
   }
 
   destroyMapsContainer() {
-    this.manageVisionPanelByCSSGrid(0);
     const lienzo = document.getElementById('lienzo');
-    const mapjsA = document.getElementById('mapjsA');
-    const mainMap = mapjsA.querySelector('.m-api-idee-map-panel');
-    const mainToolPanelsContainer = mapjsA.querySelector('.m-api-idee-tool-panels-container');
+    if (lienzo) {
+      this.manageVisionPanelByCSSGrid(0);
+      const mapjsA = document.getElementById('mapjsA');
+      const mainMap = this.mapElement_;
+      const mainToolPanelsContainer = mapjsA.querySelector(':scope > .m-api-idee-tool-panels-container');
 
-    lienzo.parentElement.insertBefore(mainToolPanelsContainer, lienzo);
-    lienzo.parentElement.insertBefore(mainMap, lienzo);
-    mainMap.style.display = 'block';
-    mainMap.classList = this.oldClass;
+      lienzo.parentElement.insertBefore(mainToolPanelsContainer, lienzo);
+      lienzo.parentElement.insertBefore(mainMap, lienzo);
+      mainMap.style.display = 'block';
+      mainMap.classList = this.oldClass;
 
-    lienzo.remove();
-    this.syncMainViewportSize_();
+      lienzo.remove();
+      this.syncMainViewportSize_();
+    }
   }
 
   /**
@@ -721,14 +790,11 @@ export default class MirrorpanelControl extends IDEE.Control {
      * @api stable
      */
   equals(control) {
-    // eslint-disable-next-line no-undef
-    return control instanceof CompareMirrorpanel;
+    return control instanceof MirrorpanelControl;
   }
 
   syncMainViewportSize_() {
-    const olMap = this.map_.getMapImpl();
-    olMap.updateSize();
-    olMap.getView().setViewportSize(olMap.getSize());
+    this.getImpl().updateViewport(this.map_);
   }
 
   addEventKey_() {

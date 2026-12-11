@@ -4,12 +4,15 @@ window.IDEE.plugin.SelectionZoom = SelectionZoom;
 
 IDEE.language.setLang('es');
 
-const map = IDEE.map({
+const is3D = IDEE.impl.Map.prototype.getImplementation() === 'cesium';
+
+let map = IDEE.map({
   container: 'mapjs',
   zoom: 5,
-  maxZoom: 20,
-  minZoom: 2,
-  center: [-467062.8225, 4783459.6216],
+  ...(is3D
+    ? { center: [-4.1957, 39.4] }
+    : { maxZoom: 20, minZoom: 2, center: [-467062.8225, 4783459.6216] }),
+  controls: ['implementationswitcher'],
 });
 window.map = map;
 
@@ -51,7 +54,7 @@ const DEFAULT_OPTIONS = [
 let mp = null;
 
 const createPlugin = (options) => {
-  mp = new SelectionZoom(options);
+  mp = new IDEE.plugin.SelectionZoom(options);
   window.mp = mp;
   map.addPlugin(mp);
 };
@@ -59,6 +62,13 @@ const createPlugin = (options) => {
 const removePlugin = () => {
   if (mp) map.removePlugins(mp);
 };
+
+window.addEventListener('idee:implementationchange', ({ detail }) => {
+  map = detail.map;
+  window.map = map;
+  mp = map.getPlugins().find((plugin) => plugin.name === 'selectionzoom') || null;
+  window.mp = mp;
+});
 
 const removeButton = document.getElementById('removeButton');
 removeButton.addEventListener('click', () => { removePlugin(); });

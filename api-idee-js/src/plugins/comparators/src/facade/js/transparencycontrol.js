@@ -28,6 +28,7 @@ export default class TransparencyControl extends IDEE.Control {
     // 2. implementation of this control
     const impl = new TransparencyImplControl();
     super('Transparency', impl);
+    impl.facadeControl = this;
     impl.addTo(map);
 
     /**
@@ -137,6 +138,13 @@ export default class TransparencyControl extends IDEE.Control {
     this.freezeSpyEye = false;
 
     this.fatherControl = fatherControl;
+
+    /**
+     * Listener de los atajos de teclado
+     * @private
+     * @type {Function}
+     */
+    this.keyHandler_ = (evt) => this.onKeyDown_(evt);
   }
 
   /**
@@ -194,7 +202,7 @@ export default class TransparencyControl extends IDEE.Control {
       this.template
         .querySelector('#m-transparency-lock')
         .addEventListener('click', (evt) => {
-          IDEE.dialog.info('Mueva el cursor a la zona deseada y pulse Ctrl+Shift+Enter para congelar');
+          IDEE.dialog.info(getValue('freezeHelp'));
         });
       this.template
         .querySelector('#m-transparency-unlock')
@@ -243,37 +251,77 @@ export default class TransparencyControl extends IDEE.Control {
       html.querySelector('#m-comparators-contents').appendChild(t);
     });
 
-    document.addEventListener('keydown', (zEvent) => {
-      if (!this.enabledKeyFunctions) {
-        return;
-      }
-      if (zEvent.ctrlKey && zEvent.shiftKey && zEvent.key === 'ArrowUp') { // case sensitive
-        if (this.radius >= 200) return;
-        this.radius += 20;
-        this.getImpl().setRadius(this.radius);
-        this.template.querySelector('#input-transparent-radius').value = this.radius;
-      }
-      if (zEvent.ctrlKey && zEvent.shiftKey && zEvent.key === 'ArrowDown') { // case sensitive
-        if (this.radius <= 32) return;
-        this.radius -= 20;
-        this.getImpl().setRadius(this.radius);
-        this.template.querySelector('#input-transparent-radius').value = this.radius;
-      }
-      if (zEvent.ctrlKey && zEvent.shiftKey && zEvent.key === 'Enter') {
-        this.freeze = !this.freeze;
-        this.getImpl().setFreeze(this.freeze);
-        if (this.freeze) {
-          this.template.querySelector('#m-transparency-lock').style.display = 'none';
-          this.template.querySelector('#m-transparency-unlock').style.display = 'inline';
-        } else {
-          this.template.querySelector('#m-transparency-lock').style.display = 'inline';
-          this.template.querySelector('#m-transparency-unlock').style.display = 'none';
-        }
-      }
-    });
+    document.removeEventListener('keydown', this.keyHandler_);
+    document.addEventListener('keydown', this.keyHandler_);
 
-    // Para activar cuando se haga clic en el boton transparency-btn
     this.evtActive_();
+  }
+
+  /**
+    * Atajos de teclado.
+    *
+    * @private
+    * @function
+    * @param {KeyboardEvent} zEvent Evento de teclado.
+    */
+  onKeyDown_(zEvent) {
+    if (this.enabledKeyFunctions && this.template && zEvent.ctrlKey && zEvent.shiftKey) {
+      if (zEvent.key === 'ArrowUp') {
+        this.changeRadius_(this.radius + 20);
+      } else if (zEvent.key === 'ArrowDown') {
+        this.changeRadius_(this.radius - 20);
+      } else if (zEvent.key === 'Enter') {
+        this.toggleFreeze_();
+      }
+    }
+  }
+
+  /**
+    * Cambia el radio de la lupa dentro de los límites del control.
+    *
+    * @private
+    * @function
+    * @param {Number} radius Radio solicitado.
+    */
+  changeRadius_(radius) {
+    const clamped = Math.min(Math.max(radius, this.minRadius), this.maxRadius);
+    if (clamped !== this.radius) {
+      this.radius = clamped;
+      this.getImpl().setRadius(this.radius);
+      this.template.querySelector('#input-transparent-radius').value = this.radius;
+    }
+  }
+
+  /**
+    * Congela o descongela la posición de la lupa.
+    *
+    * @private
+    * @function
+    */
+  toggleFreeze_() {
+    this.freeze = !this.freeze;
+    this.getImpl().setFreeze(this.freeze);
+    if (this.freeze) {
+      this.template.querySelector('#m-transparency-lock').style.display = 'none';
+      this.template.querySelector('#m-transparency-unlock').style.display = 'inline';
+    } else {
+      this.template.querySelector('#m-transparency-lock').style.display = 'inline';
+      this.template.querySelector('#m-transparency-unlock').style.display = 'none';
+    }
+  }
+
+  /**
+    * Avisa de que la capa seleccionada no se puede comparar con la implementación
+    * actual y retira el efecto.
+    *
+    * @public
+    * @function
+    * @param {IDEE.Layer} layer Capa que no se puede comparar.
+    * @api
+    */
+  notifyLayerNotComparable(layer) {
+    IDEE.toast.error(`${getValue('exception.layerNotComparable')}: ${layer.legend || layer.name}`, null, 6000);
+    this.removeEffects();
   }
 
   evtActive_() {
@@ -341,7 +389,9 @@ export default class TransparencyControl extends IDEE.Control {
     */
   deactivate() {
     if (this.layerSelected === null) this.layerSelected = this.layers[0];
+    document.removeEventListener('keydown', this.keyHandler_);
     this.removeEffects();
+    this.getImpl().destroy();
 
     if (this.template) this.template.remove();
     this.layerSelected = null;
@@ -359,8 +409,10 @@ export default class TransparencyControl extends IDEE.Control {
   }
 
   destroy() {
+    document.removeEventListener('keydown', this.keyHandler_);
     this.removeLayers_();
     this.removeEffects();
+    this.getImpl().destroy();
 
     this.name_ = null;
     this.map_ = null;

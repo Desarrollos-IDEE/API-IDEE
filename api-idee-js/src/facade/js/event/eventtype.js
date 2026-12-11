@@ -104,6 +104,14 @@ export const ADDED_LAYERGROUP = 'added:layergroup';
 export const ADDED_TO_LAYERGROUP = 'added:tolayergroup';
 
 /**
+ * Evento que se produce al eliminar una capa de un LayerGroup.
+ * @public
+ * @type {string}
+ * @api
+ */
+export const REMOVED_FROM_LAYERGROUP = 'removed:fromlayergroup';
+
+/**
  * Evento que se produce al añadir WFS.
  * @public
  * @type {string}
@@ -320,6 +328,14 @@ export const LOAD = 'load';
 export const LOAD_ERROR = 'load:error';
 
 /**
+ * Evento que se produce cuando el servicio rechaza el token de una capa (HTTP 401/403).
+ * @public
+ * @type {string}
+ * @api
+ */
+export const LOAD_UNAUTHORIZED = 'load:unauthorized';
+
+/**
  * Evento que se produce al cargarse las capas.
  * @public
  * @type {string}
@@ -366,6 +382,14 @@ export const CHANGE_PROJ = 'change:proj';
  * @api
  */
 export const CHANGE_STYLE = 'change:style';
+
+/**
+ * Evento que se produce cuando se ha cambiado la atribución de una capa.
+ * @public
+ * @type {string}
+ * @api
+ */
+export const CHANGE_ATTRIBUTION = 'change:attribution';
 
 /**
  * Evento que se produce cuando se ha cambiado el zoom.
@@ -470,3 +494,13 @@ export const CHANGE_ROTATION = 'change:rotation';
  * @api
  */
 export const LOAD_ALL_TILES = 'load:alltiles';
+
+/**
+ * Evento de `window` que se produce al cambiar la implementación del mapa con el control
+ * ImplementationSwitcher. Su `detail` contiene el mapa nuevo (`map`), su implementación
+ * (`implementation`) y la anterior (`previous`).
+ * @public
+ * @type {string}
+ * @api
+ */
+export const IMPLEMENTATION_CHANGE = 'idee:implementationchange';

@@ -1,4 +1,8 @@
 <div class="m-vectorsmanagement-creation-container">
+    {{#if editingSession}}
+    <!-- Sesión de edición de la capa (DataIDEE): la rellena editingsession.html -->
+    <section id="m-vectorsmanagement-editing" class="m-vectorsmanagement-editing" aria-label="{{translations.editing_edit}}"></section>
+    {{/if}}
     <div id="creationBtns" class="m-vectorsmanagement-creationBtns">
         <button tabindex="0" id="pointdrawing" class="vectorsmanagement-icon-pin" title="{{translations.creationPoint}}"></button>
         <button tabindex="0" id="pointlocateddrawing" class="vectorsmanagement-icon-pin-located" title="{{translations.creationCoordPoint}}"></button>
@@ -7,6 +11,7 @@
         <button tabindex="0" id="figuredrawing" class="vectorsmanagement-icon-medir-area" title="{{translations.creationFigure}}"></button>
         <button tabindex="0" id="textdrawing" class="vectorsmanagement-icon-font" title="{{translations.creationText}}"></button>
     </div>
+    <div id="m-vectorsmanagement-creation-snap" class="m-vectorsmanagement-snap-container closed"></div>
     <div id="m-point-coordinates" class="closed">
         <div>
             <div class="m-point-coordinates-container">
@@ -14,13 +19,13 @@
                     <div id="m-point-coordinates-coordinatesSystem">
                         <label tabindex="0" for="m-point-coordinates-srs" role="text" aria-label="SRS">SRS:</label>
                         <select tabindex="0" name="srs" id="m-point-coordinates-srs" class="dropdown">
-                            <option class="m-point-coordinates-srs-option" data-units="d" value="EPSG:4258" option="selected">ETRS89 Geográficas (4258)</option>
-                            <option class="m-point-coordinates-srs-option" data-units="d" value="EPSG:4326">WGS84 Geográficas (4326)</option>
+                            <option class="m-point-coordinates-srs-option" data-units="d" value="EPSG:4258" option="selected">ETRS89 {{translations.srsGeographic}} (4258)</option>
+                            <option class="m-point-coordinates-srs-option" data-units="d" value="EPSG:4326">WGS84 {{translations.srsGeographic}} (4326)</option>
                             <option class="m-point-coordinates-srs-option" data-units="m" value="EPSG:3857">WGS84 Pseudo Mercator (3857)</option>
-                            <option class="m-point-coordinates-srs-option" data-units="m" value="EPSG:25831">ETRS89 UTM huso 31 (25831)</option>
-                            <option class="m-point-coordinates-srs-option" data-units="m" value="EPSG:25830">ETRS89 UTM huso 30 (25830)</option>
-                            <option class="m-point-coordinates-srs-option" data-units="m" value="EPSG:25829">ETRS89 UTM huso 29 (25829)</option>
-                            <option class="m-point-coordinates-srs-option" data-units="m" value="EPSG:25828">ETRS89 UTM huso 28 (25828)</option>
+                            <option class="m-point-coordinates-srs-option" data-units="m" value="EPSG:25831">ETRS89 {{translations.srsUtmZone}} 31 (25831)</option>
+                            <option class="m-point-coordinates-srs-option" data-units="m" value="EPSG:25830">ETRS89 {{translations.srsUtmZone}} 30 (25830)</option>
+                            <option class="m-point-coordinates-srs-option" data-units="m" value="EPSG:25829">ETRS89 {{translations.srsUtmZone}} 29 (25829)</option>
+                            <option class="m-point-coordinates-srs-option" data-units="m" value="EPSG:25828">ETRS89 {{translations.srsUtmZone}} 28 (25828)</option>
                         </select>
                     </div>
                     <div tabindex="0" id="m-point-coordinates-utm" class="closed">
@@ -61,7 +66,7 @@
                 <option value='6'>{{translations.hexagono}}</option>
             </select>
             <input tabindex="0" type="checkbox" id="m-vectorsmanagement-irregularFigure">
-            <label tabindex="0" for="m-vectorsmanagement-irregularFigure">Irregular</label>
+            <label tabindex="0" for="m-vectorsmanagement-irregularFigure">{{translations.irregular}}</label>
         </div>
     </div>
 </div>

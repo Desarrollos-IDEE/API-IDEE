@@ -1,4 +1,45 @@
-01/07/26 Versión 1.1.0
+Versión 2.0.0
+- Se refactoriza IDEE.layer.GeoPackage: la fuente de datos pasa a datasource/ con contratos, estrategias de carga y lectores, manteniendo la API pública, la firma histórica, el formato REST y toJSON.
+- GeoPackage: nuevo parámetro loadStrategy (full, bbox, range); tiled: true equivale a bbox. Con range se leen por rangos HTTP solo las partes necesarias del fichero, con descarga completa como reserva.
+- GeoPackage: el contenedor ofrece la API común de capa (visibilidad, opacidad, z-index, extensión, zoom mínimo y máximo, refresh y refreshInterval).
+- GeoPackage: Cesium carga por extensión visible como OpenLayers y, en modo descarga, se reutiliza el índice R*Tree del fichero.
+- GeoPackage: se muestra un mensaje claro cuando el servidor no permite CORS o no responde.
+- GeoPackage: las tablas de teselas se dibujan debajo de las vectoriales también en OpenLayers, igual que en Cesium.
+- API-REST: se añade el formato posicional GeoPackage*leyenda*url*nombre*loadStrategy.
+- Se añade IDEE.Layer.getRestLayers; ShareMap y LayerGroup comparten un GeoPackage con una sola cadena REST.
+- Se añade la variable de configuración MAX_FILE_SIZE_MB (20 por defecto); el aviso de fichero demasiado grande muestra el límite configurado y el plugin Layerswitcher ya no lo cierra al instante.
+- Se soluciona toGeoJSON de GeoPackage con tableNames y el zoom de Layerswitcher a capas GeoPackageTile.
+- Se soluciona en Cesium la reproyección de líneas de capas GeoJSON con un sistema de referencia distinto de EPSG:4326.
+- Se soluciona el error al asignar cql a una capa WMS antes de recibir su GetCapabilities.
+- KML: la primera carga comprueba la respuesta como KMZ (error HTTP, respuesta vacía o XML no válido) y, si falla, la capa emite LOAD_ERROR en OpenLayers y Cesium en lugar de quedarse sin notificar o emitir LOAD sin objetos geográficos. Un KML con XML defectuoso que antes se mostraba en parte ya no se carga.
+- GPX: los errores de carga también emiten LOAD_ERROR, además del diálogo de error.
+- API-REST: se añaden a rest.json ejemplos de capas KML, KMZ y GPX con parámetros nombrados (clave=valor).
+
+
+21/10/26 - Versión 1.2.0
+- Se soluciona el problema de añadir capas WMTS mediante Layerswitcher.
+- Layerswitcher: se eliminan servicios repetidos o en desuso (ie: Copernicus Land Monitoring).
+- Se soluciona el problema de la medición en el plugin VectorsManagement.
+- Se incorpora la gestión de secciones en el Layerswitcher.
+- Se soluciona problema con peticiones al proxy con url con espacio.
+- Actualizadas/Añadidas etiquetas de metadatos de plugins: author, org, homepage y funding.
+- Se soluciona problemas con el filtro LIKE cuando el valor del atributo es nulo.
+- Implementada clase IDEE.stac.Catalog.
+- Implementada clase IDEE.style.Raster.
+- Implementada la clase IDEE.style.Tiles3D que permite asignar estilos a capas IDEE.layer.Tiles3D.
+- Se adapta IDEE.remote para aceptar cabeceras.
+- Implementados los plugins CatalogManager y RasterManagement.
+- Se dan de alta nuevas proyecciones y se adapta extensión de 25830.
+- Se soluciona problema con scroll del plugin InfoCoordinates.
+- Se adapta el parámetro blob de GeoTIFF para que acepte instancia de Blob y URL de objeto Blob.
+- GeoTIFF: se le añaden las propiedades en el segundo objeto cacheSize y blockSize.
+- Plugin CatalogManager: se hace uso de las propiedades cacheSize y blockSize para que las imágenes pesadas se carguen sin huecos. Además el tamaño de cacheSize es configurable en el plugin.
+- Plugin Layerswitcher: mejoras en la ordenación de secciones y mejoras sobre la gestión de borrar grupos.
+- Se solucionan problemas con plugin PrintViewManagement: inconsistencia entre la escala y el mapa, coordenadas en las esquinas del mapa impreso, error de impresión cuando de utiliza el plugin Locator y enlaces rotos de los logos en la plantilla “Mapa completo”.
+- En el plugin printviewmanagement se le añade un margen de seguridad a las plantillas.
+
+
+01/07/26 - Versión 1.1.0
 - Se añade el método getImageMap para generar la imagen del mapa.
 - Se soluciona problemas con filtros espaciales en Cesium.
 - Se soluciona problema en estilos con patrones en polígonos.

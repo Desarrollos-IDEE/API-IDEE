@@ -11,7 +11,12 @@ import { compileSync as compileTemplate } from 'IDEE/util/Template';
 import Popup from 'IDEE/Popup';
 import * as EventType from 'IDEE/event/eventtype';
 import { MapLibreLayer } from '@geoblocks/ol-maplibre-layer';
+import { setWorkerUrl } from 'maplibre-gl';
 import LayerBase from './Layer';
+
+// MapLibre carga su worker desde un fichero aparte: webpack lo publica junto al
+// núcleo (dist/js) y esta URL se resuelve a partir del script del núcleo.
+setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).toString());
 
 /**
  * @classdesc
@@ -204,8 +209,9 @@ class MapLibre extends LayerBase {
     this.handlerStyleLoad_().then(() => {
       const mapLibreMap = this.olLayer.mapLibreMap;
 
-      const layers = mapLibreMap.getStyle().layers;
-      const idBackground = layers.find(({ type }) => type === 'background').id;
+      const background = mapLibreMap.getStyle().layers.find(({ type }) => type === 'background');
+      if (!background) return;
+      const idBackground = background.id;
 
       if (this.disableBackgroundColor === true) {
         mapLibreMap.setPaintProperty(idBackground, 'background-color', 'transparent');

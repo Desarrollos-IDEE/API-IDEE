@@ -10,13 +10,35 @@ import {
 } from 'IDEE/util/Utils';
 import FacadeLayerBase from 'IDEE/layer/Layer';
 import { get as getRemote } from 'IDEE/util/Remote';
-import * as EventType from 'IDEE/event/eventtype';
 import { ImageryLayer, Rectangle, WebMapServiceImageryProvider } from 'cesium';
 import { getValue } from 'IDEE/i18n/language';
 import LayerBase from './Layer';
 import GetCapabilities from '../util/WMSCapabilities';
 import FormatWMS from '../format/WMS';
 import ImplUtils from '../util/Utils';
+
+/**
+ * Ajusta los estilos al número de capas del servicio: si hay más capas que
+ * estilos se repite el último y si hay más estilos que capas se recortan.
+ *
+ * @param {String|Array<String>} styles Estilos.
+ * @param {String|Array<String>} layerNames Nombres de las capas.
+ * @returns {String} Estilos procesados.
+ */
+const processStyles = (styles, layerNames) => {
+  if (isNullOrEmpty(styles) || isNullOrEmpty(layerNames)) {
+    return styles;
+  }
+  const layerNamesArray = isArray(layerNames) ? layerNames : layerNames.split(',');
+  const stylesArray = isArray(styles) ? [...styles] : styles.split(',');
+  if (layerNamesArray.length > stylesArray.length) {
+    const lastStyle = stylesArray[stylesArray.length - 1] || '';
+    while (stylesArray.length < layerNamesArray.length) {
+      stylesArray.push(lastStyle);
+    }
+  }
+  return stylesArray.slice(0, layerNamesArray.length).join(',');
+};
 
 /**
  * @classdesc
@@ -171,16 +193,7 @@ class WMS extends LayerBase {
    * @api stable
    */
   setVisible(visibility) {
-    this.visibility = visibility;
-    // if this layer is base then it hides all base layers
-    if ((visibility === true) && (this.isBase !== false)) {
-      // set this layer visible
-      if (!isNullOrEmpty(this.cesiumLayer)) {
-        this.cesiumLayer.show = visibility;
-      }
-    } else if (!isNullOrEmpty(this.cesiumLayer)) {
-      this.cesiumLayer.show = visibility;
-    }
+    this.setBaseLayerVisible_(visibility);
   }
 
   /**
@@ -205,7 +218,7 @@ class WMS extends LayerBase {
    */
   addTo(map) {
     this.map = map;
-    this.fire(EventType.ADDED_TO_MAP);
+    this.fireAddedToMap_();
 
     if (this.useCapabilities || this.isWMSfull) {
       // just one WMS layer and useCapabilities
@@ -287,10 +300,8 @@ class WMS extends LayerBase {
       source,
       extend({
         show: visible,
-        minimumTerrainLevel: this.minZoom,
-        maximumTerrainLevel: this.maxZoom - 1,
         rectangle: Rectangle.fromDegrees(extent[0], extent[1], extent[2], extent[3]),
-        alpha: opacity || 1,
+        alpha: opacity ?? 1,
       }, this.vendorOptions_, true),
     );
 
@@ -298,6 +309,24 @@ class WMS extends LayerBase {
     this.map.getMapImpl().imageryLayers.add(this.cesiumLayer, zIndex);
 
     this.setVisible(this.visibility);
+  }
+
+  /**
+   * Toma la leyenda del estilo activo de la capa en sus capacidades (o la del
+   * primer estilo si no tiene ninguno), como en OpenLayers.
+   * - ⚠️ Advertencia: Este método no debe ser llamado por el usuario.
+   *
+   * @param {Object} capabilitiesLayer Capa de las capacidades.
+   */
+  refreshLegendUrlByStyle_(capabilitiesLayer) {
+    const styles = capabilitiesLayer?.Style || capabilitiesLayer?.style || [];
+    const [current] = isArray(this.styles) ? this.styles : String(this.styles || '').split(',');
+    const style = (isNullOrEmpty(current) ? null : styles.find((s) => s.Name === current))
+      || styles[0];
+    const legend = style?.LegendURL?.[0]?.OnlineResource;
+    if (!isNullOrEmpty(legend)) {
+      this.legendUrl_ = legend;
+    }
   }
 
   // Devuelve un capabilities formateado en el caso
@@ -309,11 +338,7 @@ class WMS extends LayerBase {
         // eslint-disable-next-line no-underscore-dangle
         && capabilitiesLayer[i].Name === selff.facadeLayer_.name) {
         capabilitiesLayer = capabilitiesLayer[i];
-
-        try {
-          this.legendUrl_ = capabilitiesLayer.Style[0].LegendURL[0].OnlineResource;
-          /* eslint-disable no-empty */
-        } catch (err) {}
+        this.refreshLegendUrlByStyle_(capabilitiesLayer);
       } else if (capabilitiesLayer[i] !== undefined && capabilitiesLayer[i].Layer !== undefined) {
         if (capabilitiesLayer[i].Layer
           // eslint-disable-next-line no-underscore-dangle
@@ -321,10 +346,7 @@ class WMS extends LayerBase {
           capabilitiesLayer = capabilitiesLayer[i].Layer
             // eslint-disable-next-line no-underscore-dangle
             .filter((l) => l.Name === selff.facadeLayer_.name)[0];
-          try {
-            this.legendUrl_ = capabilitiesLayer.Style[0].LegendURL[0].OnlineResource;
-            /* eslint-disable no-empty */
-          } catch (err) {}
+          this.refreshLegendUrlByStyle_(capabilitiesLayer);
         }
       }
     }
@@ -387,6 +409,10 @@ class WMS extends LayerBase {
       Object.keys(this.options.params).forEach((key) => {
         layerParams[key.toUpperCase()] = this.options.params[key];
       });
+    }
+
+    if (!isNullOrEmpty(this.cql_)) {
+      layerParams.CQL_FILTER = this.cql_;
     }
 
     if (this.tiled !== true) {
@@ -530,6 +556,76 @@ class WMS extends LayerBase {
     }
 
     return this.getCapabilitiesPromise;
+  }
+
+  /**
+   * Devuelve el estilo de la capa.
+   *
+   * @public
+   * @function
+   * @returns {string | Array} Estilo de la capa.
+   * @api stable
+   */
+  getStyles() {
+    return this.styles;
+  }
+
+  /**
+   * Esta función aplica estilos a la capa: recrea el proveedor con el nuevo
+   * parámetro STYLES manteniendo la capa y sus opciones de representación.
+   *
+   * Leyenda del estilo elegido según las capacidades
+   * @public
+   * @function
+   * @param {String|Array<String>} newStyles Nuevo estilo a aplicar.
+   * @api stable
+   */
+  setStyles(newStyles) {
+    const layerNames = isNullOrEmpty(this.layers) ? this.name : this.layers;
+    this.styles = processStyles(newStyles, layerNames);
+
+    const capabilitiesStyles = this.facadeLayer_?.capabilitiesMetadata?.style;
+    if (isArray(capabilitiesStyles)) {
+      const styleName = isArray(newStyles) ? newStyles[0] : String(newStyles).split(',')[0];
+      const style = capabilitiesStyles.find((s) => s.Name === styleName);
+      const legend = style?.LegendURL?.[0]?.OnlineResource;
+      if (!isNullOrEmpty(legend)) {
+        this.legendUrl_ = legend;
+      }
+    }
+
+    if (!isNullOrEmpty(this.cesiumLayer) && !isNullOrEmpty(this.map)) {
+      this.replaceAutoRefreshProvider(this.createCesiumSource_());
+    }
+  }
+
+  /**
+   * Devuelve el valor de la propiedad "cql".
+   *
+   * @function
+   * @getter
+   * @return {String} Filtro CQL.
+   * @api
+   */
+  get cql() {
+    return this.cql_;
+  }
+
+  /**
+   * Sobrescribe el valor de la propiedad "cql": el filtro se envía como CQL_FILTER y
+   * sustituye al de "params". Si la capa ya está en el visor, recrea su proveedor; si no,
+   * se aplica al crearla.
+   *
+   * @function
+   * @setter
+   * @param {String} newCql Filtro CQL.
+   * @api
+   */
+  set cql(newCql) {
+    this.cql_ = newCql;
+    if (!isNullOrEmpty(this.cesiumLayer) && !isNullOrEmpty(this.map)) {
+      this.replaceAutoRefreshProvider(this.createCesiumSource_());
+    }
   }
 
   /**

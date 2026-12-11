@@ -7,11 +7,14 @@
     <meta http-equiv="X-UA-Compatible" content="IE=edge" />
     <meta name="idee" content="yes">
     <title>Infocoordinates TEST</title>
-    <link href="https://componentes-beta.idee.es/api-idee/assets/css/apiidee.ol.min.css" rel="stylesheet" />
-    <link href="https://componentes-beta.idee.es/api-idee/plugins/fulltoc/fulltoc.ol.min.css" rel="stylesheet" />
-    <link href="https://componentes-beta.idee.es/api-idee/plugins/information/information.ol.min.css" rel="stylesheet" />
-    <link href="https://componentes-beta.idee.es/api-idee/plugins/measurebar/measurebar.ol.min.css" rel="stylesheet" />
-    <link href="https://componentes-beta.idee.es/api-idee/plugins/vectors/vectors.ol.min.css" rel="stylesheet" />
+    <link href="http://localhost:8080/api-idee/assets/css/apiidee.ol.min.css" rel="stylesheet" />
+    <!-- <link href="http://localhost:8080/api-idee/assets/css/apiidee.cesium.min.css" rel="stylesheet" /> -->
+    <link href="http://localhost:8080/api-idee/plugins/fulltoc/fulltoc.ol.min.css" rel="stylesheet" />
+    <!-- <link href="http://localhost:8080/api-idee/plugins/fulltoc/fulltoc.cesium.min.css" rel="stylesheet" /> -->
+    <link href="http://localhost:8080/api-idee/plugins/information/information.ol.min.css" rel="stylesheet" />
+    <!-- <link href="http://localhost:8080/api-idee/plugins/information/information.cesium.min.css" rel="stylesheet" /> -->
+    <link href="http://localhost:8080/api-idee/plugins/vectors/vectors.ol.min.css" rel="stylesheet" />
+    <!-- <link href="http://localhost:8080/api-idee/plugins/vectors/vectors.cesium.min.css" rel="stylesheet" /> -->
 
 </head>
 
@@ -82,12 +85,28 @@
         </div>
     </div>
     <div id="mapjs" class="container"></div>
-    <script type="text/javascript" src="https://componentes-beta.idee.es/api-idee/js/apiidee.ol.min.js"></script>
-    <script type="text/javascript" src="https://componentes-beta.idee.es/api-idee/js/configuration.js"></script>
-    <script type="text/javascript" src="https://componentes-beta.idee.es/api-idee/plugins/fulltoc/fulltoc.ol.min.js"></script>
-    <script type="text/javascript" src="https://componentes-beta.idee.es/api-idee/plugins/information/information.ol.min.js"></script>
-    <script type="text/javascript" src="https://componentes-beta.idee.es/api-idee/plugins/measurebar/measurebar.ol.min.js"></script>
-    <script type="text/javascript" src="https://componentes-beta.idee.es/api-idee/plugins/vectors/vectors.ol.min.js"></script>
+    <script type="text/javascript" src="http://localhost:8080/api-idee/js/apiidee.ol.min.js"></script>
+    <!-- <script type="text/javascript" src="http://localhost:8080/api-idee/js/apiidee.cesium.min.js"></script> -->
+    <script type="text/javascript" src="http://localhost:8080/api-idee/js/configuration.js"></script>
+    <script type="text/javascript">
+        IDEE.config('implementationswitcher', (IDEE.config.implementationswitcher || []).map((implementation) => (
+            implementation.type === 'cesium' ? {
+                ...implementation,
+                plugins: {
+                    ...implementation.plugins,
+                    infocoordinates: {
+                        js: new URL('../dist/infocoordinates.cesium.min.js', window.location.href).href,
+                        css: new URL('../dist/infocoordinates.cesium.min.css', window.location.href).href,
+                    },
+                },
+            } : implementation)));
+    </script>
+    <script type="text/javascript" src="http://localhost:8080/api-idee/plugins/fulltoc/fulltoc.ol.min.js"></script>
+    <!-- <script type="text/javascript" src="http://localhost:8080/api-idee/plugins/fulltoc/fulltoc.cesium.min.js"></script> -->
+    <script type="text/javascript" src="http://localhost:8080/api-idee/plugins/information/information.ol.min.js"></script>
+    <!-- <script type="text/javascript" src="http://localhost:8080/api-idee/plugins/information/information.cesium.min.js"></script> -->
+    <script type="text/javascript" src="http://localhost:8080/api-idee/plugins/vectors/vectors.ol.min.js"></script>
+    <!-- <script type="text/javascript" src="http://localhost:8080/api-idee/plugins/vectors/vectors.cesium.min.js"></script> -->
     <script type="text/javascript" src="/main.js"></script>
 </body>
 

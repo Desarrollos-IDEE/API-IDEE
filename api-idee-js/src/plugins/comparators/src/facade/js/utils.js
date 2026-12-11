@@ -1,230 +1,5 @@
 import { handlerErrorGenericLayer, handlerErrorTileLoadFunction } from './errorhandling';
 
-export const dicAccesibilityButton = {
-  'set-mirror-0': [
-    {
-      id: 'mapLASelect_label',
-      text: {
-        principalMap: 'Capas del mapa:',
-        secondaryMap: 'Capas del mapa:',
-      },
-    },
-  ],
-  'set-mirror-1': [
-    {
-      id: 'mapLASelect_label',
-      text: {
-        principalMap: 'Capas del mapa derecho:',
-        secondaryMap: 'Capas del mapa izquierdo:',
-      },
-    },
-    {
-      id: 'mapLBSelect_label',
-      text: {
-        principalMap: 'Capas del mapa izquierdo:',
-        secondaryMap: 'Capas del mapa derecho:',
-      },
-    },
-  ],
-  'set-mirror-2': [
-    {
-      id: 'mapLASelect_label',
-      text: {
-        principalMap: 'Capas del mapa superior:',
-        secondaryMap: 'Capas del mapa superior:',
-      },
-    },
-    {
-      id: 'mapLBSelect_label',
-      text: {
-        principalMap: 'Capas del mapa inferior:',
-        secondaryMap: 'Capas del mapa inferior:',
-      },
-    },
-  ],
-  'set-mirror-3': [
-    {
-      id: 'mapLASelect_label',
-      text: {
-        principalMap: 'Capas del mapa derecho:',
-        secondaryMap: 'Capas del mapa izquierdo:',
-      },
-    },
-    {
-      id: 'mapLBSelect_label',
-      text: {
-        principalMap: 'Capas del mapa central:',
-        secondaryMap: 'Capas del mapa central:',
-      },
-    },
-    {
-      id: 'mapLCSelect_label',
-      text: {
-        principalMap: 'Capas del mapa izquierdo:',
-        secondaryMap: 'Capas del mapa derecho:',
-      },
-    }],
-  'set-mirror-4': [
-    {
-      id: 'mapLASelect_label',
-      text: {
-        principalMap: 'Capas del mapa derecho:',
-        secondaryMap: 'Capas del mapa izquierdo:',
-      },
-    },
-    {
-      id: 'mapLBSelect_label',
-      text: {
-        principalMap: 'Capas del mapa central derecho:',
-        secondaryMap: 'Capas del mapa central izquierdo:',
-      },
-    },
-    {
-      id: 'mapLCSelect_label',
-      text: {
-        principalMap: 'Capas del mapa central izquierdo:',
-        secondaryMap: 'Capas del mapa central derecho:',
-      },
-    },
-    {
-      id: 'mapLDSelect_label',
-      text: {
-        principalMap: 'Capas del mapa izquierdo:',
-        secondaryMap: 'Capas del mapa derecho:',
-      },
-    },
-  ],
-  'set-mirror-5': [
-    {
-      id: 'mapLASelect_label',
-      text: {
-        principalMap: 'Capas del mapa superior derecho:',
-        secondaryMap: 'Capas del mapa superior izquierdo:',
-      },
-    },
-    {
-      id: 'mapLBSelect_label',
-      text: {
-        principalMap: 'Capas del mapa superior izquierdo:',
-        secondaryMap: 'Capas del mapa superior derecho:',
-      },
-    },
-    {
-      id: 'mapLCSelect_label',
-      text: {
-        principalMap: 'Capas del mapa inferior izquierdo:',
-        secondaryMap: 'Capas del mapa inferior izquierdo:',
-      },
-    },
-    {
-      id: 'mapLDSelect_label',
-      text: {
-        principalMap: 'Capas del mapa inferior derecho:',
-        secondaryMap: 'Capas del mapa inferior derecho:',
-      },
-    },
-  ],
-  'set-mirror-6': [
-    {
-      id: 'mapLASelect_label',
-      text: {
-        principalMap: 'Capas del primer mapa:',
-        secondaryMap: 'Capas del primer mapa:',
-      },
-    },
-    {
-      id: 'mapLBSelect_label',
-      text: {
-        principalMap: 'Capas del segundo mapa:',
-        secondaryMap: 'Capas del segundo mapa:',
-      },
-    },
-    {
-      id: 'mapLCSelect_label',
-      text: {
-        principalMap: 'Capas del tercer mapa:',
-        secondaryMap: 'Capas del tercer mapa:',
-      },
-    },
-    {
-      id: 'mapLDSelect_label',
-      text: {
-        principalMap: 'Capas del cuarto mapa:',
-        secondaryMap: 'Capas del cuarto mapa:',
-      },
-    },
-  ],
-  'set-mirror-7': [
-    {
-      id: 'mapLASelect_label',
-      text: {
-        principalMap: 'Capas del mapa derecho:',
-        secondaryMap: 'Capas del mapa izquierdo:',
-      },
-    },
-    {
-      id: 'mapLBSelect_label',
-      text: {
-        principalMap: 'Capas del mapa central:',
-        secondaryMap: 'Capas del mapa central:',
-      },
-    },
-    {
-      id: 'mapLCSelect_label',
-      text: {
-        principalMap: 'Capas del mapa izquierdo:',
-        secondaryMap: 'Capas del mapa derecho:',
-      },
-    },
-  ],
-  'set-mirror-8': [
-    {
-      id: 'mapLASelect_label',
-      text: {
-        principalMap: 'Capas del mapa superior:',
-        secondaryMap: 'Capas del mapa superior:',
-      },
-    },
-    {
-      id: 'mapLBSelect_label',
-      text: {
-        principalMap: 'Capas del mapa izquierdo:',
-        secondaryMap: 'Capas del mapa izquierdo:',
-      },
-    },
-    {
-      id: 'mapLCSelect_label',
-      text: {
-        principalMap: 'Capas del mapa derecho:',
-        secondaryMap: 'Capas del mapa derecho:',
-      },
-    },
-  ],
-  'set-mirror-9': [
-    {
-      id: 'mapLASelect_label',
-      text: {
-        principalMap: 'Capas del mapa derecho:',
-        secondaryMap: 'Capas del mapa izquierdo:',
-      },
-    },
-    {
-      id: 'mapLBSelect_label',
-      text: {
-        principalMap: 'Capas del mapa izquierdo:',
-        secondaryMap: 'Capas del mapa derecho:',
-      },
-    },
-    {
-      id: 'mapLCSelect_label',
-      text: {
-        principalMap: 'Capas del mapa inferior:',
-        secondaryMap: 'Capas del mapa inferior:',
-      },
-    },
-  ],
-};
-
 export const getNameString = (value) => {
   const [type,, nameWMTS, nameWMS] = value.split('*');
   return (type === 'WMS') ? nameWMS : nameWMTS;
@@ -359,6 +134,38 @@ function getOGCAPIFeatures(layer) {
 }
 
 /**
+ * This method gets the DataIDEE layer parameter. Without token it uses the
+ * string format; with token it returns an object with vendorOptions, so the
+ * token travels only inside the new window script and never in a URL.
+ *
+ * @public
+ * @function
+ */
+function getDataIDEE(layer) {
+  const style = (layer.getStyle()) ? layer.getStyle().serialize() : '';
+  const token = typeof layer.getToken === 'function' ? layer.getToken() : undefined;
+  if (IDEE.utils.isNullOrEmpty(token)) {
+    // El formato de cadena separa las coordenadas del bbox con ';'
+    const bbox = IDEE.utils.isNullOrEmpty(layer.bbox) ? '' : [].concat(layer.bbox).join(';');
+    return `DataIDEE*${layer.legend || layer.name}*${layer.url}*${layer.name}*${layer.limit || ''}*${bbox}*${layer.id || ''}*${layer.offset || ''}*${layer.format || ''}*${style}*${layer.extract || ''}`;
+  }
+  return {
+    type: 'DataIDEE',
+    legend: layer.legend || layer.name,
+    url: layer.url,
+    name: layer.name,
+    limit: layer.limit,
+    bbox: layer.bbox,
+    id: layer.id,
+    offset: layer.offset,
+    format: layer.format,
+    extract: layer.extract,
+    style: style || undefined,
+    vendorOptions: { getFeature: { token } },
+  };
+}
+
+/**
  * This method gets the geojson url parameter
  *
  * @public
@@ -483,6 +290,8 @@ function layerToParam(layer, map) {
     param = getMVT(layer);
   } else if (layer.type === 'OGCAPIFeatures') {
     param = getOGCAPIFeatures(layer);
+  } else if (layer.type === 'DataIDEE') {
+    param = getDataIDEE(layer);
   } else if (layer.type === 'GenericRaster' || layer.type === 'GenericVector') {
     handlerErrorGenericLayer();
     return '';
@@ -503,9 +312,6 @@ export function getLayers(map) {
     }
 
     let res = layer.name !== '__draw__' && layer.name !== 'selectionLayer';
-    if (layer.name === 'attributions' && (layer.type === 'KML' || layer.type === 'KMZ')) {
-      res = res && false;
-    }
 
     if (layer.isBase === true) {
       res = res && false;

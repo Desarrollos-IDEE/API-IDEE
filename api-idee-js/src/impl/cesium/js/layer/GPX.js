@@ -22,7 +22,7 @@ class GPX extends GeoJSON {
    */
   constructor(parameters, options, vendorOptions) {
     super(parameters, options, vendorOptions);
-    this.gpxFormat_ = new GPXFormat({ ...options, splitTracks: true });
+    this.gpxFormat_ = new GPXFormat(options);
     this.generation_ = 0;
     this.projectionListener_ = this.setProjection_.bind(this);
   }
@@ -39,8 +39,7 @@ class GPX extends GeoJSON {
     if (addLayer) map.getMapImpl().dataSources.add(this.cesiumLayer);
     this.setVisible(this.visibility);
     this.updateSource_();
-    this.fire(EventType.ADDED_TO_MAP);
-    this.facadeVector_.fire(EventType.ADDED_TO_MAP);
+    this.fireAddedToMap_();
   }
 
   /**
@@ -82,6 +81,7 @@ class GPX extends GeoJSON {
     loading.catch((error) => {
       if (this.map && generation === this.generation_) {
         Dialog.error(escapeXSS(String(error)));
+        this.facadeVector_.fire(EventType.LOAD_ERROR, [error]);
       }
     });
     this.loading_ = loading;
