@@ -19,6 +19,7 @@ import {
   getResolutionFromScale,
   getImageMap,
   generateResolutionsFromExtent,
+  serializeUrlParams,
 } from './util/Utils';
 import { addFileToMap } from './util/LoadFiles';
 import { getValue } from './i18n/language';
@@ -89,6 +90,9 @@ class Map extends Base {
    * @constructor
    * @extends { IDEE.facade.Base }
    * @param { string | Mx.parameters.Map } userParameters Parámetros.
+   * - baseLayer: Capa base del mapa (cadena REST de la capa, capa rápida o capa); sustituye
+   * a la capa base por defecto. "none" crea el mapa sin capa base. Equivale al parámetro
+   * GET "baselayer".
    * - bbox: Extensión del mapa.
    * - center: Centro del mapa.
    * - container: Contenedor del mapa.
@@ -288,12 +292,7 @@ class Map extends Base {
      */
     this.geopackages = [];
 
-    // Attribution Map
-    // + El evento se añade aquí antes de llamar a addLayers
-    this.evtSetAttributions_();
-    this.evtRemoveAttributions_();
-    this.controlAttributions = null; // Contiene el control de atribuciones
-    this._attributionsMap = [];
+    this.controlAttributions = null;
 
     impl.on(EventType.COMPLETED, () => {
       this._finishedMapImpl = true;
@@ -346,11 +345,27 @@ class Map extends Base {
       this.addWMC(params.wmc);
     }
 
-    this.addQuickLayers(IDEE.config.terrain.default);
+    // El terreno por defecto solo se añade si la implementación admite capas Terrain (en 2D no)
+    if (!isUndefined(MapImpl.prototype.addTerrain)) {
+      this.addQuickLayers(IDEE.config.terrain.default);
+    }
+
+    /**
+     * Map: Capas recibidas en la opción "baseLayer"; [] para "none" y null si no se indicó.
+     * Se añaden antes que el resto para que sean la capa base visible.
+     */
+    this.requestedBaseLayers_ = this.createBaseLayers_(params.baseLayer);
+    let { layers } = params;
+    if (!isNull(this.requestedBaseLayers_)) {
+      this.addLayers(this.requestedBaseLayers_);
+      if (isString(params.baseLayer) && !isNullOrEmpty(layers)) {
+        layers = [].concat(layers).filter((layer) => layer !== params.baseLayer);
+      }
+    }
 
     // layers
-    if (!isNullOrEmpty(params.layers)) {
-      this.addLayers(params.layers);
+    if (!isNullOrEmpty(layers)) {
+      this.addLayers(layers);
     }
 
     // wms
@@ -378,7 +393,8 @@ class Map extends Base {
     }
 
     // default TMS
-    if (isNullOrEmpty(params.layers) && !isArray(params.layers) && isNullOrEmpty(params.wmc)) {
+    if (isNull(this.requestedBaseLayers_) && isNullOrEmpty(params.layers)
+      && !isArray(params.layers) && isNullOrEmpty(params.wmc)) {
       this.addLayers(IDEE.config.baseLayer);
     }
 
@@ -512,55 +528,42 @@ class Map extends Base {
    * @api
    */
   createAttribution(options = {}, control = null) {
-    // Comprobar si existe el control
-    if (this.getControls().some(({ name }) => name === Attributions.NAME)) {
+    if (this.getAttributionsControl_()) {
       return;
     }
-    const {
-      tooltip,
-      position,
-      scale,
-      collectionsAttributions = [],
-      order,
-    } = options;
+    const { position } = options;
+    let panelPosition = Position.isValid(position) ? position : undefined;
+    if (isString(Position[position])) panelPosition = Position[position];
     try {
-      const atribucionControl = !isNullOrEmpty(control) ? control : new Attributions({
-        map: this,
-        scale,
-        collectionsAttributions: collectionsAttributions.map((l) => {
-          if (typeof l !== 'string') {
-            const attr = l;
-            attr.id = l.idLayer;
-            return attr;
-          }
-          return l;
-        }),
-        order,
-      });
-      const panelClassName = [
-        'm-attributions',
-        atribucionControl.inlineText ? 'm-attributions-inline' : '',
-      ].filter(Boolean).join(' ');
-      const panel = new CollapsiblePanel(Attributions.NAME, {
-        collapsible: true,
-        position: Position[position] || Position.LEFT,
-        className: panelClassName,
-        collapsedButtonClass: 'g-cartografia-comentarios',
-        tooltip: tooltip || getValue(Attributions.NAME).title,
-        order,
-      });
-      this.addPanels(panel);
-      panel.addControls(atribucionControl);
-      this.getImpl().addControls([atribucionControl]);
-      this.controlAttributions = atribucionControl;
-
-      if (collectionsAttributions) {
-        this._attributionsMap = [...this._attributionsMap, ...collectionsAttributions];
-      }
+      const attributions = isNullOrEmpty(control)
+        ? new Attributions({ ...options, position: panelPosition }) : control;
+      this.addControls(attributions);
+      this.controlAttributions = attributions;
     } catch (e) {
       // eslint-disable-next-line no-console
       console.warn(e);
     }
+  }
+
+  /**
+   * Control de atribuciones del mapa.
+   * @private
+   * @function
+   * @returns {IDEE.control.Attributions|undefined} Control.
+   */
+  getAttributionsControl_() {
+    return this.controlAttributions
+      ?? this.getControls().find(({ name }) => name === Attributions.NAME);
+  }
+
+  /**
+   * Atribuciones añadidas al mapa, sin las de las capas. Equivale a getAttributions().
+   * @public
+   * @function
+   * @returns {Array<Object>} Atribuciones.
+   */
+  get _attributionsMap() {
+    return this.getAttributions(false);
   }
 
   /**
@@ -581,29 +584,14 @@ class Map extends Base {
       return;
     }
 
-    const controlAttributions = this.getControls().find(({ name }) => name === Attributions.NAME);
+    const controlAttributions = this.getAttributionsControl_();
     if (!controlAttributions) { return; }
-    let addAttribution = null;
+    const addAttribution = typeof attribuccion === 'string'
+      ? { attribuccion } : { ...attribuccion };
 
-    if (typeof attribuccion === 'string') {
-      addAttribution = {};
-      addAttribution.attribuccion = attribuccion;
-    } else if (attribuccion && controlAttributions) {
-      addAttribution = attribuccion;
-    }
-
-    if (!idLayer) {
-      addAttribution.id = window.crypto.randomUUID
-        ? window.crypto.randomUUID() : new Date().getTime();
-    } else {
-      addAttribution.id = idLayer;
-    }
+    addAttribution.id = idLayer ?? addAttribution.id ?? Attributions.generateId();
 
     controlAttributions.addAttributions(addAttribution);
-
-    if (_addMapAttribution) {
-      this._attributionsMap.push(addAttribution);
-    }
   }
 
   /**
@@ -614,26 +602,21 @@ class Map extends Base {
    * @api
    */
   removeAttribution(id) {
-    if (id && this.controlAttributions) {
-      const attributions = this.controlAttributions.getAttributions();
-      let filterAttributions = attributions.filter((attribution) => attribution.id !== id);
-      filterAttributions = filterAttributions.filter((attribution) => attribution.name !== id);
-
-      this.controlAttributions.setAttributions(filterAttributions);
-    }
+    if (id) this.getAttributionsControl_()?.removeAttribution(id);
   }
 
   /**
    * Método que devuelve las attribuciones del Mapa.
    * @function
-   * @returns {Boolean} Verdadero devuelve todas las attribuciones.
+   * @param {Boolean} allAttributions Verdadero devuelve todas las atribuciones, también
+   * las de las capas; falso, solo las añadidas al mapa o al control.
+   * @returns {Array<Object>} Atribuciones.
    * @api
    */
   getAttributions(allAttributions) {
-    if (allAttributions) {
-      return this.controlAttributions.getAttributions();
-    }
-    return this._attributionsMap;
+    const control = this.getAttributionsControl_();
+    if (!control) return [];
+    return allAttributions ? control.getAttributions() : control.getManualAttributions();
   }
 
   /**
@@ -698,6 +681,100 @@ class Map extends Base {
     }
 
     return this.getImpl().getBaseLayers();
+  }
+
+  /**
+   * Este método devuelve las capas que forman la capa base (fondo) activa, en orden de dibujo.
+   *
+   * @function
+   * @returns {Array<IDEE.Layer>} Capas del fondo activo; vacío si el mapa no tiene fondo.
+   * @api
+   */
+  getActiveBaseLayers() {
+    const present = this.getLayers();
+    const isActive = (layer) => present.includes(layer) && layer.isVisible();
+    const selector = this.getControls().find((control) => isFunction(control.getSelectedBaseLayers)
+      && control.getSelectedBaseLayers().some(isActive));
+    return selector
+      ? selector.getSelectedBaseLayers().filter(isActive)
+      : this.getBaseLayers().filter((layer) => layer.isVisible());
+  }
+
+  /**
+   * Este método devuelve la cadena REST de la capa base activa.
+   *
+   * @function
+   * @returns {String|undefined} Cadena REST; "none" si el mapa no tiene fondo y undefined
+   * si alguna de sus capas no puede representarse mediante REST.
+   * @api
+   */
+  getRestBaseLayer() {
+    const layers = this.getActiveBaseLayers();
+    if (layers.length === 0) {
+      return Map.NO_BASE_LAYER;
+    }
+    const restLayers = layers.map((layer) => layer.getRestLayer());
+    if (restLayers.some((restLayer) => isNullOrEmpty(restLayer))) {
+      return undefined;
+    }
+    if (restLayers.length === 1) {
+      return restLayers[0];
+    }
+    return `${LayerType.LayerGroup}*${serializeUrlParams({
+      name: layers.map((layer) => layer.name).join('+'),
+      legend: layers.map((layer) => layer.legend || layer.name).join(' + '),
+      isBase: true,
+      layers: restLayers,
+    })}`;
+  }
+
+  /**
+   * Este método devuelve las capas recibidas en la opción "baseLayer" al crear el mapa.
+   *
+   * @function
+   * @returns {Array<IDEE.Layer>|null} Capas solicitadas ([] si se pidió "none"); null si el
+   * mapa se creó sin "baseLayer".
+   * @api
+   */
+  getRequestedBaseLayers() {
+    return this.requestedBaseLayers_;
+  }
+
+  /**
+   * Este método crea la capa base indicada en la opción "baseLayer".
+   * - ⚠️ Advertencia: Este método no debe ser llamado por el usuario.
+   *
+   * @function
+   * @param {String|IDEE.Layer} baseLayerParam Cadena REST, capa rápida, capa o "none".
+   * @returns {Array<IDEE.Layer>|null} Capas creadas ([] para "none"); null si no se indicó o
+   * no se ha podido crear, en cuyo caso el mapa usa su capa base por defecto.
+   * @public
+   */
+  createBaseLayers_(baseLayerParam) {
+    if (isNullOrEmpty(baseLayerParam)) {
+      return null;
+    }
+    if (baseLayerParam === Map.NO_BASE_LAYER) {
+      return [];
+    }
+    let layer = baseLayerParam;
+    try {
+      if (isString(layer) && layer.startsWith('QUICK*')) {
+        layer = getQuickLayers(layer.substring('QUICK*'.length));
+      }
+      if (isString(layer)) {
+        layer = this.getLayerByString(layer);
+      }
+    } catch (error) {
+      // eslint-disable-next-line no-console
+      console.warn(error);
+      layer = null;
+    }
+    if (!(layer instanceof Layer)) {
+      return null;
+    }
+    layer.isBase = true;
+    return [layer];
   }
 
   /**
@@ -775,23 +852,14 @@ class Map extends Base {
         let layer;
 
         if (isString(layerParam)) {
-          // Named-param format: 'WMTS*url=http://...;name=MTN;matrixSet=GM'
-          if (isString(layerParam)) {
-            // eslint-disable-next-line
-            layerParam = buildLayer(layerParam);
-          }
-          if (isString(layerParam)) {
-            const splt = layerParam.split('*');
-            if (splt.length === 2 && splt[0] === 'QUICK') {
-              const ly = getQuickLayers(splt[1]);
-              if (!isUndefined(ly)) {
-                // eslint-disable-next-line
-                layerParam = ly;
-              } else {
-                // eslint-disable-next-line
-                console.error(`No se encuentra definida ${splt[1]} como capa rápida`);
-                return null;
-              }
+          const splt = layerParam.split('*');
+          if (splt.length === 2 && splt[0] === 'QUICK') {
+            const ly = getQuickLayers(splt[1]);
+            if (!isUndefined(ly)) {
+              // eslint-disable-next-line
+              layerParam = ly;
+            } else {
+              return null;
             }
           }
         }
@@ -839,25 +907,41 @@ class Map extends Base {
     return this;
   }
 
-  getLayerByString(layerParam) {
+  getLayerByString(layerParameter) {
+    const layerParam = buildLayer(layerParameter);
+    const isNamedFormat = layerParam !== layerParameter;
     let layer = null;
     const parameterVariable = parameter.layer(layerParam);
+    const parameters = isNamedFormat ? { ...layerParam } : parameterVariable;
+    const constructorOptions = {};
+    if (isNamedFormat) {
+      Object.keys(parameterVariable).forEach((key) => {
+        if (!isUndefined(parameterVariable[key]) && (key !== 'transparent' || key in layerParam)) {
+          parameters[key] = parameterVariable[key];
+        }
+      });
+      Object.assign(constructorOptions, layerParam.options);
+      ['visibility', 'opacity', 'displayInLayerSwitcher', 'minZoom', 'maxZoom', 'style'].forEach((key) => {
+        if (!isUndefined(layerParam[key])) constructorOptions[key] = layerParam[key];
+      });
+    }
+    const styleOptions = { ...constructorOptions, style: parameterVariable.style };
     if (!isNullOrEmpty(parameterVariable.type)) {
       switch (parameterVariable.type) {
         case 'WFS':
-          layer = new WFS(layerParam, { style: parameterVariable.style });
+          layer = new WFS(layerParam, styleOptions);
           break;
         case 'WMC':
-          layer = new WMC(layerParam);
+          layer = new WMC(layerParam, constructorOptions);
           break;
         case 'WMS':
-          layer = new WMS(layerParam);
+          layer = new WMS(layerParam, constructorOptions);
           break;
         case 'GeoJSON':
-          layer = new GeoJSON(parameterVariable, { style: parameterVariable.style });
+          layer = new GeoJSON(parameters, styleOptions);
           break;
         case 'GPX':
-          layer = new GPX(parameterVariable);
+          layer = new GPX(parameters, constructorOptions);
           break;
         case 'GeoPackage': {
           const {
@@ -872,61 +956,68 @@ class Map extends Base {
           break;
         }
         case 'GeoTIFF':
-          layer = new GeoTIFF(layerParam);
+          layer = new GeoTIFF(layerParam, constructorOptions);
           break;
         case 'KMZ':
-          layer = new KMZ(layerParam);
+          layer = new KMZ(layerParam, constructorOptions);
           break;
         case 'KML':
-          layer = new KML(layerParam);
+          layer = new KML(layerParam, constructorOptions);
           break;
         case 'Vector':
-          layer = new Vector(layerParam);
+          layer = new Vector(layerParam, constructorOptions);
           break;
         case 'WMTS':
-          layer = new WMTS(layerParam);
+          layer = new WMTS(layerParam, constructorOptions);
           break;
         case 'MVT':
-          layer = new MVT(layerParam);
+          layer = new MVT(layerParam, constructorOptions);
           break;
         case 'MBTiles':
-          layer = new MBTiles(parameterVariable);
+          layer = new MBTiles(parameters, constructorOptions);
           break;
         case 'MBTilesVector':
-          layer = new MBTilesVector(parameterVariable, { style: parameterVariable.style });
+          layer = new MBTilesVector(parameters, styleOptions);
           break;
         case 'XYZ':
-          layer = new XYZ(parameterVariable);
+          layer = new XYZ(parameters, constructorOptions);
           break;
         case 'TMS':
-          layer = new TMS(parameterVariable, { crossOrigin: parameterVariable.crossOrigin });
+          layer = new TMS(parameters, {
+            ...constructorOptions, crossOrigin: parameterVariable.crossOrigin,
+          });
           break;
         case 'OSM':
-          layer = new OSM(layerParam);
+          layer = new OSM(layerParam, constructorOptions);
           break;
         case 'OGCAPIFeatures':
-          layer = new OGCAPIFeatures(layerParam, { style: parameterVariable.style });
+          layer = new OGCAPIFeatures(layerParam, styleOptions);
           break;
         case 'DataIDEE':
-          layer = new DataIDEE(layerParam, { style: parameterVariable.style });
+          // Un objeto literal puede incluir vendorOptions (p. ej. { getFeature: { token } }).
+          layer = new DataIDEE(
+            layerParam,
+            styleOptions,
+            layerParam.vendorOptions,
+          );
           break;
         case 'GenericRaster':
-          layer = new GenericRaster(layerParam);
+          layer = new GenericRaster(layerParam, constructorOptions);
           break;
         case 'GenericVector':
-          layer = new GenericVector(layerParam);
+          layer = new GenericVector(layerParam, constructorOptions);
           break;
         case 'MapLibre':
-          layer = new MapLibre(layerParam);
+          layer = new MapLibre(layerParam, constructorOptions);
           break;
         case 'LayerGroup':
-          layer = new LayerGroup(layerParam);
+          layer = new LayerGroup(layerParam, constructorOptions);
           break;
         case 'Tiles3D':
-          layer = new Tiles3D(parameterVariable);
+          layer = new Tiles3D(parameters, { ...layerParam.options, ...constructorOptions });
           break;
         case 'Terrain':
-          layer = new Terrain(parameterVariable);
+          layer = new Terrain(parameters, constructorOptions);
           break;
         default:
           Dialog.error(getValue('dialog').invalid_type_layer);
@@ -1098,6 +1189,19 @@ class Map extends Base {
       Exception('La implementación usada no posee el método getLayerGroups');
     }
     return this.getImpl().getGroupedLayers().sort(Map.LAYER_SORT);
+  }
+
+  /**
+   * Este método devuelve las capas que contienen los grupos de capas del mapa, a cualquier
+   * nivel de anidamiento. No incluye los propios grupos.
+   *
+   * @function
+   * @public
+   * @returns {Array<IDEE.Layer>} Capas de los grupos.
+   * @api
+   */
+  getAllLayerInGroup() {
+    return this.getImpl().getAllLayerInGroup();
   }
 
   /**
@@ -2362,7 +2466,7 @@ class Map extends Base {
       const layers = layersParam.map((layerParam) => {
         if (layerParam instanceof DataIDEE) return layerParam;
         if (layerParam instanceof Layer) return null;
-        return new DataIDEE(layerParam, layerParam.options);
+        return new DataIDEE(layerParam, layerParam.options, layerParam.vendorOptions);
       }).filter((layer) => !isNullOrEmpty(layer));
 
       layers.forEach((layer) => {
@@ -3634,12 +3738,7 @@ class Map extends Base {
         const panel = control.getPanel();
         // check if this control has panels and remove it if
         if (panel instanceof Panel) {
-          const panelControls = panel.getControls();
-          if (isArray(panelControls) && panelControls.legth === 1) {
-            this.removePanel(panel);
-          } else {
-            panel.removeControls(control);
-          }
+          panel.removeControls(control);
         }
       });
 
@@ -3662,7 +3761,8 @@ class Map extends Base {
   getMaxExtent() {
     let maxExtent = this.userMaxExtent;
     if (isNullOrEmpty(maxExtent)) {
-      const selectedWmc = this.getWMC().find((wmc) => wmc.selected);
+      const selectedWmc = !isUndefined(MapImpl.prototype.getWMC)
+        ? this.getWMC().find((wmc) => wmc.selected) : null;
       if (!isNullOrEmpty(selectedWmc)) {
         maxExtent = selectedWmc.getMaxExtent();
       }
@@ -4636,7 +4736,8 @@ class Map extends Base {
    */
   getEnvolvedExtent() {
     return new Promise((resolve) => {
-      const wmcLayer = this.getWMC().find((wmc) => wmc.selected);
+      const wmcLayer = !isUndefined(MapImpl.prototype.getWMC)
+        ? this.getWMC().find((wmc) => wmc.selected) : null;
       if (!isNullOrEmpty(wmcLayer)) {
         wmcLayer.getMaxExtent(resolve);
       } else {
@@ -5622,31 +5723,10 @@ class Map extends Base {
    *
    * @public
    * @function
+   * @deprecated El control Attributions sigue las capas del mapa.
    * @api
    */
-  evtSetAttributions_() {
-    // getAttributions
-    this.on(EventType.ADDED_LAYER, (layersEvt) => {
-      const control = this.getControls().some((c) => c.name === 'attributions');
-      if (!control) { return; }
-
-      let layers = layersEvt;
-      if (!Array.isArray(layers)) {
-        layers = [layers];
-      }
-      layers.forEach((layer) => {
-        if (layer.attribution && layers.name !== '__draw__') {
-          const attribuccion = layer.attribution;
-
-          if (typeof attribuccion !== 'string' && !attribuccion.name) {
-            attribuccion.name = layer.name;
-          }
-
-          this.addAttribution(attribuccion, false, layer.idLayer);
-        }
-      });
-    });
-  }
+  evtSetAttributions_() {}
 
   /**
    * Método para eliminar las atribuciones de las capas.
@@ -5654,39 +5734,10 @@ class Map extends Base {
    *
    * @public
    * @function
+   * @deprecated El control Attributions sigue las capas del mapa.
    * @api
    */
-  evtRemoveAttributions_() {
-    this.on(EventType.REMOVED_LAYER, (layersEvt) => {
-      const controlAttributions = this.getControls().find(({ name }) => name === Attributions.NAME);
-
-      if (!layersEvt || !controlAttributions) {
-        return;
-      }
-
-      let layers = layersEvt;
-
-      if (!Array.isArray(layersEvt)) {
-        layers = [layersEvt];
-      }
-
-      layers.forEach(({ attribution, name }) => {
-        if (name === '__draw__') {
-          return;
-        }
-        if (/<[a-z][\s\S]*>/i.test(attribution)) {
-          // eslint-disable-next-line no-underscore-dangle
-          const removeAttr = controlAttributions
-            .collectionsAttributions_.filter((attr) => attr.attribuccion === attribution);
-          if (removeAttr.length > 0) {
-            this.removeAttribution(removeAttr[0].id);
-          }
-        } else if (attribution) {
-          this.removeAttribution(attribution.id);
-        }
-      });
-    });
-  }
+  evtRemoveAttributions_() {}
 
   /**
    * Esta función actualiza el estado de la instancia del mapa.
@@ -5988,6 +6039,16 @@ class Map extends Base {
     this.enablePan(active);
   }
 }
+
+/**
+ * Valor de la opción "baseLayer" para un mapa sin capa base.
+ *
+ * @const
+ * @type {String}
+ * @public
+ * @api
+ */
+Map.NO_BASE_LAYER = 'none';
 
 /**
  * Opciones de estilo de capa.

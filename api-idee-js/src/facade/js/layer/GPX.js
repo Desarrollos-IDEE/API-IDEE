@@ -21,7 +21,9 @@ class GPX extends Vector {
    * - name, legend, extract, template: Opciones comunes de las capas vectoriales.
    * - refreshInterval: Intervalo de actualización de una fuente remota en milisegundos.
    * @param {Object} options Opciones vectoriales: style, visibility, opacity, hide, show,
-   * minZoom, maxZoom, minScale, maxScale, displayInLayerSwitcher y clampToGround (Cesium).
+   * minZoom, maxZoom, minScale, maxScale, displayInLayerSwitcher, clampToGround y elevation
+   * (Cesium; ver IDEE.layer.Vector). La "ele" de GPX suele ser ortométrica: con
+   * elevation: { heightSystem: 'geoid' } se convierte con la rejilla de GEOID_GRID_URL.
    * También se admiten opciones en parameters.options o en la configuración JSON plana.
    * @param {Object} vendorOptions Opciones de la biblioteca cartográfica.
    * @api
@@ -112,6 +114,21 @@ class GPX extends Vector {
    */
   equals(other) {
     return other instanceof GPX && this.idLayer === other.idLayer;
+  }
+
+  /**
+   * Este método devuelve la cadena de carga REST de la capa. Con URL remota se
+   * comparte la referencia al fichero; en otro caso, sus objetos geográficos.
+   *
+   * @function
+   * @returns {String|null} Cadena REST de la capa.
+   * @api
+   */
+  getRestLayer() {
+    if (!Vector.isAutoRefreshRemoteURL(this.url)) {
+      return super.getRestLayer();
+    }
+    return this.formatRestLayer_(this.getRestVectorParameters_());
   }
 }
 

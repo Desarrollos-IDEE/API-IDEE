@@ -13,7 +13,10 @@
     "errorScriptOrLinkUrl": "Missing plugin script or link",
     "errorURL": "Cannot be shared because it does not have a URL",
     "errorUrlMBTiles": "The MBTiles or MBTilesVector layer does not have a URL and cannot be shared",
-    "errorGeneric": "The GenericRaster and GenericVector layer cannot be shared"
+    "errorGeneric": "The GenericRaster and GenericVector layer cannot be shared",
+    "layerSelected": "The default layer for this position does not exist",
+    "enabledControlsPlugins": "A control or plugin from enabledControlsPlugins could not be added",
+    "layerNotComparable": "This layer cannot be compared in 3D"
   },
   "textHelp": {
     "help1": "The compare extension allows different options for comparing maps and layers in a viewer.",
@@ -33,7 +36,7 @@
   "mirrorpanelParams_tooltip": "mirrorpanelParams_tooltip",
   "lyrcompareParams_tooltip": "lyrcompareParams_tooltip",
   "transparencyParams_tooltip": "transparencyParams_tooltip",
-  "nolayertext": "No Layout",
+  "nolayertext": "No comparison layers",
   "title": "Comparators",
   "play": "Play",
   "pause": "Pause",
@@ -71,7 +74,7 @@
   "transparency": "Transparency",
   "errorLayer": "Transparency: No valid layer specified on which to apply the effect",
   "freeze": "freeze cursor",
-  "unfreeze": "defrost cursor",
+  "unfreeze": "release cursor",
   "activate_spyeye": "SpyEye ON",
   "deactivate_spyeye": "SpyEye OFF",
   "tooltip": "Compare panel",
@@ -79,8 +82,17 @@
   "selectTransparentRadius":"Layer selector, the radius opacity will be applied",
   "tooltip_void": "Single map view",
   "selectLayers": "Layers selected",
-  "openWindow": "Open new sale",
+  "openWindow": "Open new window",
   "closeAll": "Close all windows",
   "tooltipWindSync": "Synchronous layer comparator",
-  "selector": "None"
+  "selector": "None",
+  "pluginLabel": "Comparators plugin",
+  "lyrBottomLeftSelect": "Bottom left",
+  "lyrBottomRightSelect": "Bottom right",
+  "mapLayers": "Map layers:",
+  "left": "Left",
+  "top": "Top",
+  "bottom": "Bottom",
+  "freezeHelp": "Move the cursor to the desired area and press Ctrl+Shift+Enter to freeze it",
+  "newWindowTitle": "New window"
   }

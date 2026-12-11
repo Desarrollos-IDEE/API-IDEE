@@ -21,6 +21,9 @@ import {
 } from 'cesium';
 import proj4 from 'proj4';
 import ImplUtils from '../util/Utils';
+import { getSourceGeometry, markHasZ } from '../scene/elevation';
+import { getDataGeometry, getMultiType, getParts } from '../feature/parts';
+import { createElevationPolicy } from '../../../common/scene/elevationPolicies';
 
 /**
   * @classdesc
@@ -43,6 +46,7 @@ class GeoJSON {
   constructor(options = {}) {
     this.mapProj = options.featureProjection;
     this.clampToGround = options.clampToGround;
+    this.elevation = options.elevation;
   }
 
   /**
@@ -68,11 +72,13 @@ class GeoJSON {
       geoJSONFeature.id = generateRandom('geojson_');
     }
 
-    const is2D = this.is2D(geoJSONFeature.geometry.coordinates);
-    if (isUndefined(options.clampToGround) && is2D) {
-      opts.clampToGround = true;
-    } else if (isUndefined(options.clampToGround) && !is2D) {
-      opts.clampToGround = false;
+    // GeoJSON admite objetos sin geometría (geometry: null): Cesium los crea vacíos
+    const is2D = isNullOrEmpty(geoJSONFeature.geometry)
+      || this.is2D(geoJSONFeature.geometry.coordinates);
+    const geometryType = geoJSONFeature.geometry?.type;
+    if (isUndefined(options.clampToGround)) {
+      opts.clampToGround = createElevationPolicy(options.elevation ?? this.elevation)
+        .resolve(geometryType, !is2D).clampToGround;
     }
 
     const promise = new GeoJsonDataSource().process(geoJSONFeature, opts);
@@ -81,6 +87,7 @@ class GeoJSON {
       const featuresResult = [];
       features.forEach((f) => {
         const feature = f;
+        markHasZ(feature, !is2D);
         if (!isUndefined(feature.billboard) && !object.isKMLBillboard) {
           feature.billboard = undefined;
           const obj = {
@@ -165,20 +172,22 @@ class GeoJSON {
         ],
       };
     } else if (geometry instanceof PolygonGraphics) {
-      const positions = geometry.hierarchy.getValue().positions;
-      const coordinates = [];
-      positions.forEach((pos) => {
+      const hierarchy = geometry.hierarchy.getValue();
+      const toRing = (positions) => positions.map((pos) => {
         const cartographic = Cartographic.fromCartesian(pos);
-        coordinates.push([
+        return [
           CesiumMath.toDegrees(cartographic.longitude),
           CesiumMath.toDegrees(cartographic.latitude),
           cartographic.height,
-        ]);
+        ];
       });
 
       object = {
         type: 'Polygon',
-        coordinates: [coordinates],
+        coordinates: [
+          toRing(hierarchy.positions),
+          ...(hierarchy.holes || []).map((hole) => toRing(hole.positions)),
+        ],
       };
     } else if (geometry instanceof PolylineGraphics) {
       const positions = geometry.positions.getValue();
@@ -202,6 +211,20 @@ class GeoJSON {
   }
 
   /**
+    * Este método escribe la geometría de una entidad (una parte de un objeto geográfico)
+    * con las coordenadas de origen si la entidad se ha colocado en altura.
+    *
+    * @function
+    * @param {Cesium.Entity} entity Entidad.
+    * @returns {Object} Geometría GeoJSON.
+    * @private
+    */
+  writePartGeometry_(entity) {
+    return getSourceGeometry(entity)
+      || this.writeGeometryObject(ImplUtils.getGeometryEntity(entity));
+  }
+
+  /**
     * Este método escribe un objeto geográfico en un objeto GeoJSON.
     *
     * @function
@@ -220,17 +243,27 @@ class GeoJSON {
       object.id = id;
     }
     const geometry = ImplUtils.getGeometryEntity(feature);
-    if (geometry) {
-      object.geometry = this.writeGeometryObject(geometry);
+    const multiType = getMultiType(feature);
+    const dataGeometry = getDataGeometry(feature);
+    if (dataGeometry) {
+      object.geometry = dataGeometry;
+    } else if (geometry && multiType) {
+      object.geometry = {
+        type: multiType,
+        coordinates: getParts(feature).map((part) => this.writePartGeometry_(part).coordinates),
+      };
+    } else if (geometry) {
+      object.geometry = this.writePartGeometry_(feature);
     } else {
       object.geometry = null;
     }
     const properties = feature.properties;
     if (!isNullOrEmpty(properties)) {
       // eslint-disable-next-line no-return-assign
-      object.properties = properties.propertyNames.reduce((acc, curr) =>
-        // eslint-disable-next-line
-        (acc[curr] = properties[curr].getValue(), acc), {});
+      object.properties = properties.propertyNames.reduce((acc, curr) => {
+        acc[curr] = properties[curr] ? properties[curr].getValue() : undefined;
+        return acc;
+      }, {});
     } else {
       object.properties = null;
     }
@@ -398,6 +431,8 @@ class GeoJSON {
       }
       // eslint-disable-next-line no-param-reassign
       geojsonFeature.clampToGround = this.clampToGround;
+      // eslint-disable-next-line no-param-reassign
+      geojsonFeature.elevation = this.elevation;
       const feature = new Feature(id, geojsonFeature);
 
       return feature;

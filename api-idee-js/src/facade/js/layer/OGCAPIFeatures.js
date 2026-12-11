@@ -62,7 +62,8 @@ class OGCAPIFeatures extends Vector {
    * - name: Nombre de la capa en el servidor.
    * - limit: Límite de objetos geográficos a mostrar.
    * - bbox: Filtro para mostrar los resultados en un bbox específico.
-   * - format: Formato de los objetos geográficos.
+   * - format: Formato de los objetos geográficos (parámetro "f"). Por defecto "json";
+   *   con null no se envía, para servicios que no admiten el parámetro "f".
    * - offset: Determina desde que número comenzará a leer los objetos geográficos.Ejemplo:
    * El parámetro offset tiene valor 10 con límite de 5 objetos geográficos,
    * devolverá los 5 primeros objetos geográficos desde número 10 de los resultados.
@@ -87,6 +88,7 @@ class OGCAPIFeatures extends Vector {
    * - minScale: Escala mínima.
    * - maxScale: Escala máxima.
    * - opacity: Opacidad de capa, por defecto 1.
+   * - renderer: Renderizado ('canvas' | 'webgl'). Por defecto IDEE.config.WEBGL.
    * - height: Define la altura del objeto geográfico. Puede ser un número o una propiedad.
    *   Si se define la altura será constante para todos los puntos del objeto geográfico.
    *   Disponible para gemetrías poligonales.
@@ -477,6 +479,25 @@ class OGCAPIFeatures extends Vector {
       equals = equals && (this.template === obj.template);
     }
     return equals;
+  }
+
+  /**
+   * Este método devuelve la cadena de carga REST de la capa.
+   *
+   * @function
+   * @returns {String|null} Cadena REST de la capa.
+   * @api
+   */
+  getRestLayer() {
+    return this.formatRestLayer_({
+      ...this.getRestVectorParameters_(),
+      limit: this.limit,
+      bbox: this.bbox,
+      id: this.id,
+      offset: this.offset,
+      format: this.format,
+      conditional: this.conditional,
+    });
   }
 }
 

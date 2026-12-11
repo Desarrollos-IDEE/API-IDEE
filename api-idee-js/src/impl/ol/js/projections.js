@@ -6,9 +6,7 @@ import proj4 from 'proj4';
 import OLProjection from 'ol/proj/Projection';
 import { register } from 'ol/proj/proj4';
 import { addEquivalentProjections, get as getProj } from 'ol/proj';
-import { getValue } from 'IDEE/i18n/language';
-import Exception from 'IDEE/exception/exception';
-import { parseCRSWKTtoJSON } from '../../../facade/js/util/Utils';
+import { fetchEPSGProjection, normalizeEPSGCode, refactorUnits } from '../../common/epsgRegistry';
 
 /**
  * EPSG:4979 es una proyección que se refiere a un sistema de coordenadas geodésicas 3D
@@ -140,7 +138,7 @@ const proj25829 = {
  */
 const proj25830 = {
   def: '+proj=utm +zone=30 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs',
-  extent: [-729785.83, 3715125.82, 940929.67, 9518470.69],
+  extent: [-724379.27, 3680398.11, 4435351.66, 9553440.65],
   codes: ['EPSG:25830', 'urn:ogc:def:crs:EPSG::25830', 'http://www.opengis.net/gml/srs/epsg.xml#25830', 'http://www.opengis.net/gml/srs/epsg.xml#23030'],
   units: 'm',
   datum: 'GRS80 (ETRS89)',
@@ -467,6 +465,25 @@ const proj3395 = {
 };
 
 /**
+ * EPSG:3035 ETRS89-extended / LAEA Europe es una proyección acimutal equivalente de Lambert
+ * (centrada en 52°N, 10°E) que conserva las áreas.
+ * Esta proyección se basa en el elipsoide GRS80 (ETRS89) y se utiliza comúnmente para
+ * análisis estadísticos y cartografía temática a escala europea.
+ * @type {Object}
+ * @public
+ * @api
+ */
+const proj3035 = {
+  def: '+proj=laea +lat_0=52 +lon_0=10 +x_0=4321000 +y_0=3210000 +ellps=GRS80 +units=m +no_defs',
+  extent: [1908523.29, 1137678.21, 6901611.5, 6872461.46],
+  codes: ['EPSG:3035', 'urn:ogc:def:crs:EPSG::3035', 'http://www.opengis.net/gml/srs/epsg.xml#3035'],
+  units: 'm',
+  datum: 'ETRS89-extended',
+  proj: 'LAEA Europe',
+  coordRefSys: 'http://www.opengis.net/def/crs/EPSG/0/3035',
+};
+
+/**
  * EPSG:4328 WGS84 geocéntricas
  * Sistema de coordenadas cartesiano, geocéntrico con ejes X,Y,Z.
  * Su orientación sería el plano XY como plano ecuatorial, el eje X
@@ -558,6 +575,7 @@ const projections = [
   proj4082,
   proj4083,
   proj3395,
+  proj3035,
   proj4328,
   proj4346,
   proj4979,
@@ -598,7 +616,7 @@ const addProjections = (projs, checkDuplicates = true) => {
       return new OLProjection({
         code,
         extent: projection.extent,
-        units: projection.units,
+        units: refactorUnits(projection.units),
         metersPerUnit: projection.metersPerUnit,
         getPointResolution: projection.getPointResolution,
         axisOrientation: projection.axisOrientation,
@@ -623,56 +641,6 @@ const getSupportedProjs = () => {
 };
 
 /**
- * Esta función extrae el código de una proyección
- * @param {String} projection Proyección de la que extraer el código
- * @returns {String} Código de la proyección
- *
- * @public
- * @function
- * @api
- */
-const getCode = (projection) => {
-  return projection.split(':')[1];
-};
-
-/**
- * Esta función refactoriza las unidades de una proyección devuelta
- * por la API EPSG.io en formato WKT2 para que sea compatible
- * con las unidades proj4 de OpenLayers.
- * @param {String} units Unidades de la proyección en formato WKT2.
- * @return {String} Unidades refactorizadas.
- * @function
- * @api
- */
-const refactorUnits = (units) => {
-  switch (units) {
-    case 'metre':
-    case 'meters':
-      return 'm';
-    case 'degree':
-    case 'deg':
-      return 'degrees';
-    case 'foot':
-      return 'ft';
-    default:
-      return units;
-  }
-};
-
-/**
- * Esta función obtiene la definición de una proyección EPSG
- * @param {String} code Código de la proyección EPSG
- * @returns {Promise<String>} Definición de la proyección EPSG
- */
-const getDefProjection = async (code) => {
-  const response = await fetch(`https://epsg.io/${code}.proj4`);
-  if (!response.ok) {
-    Exception(`${getValue('exception').no_valid_projection}: ${code}`);
-  }
-  return response.text();
-};
-
-/**
  * Esta función añade una nueva proyección al array de proyecciones
  * y la registra en ol/proj.
  * @param {String} projection Código de la proyección a añadir
@@ -682,33 +650,7 @@ const getDefProjection = async (code) => {
  * @api
  */
 const setNewProjection = async (projection) => {
-  let projName = projection;
-  if (!projection.startsWith('EPSG:')) {
-    projName = `EPSG:${projection}`;
-  }
-  const code = getCode(projName);
-  const defProjectionRaw = await getDefProjection(code);
-  const defProjection = defProjectionRaw.replace(/\+nadgrids=[^\s]+/, '').trim();
-  const url = `https://epsg.io/${code}.wkt2`;
-
-  const response = await fetch(url);
-  if (!response.ok) {
-    Exception(`${getValue('exception').no_valid_projection}: ${code}`);
-  }
-
-  const wktResponse = await response.text();
-  const jsonResponse = parseCRSWKTtoJSON(wktResponse).PROJCRS;
-  const newProjection = {
-    def: defProjection,
-    extent: jsonResponse.USAGE.BBOX,
-    codes: [`${Object.keys(jsonResponse.ID)[0]}:${jsonResponse.ID[Object.keys(jsonResponse.ID)[0]]}`],
-    units: refactorUnits(Object.keys(jsonResponse.AXIS[0].LENGTHUNIT)[0]),
-    datum: jsonResponse.BASEGEOGCRS.name,
-    proj: jsonResponse.name,
-    coordRefSys: `http://www.opengis.net/def/crs/EPSG/0/${code}`,
-  };
-
-  addProjections([newProjection]);
+  addProjections([await fetchEPSGProjection(projection)]);
 };
 
 /**
@@ -720,7 +662,7 @@ const setNewProjection = async (projection) => {
  * @api
  */
 const ensureProjection = async (projCode) => {
-  const normalizedCode = projCode.startsWith('EPSG:') ? projCode : `EPSG:${projCode}`;
+  const normalizedCode = normalizeEPSGCode(projCode);
   if (getProj(normalizedCode)) return true;
   try {
     await setNewProjection(normalizedCode);

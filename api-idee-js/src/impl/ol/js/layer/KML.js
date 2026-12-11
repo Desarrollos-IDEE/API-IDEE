@@ -8,9 +8,9 @@ import popupKMLTemplate from 'templates/kml_popup';
 import Popup from 'IDEE/Popup';
 import { isNullOrEmpty, extend } from 'IDEE/util/Utils';
 import * as EventType from 'IDEE/event/eventtype';
-import OLLayerVector from 'ol/layer/Vector';
 import OLSourceVector from 'ol/source/Vector';
 import Vector from './Vector';
+import { createVectorLayer } from '../webgl/WebGLLayerProvider';
 import LoaderKML from '../loader/KML';
 import FormatKML from '../format/KML';
 import ImplUtils from '../util/Utils';
@@ -136,7 +136,7 @@ class KML extends Vector {
       if (visibility === true) {
         display = 'inherit';
       }
-      this.screenOverlayImg_.style[display] = display;
+      this.screenOverlayImg_.style.display = display;
     }
   }
 
@@ -166,10 +166,11 @@ class KML extends Vector {
       extractStyles: this.extractStyles_,
     });
     this.loader_ = this.getLoader();
-    this.olLayer = new OLLayerVector(extend({
+    this.olLayer = createVectorLayer(extend({
       extent: this.maxExtent_,
       opacity: this.opacity_,
-    }, this.vendorOptions_, true));
+    }, this.vendorOptions_, true), this.renderer_);
+    this.watchFeatureStyles_();
     this.updateSource_();
     // sets its visibility if it is in range
     // if (this.options.visibility !== false) {
@@ -266,7 +267,8 @@ class KML extends Vector {
    */
   updateSource_(force) {
     if (isNullOrEmpty(this.vendorOptions_.source)) {
-      this.requestFeatures_(force).then((response) => {
+      const loading = this.requestFeatures_(force);
+      loading.then((response) => {
         this.olLayer.setSource(new OLSourceVector({
           loader: () => {
             const screenOverlay = response.screenOverlay;
@@ -281,6 +283,11 @@ class KML extends Vector {
             }
           },
         }));
+      }).catch((error) => {
+        if (this.map && loading === this.loadFeaturesPromise_) {
+          this.loadFeaturesPromise_ = null;
+          this.facadeVector_.fire(EventType.LOAD_ERROR, [error]);
+        }
       });
     }
   }
@@ -295,6 +302,7 @@ class KML extends Vector {
   recreateLayer() {
     const olMap = this.map.getMapImpl();
     if (!isNullOrEmpty(this.olLayer)) {
+      this.disposeWebGLLayer_();
       olMap.removeLayer(this.olLayer);
       this.olLayer = null;
     }
@@ -304,10 +312,11 @@ class KML extends Vector {
       extractStyles: this.extractStyles_,
     });
     this.loader_ = this.getLoader();
-    this.olLayer = new OLLayerVector(extend({
+    this.olLayer = createVectorLayer(extend({
       extent: this.maxExtent_,
       opacity: this.opacity_,
-    }, this.vendorOptions_, true));
+    }, this.vendorOptions_, true), this.renderer_);
+    this.watchFeatureStyles_();
     this.updateSource_(true);
     this.setVisible(this.visibility);
     // sets its z-index
@@ -353,9 +362,11 @@ class KML extends Vector {
    */
   destroy() {
     this.facadeVector_?.stopAutoRefresh();
+    this.unwatchFeatureStyles_();
     const olMap = this.map.getMapImpl();
 
     if (!isNullOrEmpty(this.olLayer)) {
+      this.disposeWebGLLayer_();
       olMap.removeLayer(this.olLayer);
       this.olLayer = null;
     }
@@ -393,7 +404,7 @@ class KML extends Vector {
    * @api stable
    */
   getFeaturesExtentPromise(skipFilter, filter) {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       const codeProj = this.map.getProjection().code;
       if (this.isLoaded() === true) {
         const features = this.getFeatures(skipFilter, filter);
@@ -403,7 +414,7 @@ class KML extends Vector {
         this.requestFeatures_().then((response) => {
           const extent = ImplUtils.getFeaturesExtent(response.features, codeProj);
           resolve(extent);
-        });
+        }, reject);
       }
     });
   }
@@ -417,23 +428,18 @@ class KML extends Vector {
    * @param {boolean} force Indica si se debe forzar la solicitud
    * de objetos geográficos.
    * @returns {IDEE.layer.GeoJSON.impl.loadFeaturesPromise_} Devuelve los objetos geográficos
-   * tras realizar la petición, asincrono.
+   * tras realizar la petición, asincrono. Se rechaza si la respuesta es un error HTTP,
+   * no es un XML válido o está vacía.
    * @api stable
    */
   requestFeatures_(force) {
     if (force || isNullOrEmpty(this.loadFeaturesPromise_)) {
-      this.loadFeaturesPromise_ = new Promise((resolve) => {
-        this.loader_.getLoaderFn((features) => {
-          resolve(features);
-        })(
-          null,
-          null,
-          getProj(this.map.getProjection().code),
-          this.scaleLabel,
-          this.layers,
-          this.removeFolderChildren,
-        );
-      });
+      this.loadFeaturesPromise_ = this.loader_.loadStrict(
+        getProj(this.map.getProjection().code),
+        this.scaleLabel,
+        this.layers,
+        this.removeFolderChildren,
+      );
     }
     return this.loadFeaturesPromise_;
   }

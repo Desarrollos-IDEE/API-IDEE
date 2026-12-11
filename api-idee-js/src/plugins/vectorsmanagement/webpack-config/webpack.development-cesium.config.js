@@ -16,6 +16,9 @@ if (nameArgIndex === -1) {
 module.exports = {
   mode: 'development',
   entry: pathUrl,
+  externals: {
+    cesium: 'Cesium',
+  },
   resolve: {
     alias: {
       templates: path.resolve(__dirname, '../src/templates'),

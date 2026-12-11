@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="es">
+
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="idee" content="yes">
+    <title>PRUEBA DESARROLLO BIDIRECTIONALLINK</title>
+    <link rel="stylesheet" href="/dist/assets/css/apiidee.ol.min.css">
+    <link rel="stylesheet" href="/src/plugins/layerswitcher/dist/layerswitcher.ol.min.css">
+    <link rel="stylesheet" href="/src/plugins/bidirectionallink/dist/bidirectionallink.ol.min.css">
+    <style rel="stylesheet">
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        overflow: hidden;
+      }
+
+      #map {
+        height: calc(100% - 2.5rem);
+      }
+
+      .test-toolbar {
+        height: 2.5rem;
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        padding: 0 .5rem;
+        font-family: sans-serif;
+      }
+    </style>
+  </head>
+
+  <body>
+    <div class="test-toolbar">
+      <label>GeoPackage local <input type="file" id="gpkgFile" accept=".gpkg"></label>
+      <button type="button" id="removeGpkg">Quitar paquete</button>
+      <button type="button" id="removePlugin">Quitar plugin</button>
+    </div>
+    <div id="map" class="map"></div>
+    <script src="/dist/js/apiidee.ol.min.js" charset="utf-8"></script>
+    <script src="/test/configuration_filtered.js" charset="utf-8"></script>
+    <script src="/src/plugins/layerswitcher/dist/layerswitcher.ol.min.js" charset="utf-8"></script>
+    <script src="/src/plugins/bidirectionallink/dist/bidirectionallink.ol.min.js" charset="utf-8"></script>
+    <script src="/plugin-bidirectionallink.js" charset="utf-8"></script>
+  </body>
+
+</html>

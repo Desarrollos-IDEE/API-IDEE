@@ -4,9 +4,10 @@
 import shpWrite from 'shp-write';
 import tokml from 'tokml';
 import togpx from 'togpx';
-import DownloadImplControl from 'impl/downloadcontrol';
 import template from '../../templates/download';
 import { getValue } from './i18n/language';
+import { WGS84, reprojectFeatures } from './geometryutils';
+import { featureStyleValue } from './featurestyle';
 
 export default class DownloadControl extends IDEE.Control {
   /**
@@ -19,18 +20,8 @@ export default class DownloadControl extends IDEE.Control {
    * @api stable
    */
   constructor(map, managementControl) {
-    // 1. checks if the implementation can create PluginControl
-    if (IDEE.utils.isUndefined(DownloadImplControl) || (IDEE.utils.isObject(DownloadImplControl)
-      && IDEE.utils.isNullOrEmpty(Object.keys(DownloadImplControl)))) {
-      IDEE.exception(getValue('exception.impl_downloadcontrol'));
-    }
-
-    // 2. implementation of this control
-    const impl = new DownloadImplControl(map);
+    const impl = new IDEE.impl.Control();
     super('Download', impl);
-
-    // facade control goes to impl as reference param
-    impl.facadeControl = this;
 
     this.map_ = map;
 
@@ -100,8 +91,7 @@ export default class DownloadControl extends IDEE.Control {
     const featuresGeoJson = [];
     const textFeatures = [];
     this.layer_.getFeatures().forEach((feature) => {
-      const style = feature.getStyle();
-      if (!style || style.get('label') === undefined) {
+      if (featureStyleValue(feature, 'label') === undefined) {
         featuresGeoJson.push(feature.getGeoJSON());
       } else {
         textFeatures.push(feature);
@@ -109,9 +99,10 @@ export default class DownloadControl extends IDEE.Control {
     });
 
     if (featuresGeoJson.length > 0 || textFeatures.length > 0) {
-      const nonTextConverted = IDEE.impl.utils.geojsonTo4326(
+      const nonTextConverted = reprojectFeatures(
         featuresGeoJson,
         this.map_.getProjection().code,
+        WGS84,
       );
       const textConverted = this.getTextFeaturesGeoJSON(textFeatures);
       const geojsonLayer = { type: 'FeatureCollection', features: [...nonTextConverted, ...textConverted] };
@@ -133,16 +124,16 @@ export default class DownloadControl extends IDEE.Control {
       const featuresGeoJson = [];
       const textFeatures = [];
       features.forEach((f) => {
-        const style = f.getStyle();
-        if (!style || style.get('label') === undefined) {
+        if (featureStyleValue(f, 'label') === undefined) {
           featuresGeoJson.push(f.getGeoJSON());
         } else {
           textFeatures.push(f);
         }
       });
-      const nonTextConverted = IDEE.impl.utils.geojsonTo4326(
+      const nonTextConverted = reprojectFeatures(
         featuresGeoJson,
         this.map_.getProjection().code,
+        WGS84,
       );
       const textConverted = this.getTextFeaturesGeoJSON(textFeatures);
       const geojsonLayer = { type: 'FeatureCollection', features: [...nonTextConverted, ...textConverted] };
@@ -163,14 +154,13 @@ export default class DownloadControl extends IDEE.Control {
   getTextFeaturesGeoJSON(features) {
     const textFeaturesGeoJson = features.map((feature) => {
       const featureGeoJson = feature.getGeoJSON();
-      const style = feature.getStyle();
       featureGeoJson.properties = featureGeoJson.properties || {};
-      featureGeoJson.properties.lbl_txt = style.get('label.text') || '';
-      featureGeoJson.properties.lbl_font = style.get('label.font') || '';
-      featureGeoJson.properties.lbl_clr = style.get('label.color') || '';
+      featureGeoJson.properties.lbl_txt = featureStyleValue(feature, 'label.text') || '';
+      featureGeoJson.properties.lbl_font = featureStyleValue(feature, 'label.font') || '';
+      featureGeoJson.properties.lbl_clr = featureStyleValue(feature, 'label.color') || '';
       return featureGeoJson;
     });
-    return IDEE.impl.utils.geojsonTo4326(textFeaturesGeoJson, this.map_.getProjection().code);
+    return reprojectFeatures(textFeaturesGeoJson, this.map_.getProjection().code, WGS84);
   }
 
   /**

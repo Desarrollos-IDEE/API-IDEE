@@ -14,6 +14,7 @@
                 <title>Visor base</title>
                 <link type="text/css" rel="stylesheet" href="assets/css/apiidee.ol.min.css">
                 <link href="plugins/vectorsmanagement/vectorsmanagement.ol.min.css" rel="stylesheet" />
+                <link href="plugins/layerswitcher/layerswitcher.ol.min.css" rel="stylesheet" />
                 <link href="plugins/sharemap/sharemap.ol.min.css" rel="stylesheet" />
                 </link>
                 <% Map<String, String[]> parameterMap = request.getParameterMap();
@@ -53,79 +54,105 @@
                         <div>
                             <label for="selectCollapsed">Panel colapsado "collapsed"</label>
                             <select name="collapsed" id="selectCollapsed">
-                                <option value=''></option>
+                                <option value='' selected="selected"></option>
                                 <option value="true">true</option>
-                                <option value="false" selected="selected">false</option>
+                                <option value="false">false</option>
                             </select>
                         </div>
                         <!-- Controles -->
                         <div>
                             <label for="selection">Control de selección habilitado "selection"</label>
                             <select name="collapsible" id="selection">
-                                <option value=""></option>
-                                <option value="true" selected="selected">true</option>
+                                <option value="" selected="selected"></option>
+                                <option value="true">true</option>
                                 <option value="false">false</option>
                             </select>
                         </div>
                         <div>
                             <label for="addLayer">Control de añadir capa habilitado "addLayer"</label>
                             <select name="collapsible" id="addLayer">
-                                <option value=""></option>
-                                <option value="true" selected="selected">true</option>
+                                <option value="" selected="selected"></option>
+                                <option value="true">true</option>
                                 <option value="false">false</option>
                             </select>
                         </div>
                         <div>
                             <label for="analysis">Control de análisis habilitado "analysis"</label>
                             <select name="collapsible" id="analysis">
-                                <option value=""></option>
-                                <option value="true" selected="selected">true</option>
+                                <option value="" selected="selected"></option>
+                                <option value="true">true</option>
                                 <option value="false">false</option>
                             </select>
                         </div>
                         <div>
                             <label for="creation">Control de creación habilitado "creation"</label>
                             <select name="collapsible" id="creation">
-                                <option value=""></option>
-                                <option value="true" selected="selected">true</option>
+                                <option value="" selected="selected"></option>
+                                <option value="true">true</option>
                                 <option value="false">false</option>
                             </select>
                         </div>
                         <div>
                             <label for="download">Control de descarga habilitado "download"</label>
                             <select name="collapsible" id="download">
-                                <option value=""></option>
-                                <option value="true" selected="selected">true</option>
+                                <option value="" selected="selected"></option>
+                                <option value="true">true</option>
                                 <option value="false">false</option>
                             </select>
                         </div>
                         <div>
                             <label for="edition">Control de edición habilitado "edition"</label>
                             <select name="collapsible" id="edition">
-                                <option value=""></option>
-                                <option value="true" selected="selected">true</option>
+                                <option value="" selected="selected"></option>
+                                <option value="true">true</option>
                                 <option value="false">false</option>
                             </select>
                         </div>
                         <div>
                             <label for="help">Control de ayuda habilitado "help"</label>
                             <select name="collapsible" id="help">
-                                <option value=""></option>
-                                <option value="true" selected="selected">true</option>
+                                <option value="" selected="selected"></option>
+                                <option value="true">true</option>
                                 <option value="false">false</option>
                             </select>
                         </div>
                         <div>
                             <label for="style">Control de estilo habilitado "style"</label>
                             <select name="collapsible" id="style">
-                                <option value=""></option>
-                                <option value="true" selected="selected">true</option>
+                                <option value="" selected="selected"></option>
+                                <option value="true">true</option>
                                 <option value="false">false</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="turf" title="Es necesario tener añadida la herramienta de selección">Control de geoprocesos (Turf.js) habilitado "turf"</label>
+                            <select name="selectTurf" id="turf">
+                                <option value="" selected="selected"></option>
+                                <option value="true">true</option>
+                                <option value="false">false</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="snapping" title="Configuración del snapping de las herramientas de creación y edición: true, false, JSON o base64. Si se deja vacío se usan los valores por defecto">Configuración del snapping "snapping"</label>
+                            <input type="text" name="snapping" id="snapping" list="snappingSug">
+                            <datalist id="snappingSug">
+                                <option value="true" label="Snapping activado con los valores por defecto"></option>
+                                <option value="false" label="Snapping desactivado"></option>
+                                <option value='{"vertex":true,"edge":false,"intersection":true,"allLayers":true,"guides":true,"pixelTolerance":15}' label="Configuración completa"></option>
+                            </datalist>
+                        </div>
+                        <div>
+                            <label for="profileGraphs" title="Gráficas del perfil topográfico de la herramienta de análisis. Por defecto: profile">Gráficas del perfil topográfico "profileGraphs"</label>
+                            <select name="profileGraphs" id="profileGraphs">
+                                <option value="" selected="selected"></option>
+                                <option value="profile">profile</option>
+                                <option value="elevationGain">elevationGain</option>
+                                <option value="profile,elevationGain">profile,elevationGain</option>
                             </select>
                         </div>
                     </div>
                     <div class="m-test-buttons">
-                        <button id="removeButton">Eliminar</button>
+                        <button name="eliminar" class="m-test-button" id="removeButton">Eliminar plugin</button>
                     </div>
                 </div>
                 <div id="mapjs" class="m-container"></div>
@@ -133,6 +160,7 @@
                 <script type="text/javascript" src="js/apiidee.ol.min.js"></script>
                 <script type="text/javascript" src="js/configuration.js"></script>
                 <script type="text/javascript" src="plugins/vectorsmanagement/vectorsmanagement.ol.min.js"></script>
+                <script type="text/javascript" src="plugins/layerswitcher/layerswitcher.ol.min.js"></script>
                 <script type="text/javascript" src="plugins/sharemap/sharemap.ol.min.js"></script>
                 <% String[] jsfiles=PluginsManager.getJSFiles(parameterMap); for (int i=0; i < jsfiles.length; i++) {
                     String jsfile=jsfiles[i]; %>
@@ -143,12 +171,21 @@
                             const urlParams = new URLSearchParams(window.location.search);
                             IDEE.language.setLang(urlParams.get('language') || 'es');
 
-                            const map = IDEE.map({
+                            let map = IDEE.map({
                                 container: 'mapjs',
-                                controls: ['rotate']
+                                controls: ['rotate', 'implementationswitcher']
                             });
+                            window.map = map;
+                            map.addPlugin(new IDEE.plugin.Layerswitcher({ collapsed: true, position: 'TL' }));
                             let mp, collapsed, collapsible;
                             create({});
+
+                            window.addEventListener('idee:implementationchange', ({ detail }) => {
+                                map = detail.map;
+                                window.map = map;
+                                mp = map.getPlugins().find((plugin) => plugin.name === 'vectorsmanagement');
+                                window.mp = mp;
+                            });
                             const selectPosicion = document.getElementById('selectPosicion');
                             const inputTooltip = document.getElementById('inputTooltip');
                             const selectCollapsed = document.getElementById('selectCollapsed');
@@ -161,6 +198,9 @@
                             const editionInput = document.getElementById("edition");
                             const helpInput = document.getElementById("help");
                             const styleInput = document.getElementById("style");
+                            const turfInput = document.getElementById("turf");
+                            const snappingInput = document.getElementById("snapping");
+                            const profileGraphsInput = document.getElementById("profileGraphs");
 
                             [
                                 selectPosicion,
@@ -175,6 +215,9 @@
                                 editionInput,
                                 helpInput,
                                 styleInput,
+                                turfInput,
+                                snappingInput,
+                                profileGraphsInput,
                             ].forEach((elm) => { elm.addEventListener('change', changeTest); });
 
                             function changeTest() {
@@ -222,6 +265,18 @@
                                 if (styleValor) {
                                     options.style = styleValor === "true" ? true : false;
                                 }
+                                let turfValor = turfInput.options[turfInput.selectedIndex].value;
+                                if (turfValor) {
+                                    options.turf = turfValor === "true" ? true : false;
+                                }
+                                const snappingValor = snappingInput.value.trim();
+                                if (snappingValor) {
+                                    options.snapping = snappingValor;
+                                }
+                                const profileGraphsValor = profileGraphsInput.options[profileGraphsInput.selectedIndex].value;
+                                if (profileGraphsValor) {
+                                    options.profileGraphs = profileGraphsValor;
+                                }
 
                                 map.removePlugins(mp);
                                 create(options);
@@ -229,6 +284,7 @@
 
                             function create(propiedades) {
                                 mp = new IDEE.plugin.VectorsManagement(propiedades);
+                                window.mp = mp;
                                 map.addPlugin(mp);
                             }
 

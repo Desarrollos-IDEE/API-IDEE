@@ -169,6 +169,8 @@ export default class IncicartoControl extends IDEE.Control {
 
     this.prefixSubject = options.prefixSubject;
 
+    this.profileGraphs_ = options.profileGraphs;
+
     this.buzones = options.buzones;
 
     this.errThemes = options.errThemes;
@@ -253,14 +255,16 @@ export default class IncicartoControl extends IDEE.Control {
 
   renderLayers() {
     const filtered = this.map.getLayers().filter((layer) => {
-      return ['kml', 'kmz', 'geojson', 'wfs', 'vector'].indexOf(layer.type.toLowerCase()) > -1
+      return ['kml', 'kmz', 'geojson', 'wfs', 'vector', 'dataidee'].indexOf(layer.type.toLowerCase()) > -1
         && layer.name !== undefined && layer.name !== 'selectLayer' && layer.name !== '__draw__' && layer.name !== 'coordinateresult'
         && layer.name !== 'searchresult' && layer.name.indexOf('Coordenadas centro ') === -1 && layer.name !== 'infocoordinatesLayerFeatures';
     });
 
+    const zoneLayers = this.map.controlAttributions?.getImplementationLayers?.() ?? [];
     const layers = [];
     filtered.forEach((layer) => {
-      if (!(['kml', 'kmz'].includes(layer.type.toLowerCase()) && layer.name.toLowerCase() === 'attributions')) {
+      if (!zoneLayers.includes(layer)
+        && !(['kml', 'kmz'].includes(layer.type.toLowerCase()) && layer.name.toLowerCase() === 'attributions')) {
         const newLayer = layer;
         const geometry = !IDEE.utils.isNullOrEmpty(layer.geometry)
           ? layer.geometry
@@ -545,7 +549,7 @@ export default class IncicartoControl extends IDEE.Control {
         document.querySelector('#m-plugin-incicarto-send-email').disabled = true;
       });
 
-      document.getElementById('fileUpload').onchange = function () {
+      document.getElementById('fileUpload').onchange = function updateUploadLabel() {
         let fileName = 'Adjuntar fichero &hellip;';
         if (this.files) {
           if (this.files.length > 1) {
@@ -614,7 +618,7 @@ export default class IncicartoControl extends IDEE.Control {
         }
       });
 
-      document.getElementById('fileUpload').onchange = function () {
+      document.getElementById('fileUpload').onchange = function updateUploadLabel() {
         let fileName = 'Adjuntar fichero &hellip;';
         if (this.files) {
           if (this.files.length > 1) {
@@ -848,6 +852,8 @@ export default class IncicartoControl extends IDEE.Control {
       param = this.getGeoJSON(layer);
     } else if (layer.type === 'Vector') {
       param = this.getVector(layer);
+    } else if (layer.type === 'DataIDEE') {
+      param = this.getDataIDEE(layer);
     } else if (layer.type === 'TMS') {
       param = this.getTMS(layer);
     }
@@ -877,6 +883,24 @@ export default class IncicartoControl extends IDEE.Control {
     source = window.btoa(unescape(encodeURIComponent(JSON.stringify(source))));
     const style = (layer.getStyle()) ? layer.getStyle().serialize() : '';
     return `GeoJSON*${layer.name}*${source}**${style}`;
+  }
+
+  /**
+   * This method gets the DataIDEE layer parameter. A layer with an access
+   * token is sent as a GeoJSON copy of its features, so the token is never
+   * shared and the recipient sees the same data.
+   *
+   * @public
+   * @function
+   */
+  getDataIDEE(layer) {
+    const token = typeof layer.getToken === 'function' ? layer.getToken() : undefined;
+    if (!IDEE.utils.isNullOrEmpty(token)) {
+      return this.getVector(layer);
+    }
+    const style = (layer.getStyle()) ? layer.getStyle().serialize() : '';
+    const bbox = IDEE.utils.isNullOrEmpty(layer.bbox) ? '' : [].concat(layer.bbox).join(';');
+    return `DataIDEE*${this.normalizeString(layer.legend || layer.name)}*${layer.url}*${layer.name}*${layer.limit || ''}*${bbox}*${layer.id || ''}*${layer.offset || ''}*${layer.format || ''}*${style}*${layer.extract || ''}`;
   }
 
   /**
@@ -2486,7 +2510,7 @@ export default class IncicartoControl extends IDEE.Control {
       document.querySelector('.ol-profil.ol-unselectable.ol-control').remove();
     }
 
-    this.getImpl().calculateProfile(this.feature);
+    this.getImpl().calculateProfile(this.feature, this.profileGraphs_);
     this.drawingTools.querySelector('.collapsor').click();
     const content = `<div class="m-incicarto-loading"><p>${getValue('generating_profile')}...</p><span class="icon-spinner" /></div>`;
     document.querySelector('.m-plugin-panel-content .m-incicarto-loading-container').innerHTML = content;
