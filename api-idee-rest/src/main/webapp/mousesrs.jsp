@@ -172,22 +172,20 @@
                         <script type="text/javascript">
                             const urlParams = new URLSearchParams(window.location.search);
                             IDEE.language.setLang(urlParams.get('language') || 'es');
-                            const MouseSRS = IDEE.plugin.MouseSRS;
-
-                            const map = IDEE.map({
+                            let map = IDEE.map({
                                 container: 'mapjs',
                                 zoom: 5,
                                 maxZoom: 20,
                                 minZoom: 4,
                                 center: [-467062.8225, 4783459.6216],
-                                controls: ['scale', 'rotate'],
+                                controls: ['scale', 'rotate', 'implementationswitcher'],
                             });
                             window.map = map;
 
                             let mp = null;
 
                             const createPlugin = (options) => {
-                                mp = new MouseSRS(options);
+                                mp = new IDEE.plugin.MouseSRS(options);
                                 window.mp = mp;
                                 map.addPlugin(mp);
                             };
@@ -195,6 +193,13 @@
                             const removePlugin = () => {
                                 if (mp) map.removePlugins(mp);
                             };
+
+                            window.addEventListener('idee:implementationchange', ({ detail }) => {
+                                map = detail.map;
+                                window.map = map;
+                                mp = map.getPlugins().find((plugin) => plugin.name === 'mousesrs') || null;
+                                window.mp = mp;
+                            });
 
                             const removeButton = document.getElementById('removeButton');
                             removeButton.addEventListener('click', () => { removePlugin(); });

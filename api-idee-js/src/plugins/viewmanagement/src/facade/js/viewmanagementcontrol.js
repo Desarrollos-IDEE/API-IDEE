@@ -8,6 +8,8 @@ import ViewHistoryControl from './viewhistorycontrol';
 import ZoomPanelControl from './zoompanelcontrol';
 import PredefinedZoomControl from './predefinedzoomcontrol';
 import ZoomExtentControl from './zoomextentcontrol';
+import { resolvePredefinedZoom } from './utils/options';
+import { reportProblems } from './utils/problems';
 
 class ViewManagementControl extends IDEE.Control {
   /**
@@ -26,13 +28,16 @@ class ViewManagementControl extends IDEE.Control {
 
     const impl = new ViewManagementImpl();
     super(ViewManagementControl.NAME, impl);
-    /**
-     * Indicates if the control PredefinedZoom is added to the plugin
-     * @private
-     * @type {Boolean|Array<Object>}
-     */
 
-    this.predefinedzoom_ = predefinedzoom;
+    const { views, errors, warnings } = resolvePredefinedZoom(predefinedzoom);
+    reportProblems(errors, warnings);
+
+    /**
+     * Valid predefined views. The control PredefinedZoom is added only if there is any.
+     * @private
+     * @type {Array<Object>}
+     */
+    this.views_ = views;
 
     /**
      * Indicates if the control ZoomExtent is added to the plugin
@@ -76,12 +81,13 @@ class ViewManagementControl extends IDEE.Control {
     return new Promise((success, fail) => {
       const html = IDEE.template.compileSync(template, {
         vars: {
-          predefinedzoom: this.predefinedzoom_,
+          predefinedzoom: this.views_.length > 0,
           zoomextent: this.zoomextent_,
           viewhistory: this.viewhistory_,
           zoompanel: this.zoompanel_,
           translations: {
             headertitle: getValue('tooltip'),
+            plugin: getValue('plugin'),
             predefinedzoom: getValue('predefinedzoom'),
             zoomextent: getValue('zoomextent'),
             viewhistory: getValue('viewhistory'),
@@ -90,63 +96,47 @@ class ViewManagementControl extends IDEE.Control {
         },
       });
       this.html = html;
-      if (this.predefinedzoom_) {
-        this.predefinedzoomControl = new PredefinedZoomControl(map, this.predefinedzoom_);
-        if ('isDefault' in this.predefinedzoom_) {
-          this.predefinedzoom_[0].center = this.getImpl().transformCenter(this.predefinedzoom_[0].center, 'EPSG:3857');
-        }
-        html.querySelector('#m-viewmanagement-predefinedzoom').addEventListener('click', () => {
-          this.deactive(html, 'predefinedzoom');
-          this.predefinedzoomControl.active(html);
-        });
-        html.querySelector('#m-viewmanagement-predefinedzoom').addEventListener('keydown', ({ key }) => {
-          if (key === 'Enter') {
-            this.deactive(html, 'predefinedzoom');
-            this.predefinedzoomControl.active(html);
-          }
-        });
+      if (this.views_.length > 0) {
+        this.predefinedzoomControl = new PredefinedZoomControl(map, this.views_);
+        this.bindButton_(html, 'predefinedzoom', this.predefinedzoomControl);
       }
       if (this.zoomextent_) {
         this.zoomextentControl = new ZoomExtentControl(map);
-        html.querySelector('#m-viewmanagement-zoomextent').addEventListener('click', () => {
-          this.deactive(html, 'zoomextent');
-          this.zoomextentControl.active(html);
-        });
-        html.querySelector('#m-viewmanagement-zoomextent').addEventListener('keydown', ({ key }) => {
-          if (key === 'Enter') {
-            this.deactive(html, 'zoomextent');
-            this.zoomextentControl.active(html);
-          }
-        });
+        this.bindButton_(html, 'zoomextent', this.zoomextentControl);
       }
       if (this.viewhistory_) {
         this.viewhistoryControl = new ViewHistoryControl(map);
-        html.querySelector('#m-viewmanagement-viewhistory').addEventListener('click', () => {
-          this.deactive(html, 'viewhistory');
-          this.viewhistoryControl.active(html);
-        });
-        html.querySelector('#m-viewmanagement-viewhistory').addEventListener('keydown', ({ key }) => {
-          if (key === 'Enter') {
-            this.deactive(html, 'viewhistory');
-            this.viewhistoryControl.active(html);
-          }
-        });
+        this.bindButton_(html, 'viewhistory', this.viewhistoryControl);
       }
       if (this.zoompanel_) {
         this.zoompanelControl = new ZoomPanelControl(map);
-        html.querySelector('#m-viewmanagement-zoompanel').addEventListener('click', () => {
-          this.deactive(html, 'zoompanel');
-          this.zoompanelControl.active(html);
-        });
-        html.querySelector('#m-viewmanagement-zoompanel').addEventListener('keydown', ({ key }) => {
-          if (key === 'Enter') {
-            this.deactive(html, 'zoompanel');
-            this.zoompanelControl.active(html);
-          }
-        });
+        this.bindButton_(html, 'zoompanel', this.zoompanelControl);
       }
       this.accessibilityTab(html);
       success(html);
+    });
+  }
+
+  /**
+   * Este método activa un control al pulsar su botón.
+   *
+   * @private
+   * @function
+   * @param {HTMLElement} html Panel del plugin.
+   * @param {String} name Nombre del control.
+   * @param {IDEE.Control} control Control.
+   */
+  bindButton_(html, name, control) {
+    const button = html.querySelector(`#m-viewmanagement-${name}`);
+    const activate = () => {
+      this.deactive(html, name);
+      control.active(html);
+    };
+    button.addEventListener('click', activate);
+    button.addEventListener('keydown', ({ key }) => {
+      if (key === 'Enter') {
+        activate();
+      }
     });
   }
 
@@ -206,12 +196,16 @@ class ViewManagementControl extends IDEE.Control {
    * @api
    */
   destroy() {
-    if (!IDEE.utils.isNullOrEmpty(this.zoomextentControl)) {
-      this.zoomextentControl.destroy();
-    }
-    if (!IDEE.utils.isNullOrEmpty(this.viewhistoryControl)) {
-      this.viewhistoryControl.destroy();
-    }
+    [
+      this.predefinedzoomControl,
+      this.zoomextentControl,
+      this.viewhistoryControl,
+      this.zoompanelControl,
+    ].forEach((control) => {
+      if (!IDEE.utils.isNullOrEmpty(control)) {
+        control.destroy();
+      }
+    });
   }
 }
 

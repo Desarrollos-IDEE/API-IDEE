@@ -18,7 +18,9 @@ import * as Position from '../ui/position';
  * @property {String} [position] Posición del control en el mapa.
  * @property {String} [tooltip] Texto del tooltip.
  * @property {Number} [order] Accesibilidad, z-index.
- * @property {Object} [vendorOptions] Opciones específicas para la implementación de OpenLayers.
+ * @property {Object} [vendorOptions] Opciones de la implementación. En OpenLayers son las de
+ * ol/control/ScaleLine. En Cesium se aplican, con el mismo significado y los mismos valores por
+ * defecto.
  */
 
 /**
@@ -58,10 +60,11 @@ class ScaleLine extends ControlBase {
 
     // implementation of this control
     const impl = new ScaleLineImpl(options.vendorOptions ?? {});
+    const position = options.position ?? Position.DOWN;
 
     // calls the super constructor
-    super(ScaleLine.NAME, impl, options);
-    this.position = options.position ?? Position.DOWN;
+    super(ScaleLine.NAME, impl, { ...options, position });
+    this.position = position;
   }
 
   /**
@@ -96,6 +99,7 @@ class ScaleLine extends ControlBase {
               help1: textHelp.text1,
               help2: textHelp.text2,
               help3: textHelp.text3,
+              help4: textHelp.text4,
             },
           },
         });

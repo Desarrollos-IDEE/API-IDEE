@@ -256,7 +256,7 @@ export default class VectorsManagement extends IDEE.Plugin {
    * @api
    */
   getAPIRest() {
-    return `${this.name}=${this.position}*${this.collapsed}*${this.order}*${this.selection}*${this.addlayer}*${this.analysis}*${this.creation}*${this.download}*${this.edition}*${this.help}*${this.style}*${typeof this.snapping === 'boolean' ? this.snapping : JSON.stringify(this.snapping)}*${this.turf}*${[].concat(this.profileGraphs).join(',')}`;
+    return `${this.name}=${IDEE.utils.serializeUrlParams(this.options)}`;
   }
 
   /**
@@ -268,6 +268,21 @@ export default class VectorsManagement extends IDEE.Plugin {
    */
   getAPIRestBase64() {
     return `${this.name}=base64=${IDEE.utils.encodeBase64(this.options)}`;
+  }
+
+  /**
+   * Called by IDEE.control.ImplementationSwitcher before changing the implementation. With
+   * unsaved changes in an editing session (DataIDEE) it asks the user to save them, discard
+   * them or cancel the change.
+   *
+   * @public
+   * @function
+   * @returns {Promise<Boolean>} true if the implementation can be changed
+   * @api
+   */
+  beforeImplementationChange() {
+    const control = this.controls[0];
+    return control ? control.requestEndEditing() : Promise.resolve(true);
   }
 
   /**
@@ -321,6 +336,7 @@ export default class VectorsManagement extends IDEE.Plugin {
               help6: getValue('textHelp.help6'),
               help7: getValue('textHelp.help7'),
               help8: getValue('textHelp.help8'),
+              help8_3d: getValue('textHelp.help8_3d'),
               help9: getValue('textHelp.help9'),
               help10: getValue('textHelp.help10'),
               help11: getValue('textHelp.help11'),

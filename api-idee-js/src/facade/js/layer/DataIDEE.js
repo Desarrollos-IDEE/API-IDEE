@@ -3,7 +3,7 @@
  */
 import DataIDEEImpl from 'impl/layer/DataIDEE';
 import {
-  isUndefined, isNullOrEmpty, isString, normalize, isObject,
+  isUndefined, isNullOrEmpty, isString, normalize, isObject, escapeXSS,
 } from '../util/Utils';
 import Exception from '../exception/exception';
 import Vector from './Vector';
@@ -12,12 +12,15 @@ import * as parameter from '../parameter/parameter';
 import { getValue } from '../i18n/language';
 import * as EventType from '../event/eventtype';
 import * as Dialog from '../dialog';
-import RequestManager from '../../../impl/common/RequestManager';
+import * as Toast from '../toast';
+import normalizeDataIDEEOptions from '../../../impl/common/DataIDEEOptions';
 
 /**
  * @classdesc
- * Capa DataIDEE de solo lectura para consultar entidades GeoJSON mediante OGC API Features.
+ * Capa DataIDEE para consultar y editar entidades GeoJSON mediante OGC API Features.
  * Admite filtros CQL2 en texto o JSON a través de las opciones del proveedor.
+ * Si una carga falla, dispara el evento load:error y avisa al usuario con un toast,
+ * una sola vez hasta la siguiente carga correcta.
  *
  * @property {String} idLayer Identificador de la capa.
  * @property {String} legend Indica el nombre que queremos que aparezca en el
@@ -104,17 +107,20 @@ class DataIDEE extends Vector {
    * - bboxStrategy: Booleano, false por defecto. Consulta el bbox visible en CRS84
    *   al terminar el desplazamiento o zoom y al cambiar el tamaño del mapa.
    *   Sustituye las entidades anteriores tras una carga válida, sin acumular zonas.
-   *   El bbox visible sustituye al parámetro bbox fijo. Solo admite consultas de colección.
+   *   El bbox visible sustituye al parámetro bbox fijo. Solo admite consultas de colección:
+   *   con id o con una fuente externa vendorOpts.source lanza TypeError.
+   *   Mientras la capa está oculta no consulta nuevas zonas; al mostrarla carga la visible.
    *   Compatible con caché exacta y throttling; no reutiliza por solapamiento espacial.
-   *   Las fuentes externas vendorOpts.source mantienen su propia gestión.
    * - throttleMs: Intervalo mínimo entre inicios de peticiones; 0 lo desactiva.
    *   Durante la espera se conserva solo la última consulta pendiente.
+   *   Las peticiones idénticas en curso se comparten siempre, incluso sin caché.
    *   refresh() y refreshInterval descargan datos nuevos y renuevan la caché.
-   * - editingLimits: límites de zona con pageSize, maxFeatures, maxCoordinates
-   *   y maxBytes; por defecto 250, 1000, 100000 y 10485760.
+   * - editingLimits: objeto con límites de zona pageSize, maxFeatures, maxCoordinates
+   *   y maxBytes, enteros positivos; por defecto 1000, 1000, 100000 y 10485760.
    * - transactionParameters / transactionHeaders: valores para escrituras y
    *   comprobaciones de conflicto, independientes de los parámetros de lectura.
-   * - dataideeDefaultProperties: propiedades no vacías que se añaden a las altas.
+   * - dataideeDefaultProperties: valores iniciales de atributos en el formulario de altas.
+   *   Se aplican tras los valores predeterminados del esquema y antes de lo que escriba el usuario.
    * @param {Object} vendorOpts Opciones para la biblioteca base.
    * - filter: Expresión CQL2 en texto o un objeto CQL2 JSON. Una cadena usa
    *   cql2-text por defecto y un objeto usa cql2-json.
@@ -125,7 +131,16 @@ class DataIDEE extends Vector {
    *   autenticación (token) es opcional: las capas públicas no lo necesitan.
    * - tokenLocation: Ubicación del token: 'header' (predeterminado), que envía
    *   Authorization: Bearer <token>, o 'query', que lo envía como ?token=<token>.
+   *   Cualquier otro valor lanza TypeError.
    *   Si se rechaza (HTTP 401/403), la capa queda vacía y dispara LOAD_UNAUTHORIZED.
+   * - contextToken: Token de contexto de la plataforma que integra la capa (por ejemplo,
+   *   permisos sobre capas compartidas). Admite una cadena o una función que devuelva una
+   *   cadena, undefined o una promesa de ellas. La función se invoca en cada petición:
+   *   quien la aporta gestiona su caché y su renovación. Se envía siempre en la URL como
+   *   contextToken=<token>, una sola vez y solo a peticiones del origen del servicio, con
+   *   independencia de getFeature.token y de tokenLocation. Un valor vacío no se envía.
+   *   No forma parte de la caché ni de getRestLayer(). Si la función falla, la petición
+   *   no se hace y la carga termina en load:error. Otro tipo lanza TypeError.
    * Ejemplo vendorOptions:
    * <pre><code>
    * {
@@ -133,6 +148,7 @@ class DataIDEE extends Vector {
    *   filterLang: 'cql2-json',
    *   getFeature: { token: tokenAutenticacion },
    *   // tokenLocation: 'query', // Alternativa de compatibilidad.
+   *   contextToken: () => obtenerTokenContexto(),
    * }
    * </code></pre>
    * @api
@@ -152,15 +168,8 @@ class DataIDEE extends Vector {
     const parameters = parameter.layer(userParams, LayerType.DataIDEE);
 
     const optionsVar = opt;
-    if (optionsVar.bboxStrategy !== undefined && typeof optionsVar.bboxStrategy !== 'boolean') {
-      throw new TypeError('DataIDEE bboxStrategy must be a boolean.');
-    }
-    if (optionsVar.bboxStrategy === true && !isNullOrEmpty(parameters.id)) {
-      throw new TypeError('DataIDEE bboxStrategy requires a collection, without an item id.');
-    }
-    RequestManager.normalizeOptions({
-      cache: optionsVar.cache,
-      throttleMs: optionsVar.throttleMs,
+    const { bboxStrategy } = normalizeDataIDEEOptions(optionsVar, vendorOpts, {
+      id: parameters.id,
     });
 
     if (typeof userParams !== 'string') {
@@ -184,6 +193,13 @@ class DataIDEE extends Vector {
     // Llama al contructor del que se extiende la clase
     super(parameters, optionsVar, undefined, impl);
     this.constructorParameters = { userParams, opt, vendorOpts };
+
+    /**
+     * Indica si la capa consulta el MRE visible del mapa.
+     * @private
+     * @type {Boolean}
+     */
+    this.bboxStrategy_ = bboxStrategy;
 
     /**
      * DataIDEE legend: Indica el nombre que queremos
@@ -281,7 +297,18 @@ class DataIDEE extends Vector {
      */
     this.notifiedToken_ = null;
 
+    /**
+     * Indica si ya se ha avisado del fallo de carga en curso. Se rearma tras una carga
+     * correcta o al retirar la capa, para no repetir el aviso en cada desplazamiento.
+     * @private
+     * @type {Boolean}
+     */
+    this.loadErrorNotified_ = false;
+
     impl.on(EventType.LOAD_UNAUTHORIZED, this.notifyUnauthorized_, this);
+    this.on(EventType.LOAD_ERROR, this.notifyLoadError_, this);
+    this.on(EventType.LOAD, this.resetLoadErrorNotice_, this);
+    this.on(EventType.REMOVED_FROM_MAP, this.resetLoadErrorNotice_, this);
   }
 
   /**
@@ -418,6 +445,8 @@ class DataIDEE extends Vector {
 
   /**
    * Sobrescribe el id.
+   * Con bboxStrategy activo la capa solo admite consultas de colección: asignar un id
+   * lanza TypeError.
    * @function
    * @param {Number} newId Nuevo id.
    * @api
@@ -425,6 +454,8 @@ class DataIDEE extends Vector {
   set id(newId) {
     if (isNullOrEmpty(newId)) {
       this.getImpl().id = this.id;
+    } else if (this.bboxStrategy_) {
+      throw new TypeError(getValue('exception').dataidee_bbox_strategy_item);
     } else {
       this.getImpl().id = newId;
     }
@@ -487,7 +518,9 @@ class DataIDEE extends Vector {
   }
 
   /**
-   * Invalida las respuestas guardadas de esta instancia sin hacer una petición.
+   * Invalida las respuestas guardadas de esta instancia sin hacer una petición nueva.
+   * Una consulta de la vista vigente que aún esperaba turno no se pierde: se repite
+   * sin usar la caché anterior.
    * @public
    * @function
    * @api
@@ -501,7 +534,10 @@ class DataIDEE extends Vector {
     return this.getEditingImpl_().getEditingCapabilities();
   }
 
-  /** Loads a complete, bounded CRS84 work area and pauses DataIDEE refreshes. */
+  /**
+   * Loads a bounded CRS84 work area, up to the layer limit, and pauses DataIDEE refreshes.
+   * The result reports `complete: false` when the limit left features of the area out.
+   */
   beginEditing({ bbox }) {
     return this.getEditingImpl_().beginEditing({ bbox });
   }
@@ -509,14 +545,14 @@ class DataIDEE extends Vector {
   /** Returns the active editing session for generic editing controls. */
   getEditingSession() { return this.getEditingImpl_().getEditingSession(); }
 
-  /** Releases the DataIDEE edit-session refresh lock. */
+  /** Releases the DataIDEE edit-session refresh lock; with refresh, reloads the layer query. */
   endEditing(refresh = true) {
     return this.getEditingImpl_().endEditing(refresh);
   }
 
   /** Creates a GeoJSON feature in the configured collection. */
-  createFeature(feature) {
-    return this.getEditingImpl_().createFeature(feature);
+  createFeature(feature, options = {}) {
+    return this.getEditingImpl_().createFeature(feature, options);
   }
 
   /** Reads one feature for optimistic conflict detection during an explicit save. */
@@ -525,8 +561,8 @@ class DataIDEE extends Vector {
   }
 
   /** Updates a GeoJSON feature, preserving the caller's properties. */
-  updateFeature(id, feature, method, etag) {
-    return this.getEditingImpl_().updateFeature(id, feature, method, etag);
+  updateFeature(id, feature, method, etag, options = {}) {
+    return this.getEditingImpl_().updateFeature(id, feature, method, etag, options);
   }
 
   /** Deletes one feature by its server identifier. */
@@ -537,7 +573,7 @@ class DataIDEE extends Vector {
   getEditingImpl_() {
     const impl = this.getImpl();
     if (typeof impl.getEditingCapabilities !== 'function') {
-      throw new Error('DataIDEE spatial editing is only available in OpenLayers.');
+      throw new Error(getValue('exception').dataidee_editing_openlayers);
     }
     return impl;
   }
@@ -566,6 +602,31 @@ class DataIDEE extends Vector {
   }
 
   /**
+   * Devuelve el token de contexto que se enviará en la siguiente petición. Si se
+   * configuró una función, la invoca.
+   *
+   * @function
+   * @returns {Promise<String|undefined>} Token de contexto, o undefined si no hay.
+   * @api
+   */
+  getContextToken() {
+    return this.getImpl().getContextToken();
+  }
+
+  /**
+   * Cambia el token de contexto (vendorOpts.contextToken), descarta las respuestas
+   * guardadas y recarga la capa.
+   *
+   * @function
+   * @param {String|Function} contextToken Token o función que lo devuelve en cada
+   * petición. Si es vacío, se elimina. Otro tipo lanza TypeError.
+   * @api
+   */
+  setContextToken(contextToken) {
+    this.getImpl().setContextToken(contextToken);
+  }
+
+  /**
    * Notifica que el servicio ha rechazado la petición de la capa (HTTP 401/403).
    * El aviso al usuario se muestra una única vez por token.
    * @private
@@ -578,6 +639,34 @@ class DataIDEE extends Vector {
       this.notifiedToken_ = token;
       Dialog.error(getValue('dialog').dataidee_unauthorized);
     }
+  }
+
+  /**
+   * Avisa al usuario con un toast de que la capa no se ha podido cargar. Se muestra una
+   * vez hasta la siguiente carga correcta; el evento load:error se dispara siempre.
+   * Las cancelaciones, las respuestas obsoletas y los rechazos del token (que ya
+   * muestran su propio diálogo) no llegan a este aviso.
+   * @private
+   * @function
+   * @param {Error} error Error de carga.
+   */
+  notifyLoadError_(error) {
+    if (this.loadErrorNotified_) return;
+    this.loadErrorNotified_ = true;
+    const layer = escapeXSS(String(this.legend || this.name || ''));
+    const detail = escapeXSS(String(error?.message || error || ''));
+    Toast.error(getValue('toast').dataidee_load_error
+      .replace('{layer}', () => layer)
+      .replace('{error}', () => detail));
+  }
+
+  /**
+   * Permite volver a avisar de un fallo de carga posterior.
+   * @private
+   * @function
+   */
+  resetLoadErrorNotice_() {
+    this.loadErrorNotified_ = false;
   }
 
   /**
@@ -640,6 +729,32 @@ class DataIDEE extends Vector {
       equals = equals && (this.template === obj.template);
     }
     return equals;
+  }
+
+  /**
+   * Este método devuelve la cadena de carga REST de la capa. De las opciones del
+   * proveedor solo se comparten los filtros; nunca credenciales.
+   *
+   * @function
+   * @returns {String|null} Cadena REST de la capa.
+   * @api
+   */
+  getRestLayer() {
+    const { filter, filterLang } = this.constructorParameters.vendorOpts || {};
+    const vendorOptions = { cql: this.cql, filter, filterLang };
+    Object.keys(vendorOptions).forEach((key) => {
+      if (isUndefined(vendorOptions[key])) delete vendorOptions[key];
+    });
+    return this.formatRestLayer_({
+      ...this.getRestVectorParameters_(),
+      limit: this.limit,
+      bbox: this.bbox,
+      id: this.id,
+      offset: this.offset,
+      format: this.format,
+      conditional: this.conditional,
+      vendorOptions,
+    });
   }
 }
 

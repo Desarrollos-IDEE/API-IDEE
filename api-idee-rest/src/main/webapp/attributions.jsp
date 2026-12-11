@@ -42,19 +42,6 @@
             </head>
 
             <body>
-                <label for="selectPosicion">Selector de posición del plugin</label>
-                <select name="position" id="selectPosicion">
-                    <option value="left" selected="selected">Izquierda (left)</option>
-                    <option value="right">Derecha (right)</option>
-                    <option value="center-top-left">Centro superior izquierdo (center-top-left)</option>
-                    <option value="center-top-right">Centro superior derecho (center-top-right)</option>
-                    <option value="center-bottom-left">Centro inferior izquierdo (center-bottom-left)</option>
-                    <option value="center-bottom-right">Centro inferior derecho (center-bottom-left)</option>
-                    <option value="down">Abajo (down)</option>
-                </select>
-                </div>
-                <input type="button" value="Eliminar Control" name="eliminar" id="removeButton">
-                </div>
                 <div>
                     <label for="selectPosicion">Selector de posición del plugin</label>
                     <select name="position" id="selectPosicion">
@@ -157,35 +144,6 @@
                                 center: [-467062.8225, 4783459.6216],
                             });
 
-                            let ctrl;
-                            const selectPosicion = document.getElementById('selectPosicion');
-
-                            const createControl = (propiedades) => {
-                                ctrl = new IDEE.control.GetFeatureInfo(propiedades);
-                                map.addControls(ctrl);
-                            };
-
-                            const removeControl = () => {
-                                map.removeControls(ctrl);
-                                ctrl = null;
-                            };
-
-                            createControl();
-
-                            const updateControl = () => {
-                                if (ctrl != null) removeControl();
-                                createControl({
-                                    position: selectPosicion.options[selectPosicion.selectedIndex].value,
-                                });
-                            };
-
-                            selectPosicion.addEventListener('change', updateControl);
-
-                            const removeButton = document.getElementById('removeButton');
-                            removeButton.addEventListener('click', () => {
-                                removeControl();
-                            });
-
                             let mp;
                             let position, mode, tooltip, urlAttribute, scale, defaultURL, defaultAttribution, minWidth, maxWidth,
                                 url, type, layerName, attributionParam, urlParam;
@@ -195,7 +153,7 @@
                                 tooltip: "Reconocimientos"
                             });
                             const divModo = document.getElementById("divModo");
-                            // const selectPosicion = document.getElementById("selectPosicion");
+                            const selectPosicion = document.getElementById("selectPosicion");
                             const selectMode = document.getElementById("selectMode");
                             const inputTooltip = document.getElementById("inputTooltip");
                             const inputScale = document.getElementById("inputScale");

@@ -1,7 +1,7 @@
 /**
  * @module IDEE/impl/control/Selectioncontrol
  */
-import { cloneFeature, extentFeature, toFacadeFeatures } from './featureutils';
+import { toFacadeFeatures } from './featureutils';
 
 export default class Selectioncontrol extends IDEE.impl.Control {
   /**
@@ -95,26 +95,14 @@ export default class Selectioncontrol extends IDEE.impl.Control {
   }
 
   /**
-   * Creates feature clone.
+   * Gets the OpenLayers features of API features.
    * @public
    * @function
+   * @param {Array<IDEE.Feature>} features API features
+   * @returns {Array<ol.Feature>} OpenLayers features
    * @api
-   * @param {IDEE.Feature} feature
-   * @returns {IDEE.Feature} clone
    */
-  getApiIdeeFeatureClone(feature) {
-    return cloneFeature(feature);
-  }
-
-  /**
-   * Creates polygon feature from the extent of a feature.
-   * @public
-   * @function
-   * @api
-   * @param {IDEE.Feature} feature
-   * @returns {IDEE.Feature} extent polygon
-   */
-  getExtentFeature(feature) {
-    return extentFeature(feature);
+  getNativeFeatures(features) {
+    return features.map((feature) => feature.getImpl().getFeature());
   }
 }

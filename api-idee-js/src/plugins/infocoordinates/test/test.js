@@ -5,16 +5,19 @@ window.IDEE.plugin.Infocoordinates = Infocoordinates;
 
 IDEE.language.setLang('es');
 
-const map = IDEE.map({
+const is3D = IDEE.impl.Map.prototype.getImplementation() === 'cesium';
+
+let map = IDEE.map({
   container: 'mapjs',
   zoom: 5.5,
   maxZoom: 20,
   minZoom: 4,
-  center: [-467062.8225, 4683459.6216],
+  center: is3D ? [-4.1957, 38.7327] : [-467062.8225, 4683459.6216],
+  controls: ['implementationswitcher'],
 });
 window.map = map;
 
-let mp;
+let mp = null;
 
 const createPlugin = (options) => {
   mp = new IDEE.plugin.Infocoordinates(options);
@@ -25,6 +28,13 @@ const createPlugin = (options) => {
 const removePlugin = () => {
   if (mp) map.removePlugins(mp);
 };
+
+window.addEventListener('idee:implementationchange', ({ detail }) => {
+  map = detail.map;
+  window.map = map;
+  mp = map.getPlugins().find((plugin) => plugin.name === 'infocoordinates') || null;
+  window.mp = mp;
+});
 
 const botonEliminar = document.getElementById('botonEliminar');
 botonEliminar.addEventListener('click', () => { removePlugin(); });

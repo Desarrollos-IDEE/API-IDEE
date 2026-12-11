@@ -41,7 +41,14 @@ export default defineConfig({
   projects: [
     {
       name: 'Google Chrome',
-      use: { ...devices['Desktop Chrome'], channel: 'chrome' },
+      use: {
+        ...devices['Desktop Chrome'],
+        channel: 'chrome',
+        // PW_SOFTWARE_GL=1 reproduce un despliegue sin GPU: Chrome pinta WebGL por software
+        launchOptions: {
+          args: ['--enable-unsafe-swiftshader', ...(process.env.PW_SOFTWARE_GL ? ['--disable-gpu'] : [])],
+        },
+      },
     },
 
     // {

@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="idee" content="yes">
+    <title>BidirectionalLink TEST</title>
+    <link href="http://localhost:8080/api-idee/assets/css/apiidee.ol.min.css" rel="stylesheet" />
+    <link href="http://localhost:8080/api-idee/plugins/layerswitcher/layerswitcher.ol.min.css" rel="stylesheet" />
+</head>
+
+<body>
+    <div class="m-api-idee-test-form-frame">
+        <div class="m-test-form">
+            <div>
+                <label for="selectPosition" title="Posición del plugin sobre el mapa. Por defecto: right">Posición "position"</label>
+                <select name="position" id="selectPosition">
+                    <option value="" selected="selected"></option>
+                    <option value="left">Izquierda</option>
+                    <option value="right">Derecha</option>
+                </select>
+            </div>
+            <div>
+                <label for="selectCollapsed" title="Indica si el panel empieza cerrado (true/false). Por defecto: true">Colapsado "collapsed"</label>
+                <select name="collapsedValue" id="selectCollapsed">
+                    <option value="" selected="selected"></option>
+                    <option value="true">true</option>
+                    <option value="false">false</option>
+                </select>
+            </div>
+            <div>
+                <label for="inputTooltip" title="Texto del botón. Por defecto: Normativa vinculada">Título "tooltip"</label>
+                <input type="text" name="tooltip" id="inputTooltip">
+            </div>
+        </div>
+        <div class="m-test-buttons">
+            <button name="eliminar" class="m-test-button" id="removeButton">Eliminar Plugin</button>
+            <button name="cargar" class="m-test-button" id="loadGpkgButton" title="GeoPackage local; también se puede arrastrar al mapa o subir desde LayerSwitcher">Cargar GeoPackage</button>
+            <button name="quitar" class="m-test-button" id="removeGpkgButton">Quitar GeoPackage</button>
+            <input type="file" id="gpkgFile" accept=".gpkg" hidden>
+        </div>
+    </div>
+
+    <div id="mapjs" class="container"></div>
+    <script type="text/javascript" src="http://localhost:8080/api-idee/js/apiidee.ol.min.js"></script>
+    <script type="text/javascript" src="http://localhost:8080/api-idee/js/configuration.js"></script>
+    <script type="text/javascript" src="http://localhost:8080/api-idee/plugins/layerswitcher/layerswitcher.ol.min.js"></script>
+    <script type="text/javascript" src="/main.js"></script>
+</body>
+
+</html>

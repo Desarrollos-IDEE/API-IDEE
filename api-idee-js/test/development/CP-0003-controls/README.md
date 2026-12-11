@@ -23,7 +23,7 @@ CP-008
 Control rotate (se prueba añadiéndolo en un Plugin para el verificado de que los contenedores se guardan correctamente)
 
 CP-009
-Control attributions
+Control attributions con todas sus opciones, backimglayer, layerswitcher e implementationswitcher (usa los bundles de dist del núcleo y de los plugins)
 
 CP-010
 Pruebas de funciones de los controles

@@ -41,6 +41,7 @@ export default class LyrCompareControl extends IDEE.Control {
     // 2. implementation of this control
     const impl = new LyrcompareImplControl(map);
     super('LyrCompare', impl);
+    impl.facadeControl = this;
     impl.addTo(map);
     this.map_ = map;
 
@@ -279,7 +280,7 @@ export default class LyrCompareControl extends IDEE.Control {
   addDefaultLayers_() {
     if (!this.isDefaultLyr_()) {
       this.layers.forEach((layer, i) => {
-        if (layer.getImpl().getLayer() === null
+        if (!this.map_.getLayers().includes(layer)
            && (i === this.defaultLyrA
             || i === this.defaultLyrB
             || i === this.defaultLyrC
@@ -301,7 +302,7 @@ export default class LyrCompareControl extends IDEE.Control {
         || this.comparisonMode !== 0) ? 2 : 4;
 
       this.layers.forEach((layer, i) => {
-        if (layer.getImpl().getLayer() === null && i < nLayers) {
+        if (!this.map_.getLayers().includes(layer) && i < nLayers) {
           this.map_.addLayers(layer);
           layer.setVisible(false);
         }
@@ -333,6 +334,7 @@ export default class LyrCompareControl extends IDEE.Control {
   destroy() {
     const layerNames = this.getLayersNames();
     this.deactivate();
+    this.getImpl().destroy();
     const swipeControl = document.querySelector('.lyrcompare-swipe-control');
     if (swipeControl) { swipeControl.remove(); }
 
@@ -366,6 +368,7 @@ export default class LyrCompareControl extends IDEE.Control {
     this.interface = true;
 
     this.deactivateCurtain();
+    this.getImpl().destroy();
     this.template.remove();
 
     const swipeControl = document.querySelector('.lyrcompare-swipe-control');
@@ -771,7 +774,7 @@ export default class LyrCompareControl extends IDEE.Control {
       selectA.selectedIndex = this.defaultLyrA;
 
       if (!selectA.options[this.defaultLyrA]) {
-        IDEE.dialog.error('Error layerSelectedA', 'lyrcompare');
+        IDEE.dialog.error(`${getValue('exception.layerSelected')} A`, 'lyrcompare');
         this.deactiveByError_();
         return;
       }
@@ -788,7 +791,7 @@ export default class LyrCompareControl extends IDEE.Control {
       selectB.selectedIndex = this.defaultLyrB;
 
       if (!selectB.options[this.defaultLyrB]) {
-        IDEE.dialog.error('Error layerSelectedB', 'lyrcompare');
+        IDEE.dialog.error(`${getValue('exception.layerSelected')} B`, 'lyrcompare');
         this.deactiveByError_();
         return;
       }
@@ -805,7 +808,7 @@ export default class LyrCompareControl extends IDEE.Control {
       const selectC = this.template.querySelector('#m-lyrcompare-lyrC');
 
       if (!selectC.options[this.defaultLyrC]) {
-        IDEE.dialog.error('Error layerSelectedC', 'lyrcompare');
+        IDEE.dialog.error(`${getValue('exception.layerSelected')} C`, 'lyrcompare');
         this.deactiveByError_();
         return;
       }
@@ -825,7 +828,7 @@ export default class LyrCompareControl extends IDEE.Control {
       selectD.selectedIndex = this.defaultLyrD;
 
       if (!selectD.options[this.defaultLyrD]) {
-        IDEE.dialog.error('Error layerSelectedD', 'lyrcompare');
+        IDEE.dialog.error(`${getValue('exception.layerSelected')} D`, 'lyrcompare');
         this.deactiveByError_();
         return;
       }
@@ -866,6 +869,22 @@ export default class LyrCompareControl extends IDEE.Control {
 
     this.removeEffectsComparison();
     this.updateControls();
+  }
+
+  /**
+    * Avisa de que una capa no se puede comparar con la implementación actual
+    * y desactiva la cortina para no dejarla aplicada a medias.
+    *
+    * @public
+    * @function
+    * @param {IDEE.Layer} layer Capa que no se puede comparar.
+    * @api
+    */
+  notifyLayerNotComparable(layer) {
+    IDEE.toast.error(`${getValue('exception.layerNotComparable')}: ${layer.legend || layer.name}`, null, 6000);
+    if (this.template) {
+      this.deactivateCurtain();
+    }
   }
 
   /**

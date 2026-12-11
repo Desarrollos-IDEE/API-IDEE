@@ -54,7 +54,7 @@ El constructor se inicializa con un JSON con los siguientes atributos:
 - **download**: Indica si se incluye la herramienta de descarga de elementos y capas vectoriales (true/false). Por defecto: true. Es necesario tener añadida la herramienta de selección para poder añadir esta.
 - **edition**: Indica si se incluye la herramienta de edición de elementos (true/false). Por defecto: true. Es necesario tener añadida la herramienta de selección para poder añadir esta.
 - **help**: Indica si se incluye la herramienta de ayuda (true/false). Por defecto: true.
-- **style**: Indica si se incluye la herramienta de edición de estilos (true/false). Por defecto: true. Es necesario tener añadida la herramienta de selección para poder añadir esta.
+- **style**: Indica si se incluye la herramienta de edición de estilos (true/false). Por defecto: true. Es necesario tener añadida la herramienta de selección para poder añadir esta. Los estilos que crea el plugin (de capa, de objeto, de dibujo, de texto, de realce y del área de influencia) son `IDEE.style.Generic`; los objetos que ya tengan estilos simples (`IDEE.style.Point`, `Line` o `Polygon`) se siguen leyendo y editando.
 - **turf**: Indica si se incluye la herramienta de geoprocesos con Turf.js (true/false). Por defecto: true. Es necesario tener añadida la herramienta de selección para poder añadir esta. Requiere una versión de API-IDEE que publique Turf.js (`window.turf`). Ver [Geoprocesos con Turf.js](#geoprocesos-con-turfjs).
 - **snapping**: Configuración inicial del ajuste (snapping) que usan las herramientas de dibujo (`creation`) y de edición (`edition`). El usuario puede modificarla después desde la interfaz del plugin. Si ambas herramientas están desactivadas (`false`), este parámetro no tiene efecto. Valores posibles:
   - `true`: snapping activado con los valores por defecto. Es el valor por defecto.
@@ -83,38 +83,133 @@ El constructor se inicializa con un JSON con los siguientes atributos:
 
 # API-REST
 
-## Edición espacial DataIDEE (OpenLayers)
+## Edición espacial DataIDEE (OpenLayers y Cesium)
 
-La edición trabaja con una zona CRS84 fija. Antes de habilitarla carga todas las
-páginas y rechaza una preparación incompleta o que supere los límites
-configurables de la capa: por defecto 250 entidades por página, 1.000
-entidades, 100.000 coordenadas y 10 MiB de GeoJSON. Durante la sesión, navegar
-por el mapa no consulta ni sustituye los datos. Guardar envía cambios
+La edición trabaja con una zona CRS84 fija. Antes de habilitarla carga las
+entidades de la zona hasta el `limit` de la capa: si quedan entidades fuera, la
+zona es incompleta y el estado de edición lo indica. Sin `limit`, o con uno mayor
+que el máximo de entidades, carga todas las páginas. En ambos casos rechaza una
+preparación que supere los límites configurables de la capa: por defecto 1.000
+entidades por página, 1.000 entidades, 100.000 coordenadas y 10 MiB de GeoJSON.
+Durante la sesión, navegar por el mapa no consulta ni sustituye los datos; al
+finalizar, la capa vuelve a cargar su propia consulta. Guardar envía cambios
 secuencialmente; los éxitos parciales permanecen confirmados y el resto puede
 descartarse o revisarse.
 
-Para probar los cambios sin dependencias adicionales, compila el núcleo y el
-plugin, y arranca el servicio local:
+La sesión se inicia al abrir **Crear** o **Editar** con una capa DataIDEE: la
+zona fija es la vista del mapa en ese momento. Esos dos botones solo se
+muestran si la colección permite crear, o modificar o borrar, respectivamente;
+mientras se comprueban los permisos, o si no se pueden comprobar, aparecen
+deshabilitados con el motivo.
+
+Cuando la capa está en `{base}/ogc`, los permisos salen del registro de la
+colección en la API de mantenimiento de DataIDEE
+(`{base}/collections?q={"name":…}&d=1`, el de su origen: el identificador OGC
+es `origen:nombre`). `writable` es el único parámetro que decide los permisos:
+si es verdadero, se pueden crear, modificar y borrar entidades; si es falso, la
+colección es de solo lectura. Sin ese registro, los permisos salen de la
+descripción OpenAPI o de las clases de conformidad del servicio.
+
+En una colección de solo lectura (no permite crear, modificar ni borrar),
+**Editar** se muestra si su esquema permite el formulario de atributos y abre
+sin sesión de edición: solo aparece **Atributos**. Con una entidad
+seleccionada, abre su formulario en modo consulta. Los campos de texto son de
+solo lectura (`readonly`), y los selectores, casillas y botones están
+deshabilitados. No hay **Aplicar**, solo **Cerrar**.
+
+Ambos paneles muestran al principio el estado de la sesión y los botones
+**Guardar**, **Descartar** y **Finalizar edición**. La sesión sigue activa al
+cambiar de herramienta y termina con **Finalizar edición**, al cambiar de capa
+o si se retira la capa del mapa; al terminar se cierra el panel.
+
+Los tests de Playwright de esta edición (`PLAY-04` y `PLAY-05` en
+`test/playwright/ol`) simulan el servicio DataIDEE en la página de prueba del
+plugin. `PLAY-04` usa el servicio en memoria `dataidee-fake.js`, uno propio por
+test. Sus modos `form`, `patch-only`, `missing-queryables`, `missing-schema` y
+`malformed-schema` prueban formularios anidados, la independencia entre esquema
+y queryables, las restricciones de escritura y la ausencia de metadatos. Los
+modos `readonly`, `dense`, `complex`, `conflict`, `partial`, `write-error` y
+`uncertain` cubren permisos, límites, conflictos, éxitos parciales, validación y
+respuestas de escritura perdidas. Como el resto de tests de Playwright,
+necesitan las compilaciones del núcleo y del plugin.
+
+La geometría principal de la colección se modifica con las herramientas del
+mapa. El editor muestra solo las herramientas compatibles con esa geometría
+principal: en una colección de puntos permite crear puntos (en el mapa o por
+coordenadas) y editar su posición, pero no ofrece líneas, polígonos, geometrías
+múltiples, huecos, giro ni escala. Las geometrías secundarias no amplían los
+tipos de entidad que se pueden crear. Al cambiar de capa, se recalculan las
+herramientas disponibles. El formulario usa `/schema` para los campos de texto,
+números, booleanos, enumeraciones y fechas; `/queryables` no limita los campos
+editables. Las geometrías secundarias se conservan al modificar otros campos.
+Ningún campo geométrico se muestra en el formulario. El identificador lo genera
+el servicio.
+
+Los campos de fecha usan un selector de fecha y los de fecha-hora un selector
+de fecha y hora en UTC, indicado junto al control. Las fechas-hora sin cambios
+conservan su representación original, incluida la zona y la precisión.
+No hay un selector adicional para definir valores: los desplegables incluyen
+**Sin definir** y vaciar un campo de texto, número o fecha lo deja sin valor.
+Los valores `0` y `false` se conservan. Los campos obligatorios siguen sujetos
+a la validación del esquema; un campo obligatorio nullable puede quedar `null`.
+
+Si el servicio requiere autenticación para escribir, el token de la sesión
+DataIDEE se aplica a la capa con `layer.setToken()` y se envía como
+`Authorization: Bearer`. **Descartar** solo revierte la sesión local.
+
+Para crear una
+entidad, dibuja primero su geometría y completa después el formulario basado en
+el esquema de la colección. Para editar atributos, selecciona una sola entidad
+y abre **Atributos**. **Aplicar** guarda los valores en la sesión local; el
+control **Guardar** envía la entidad GeoJSON completa mediante PUT cuando el
+servicio anuncia `application/geo+json` para esa operación: geometría y todos los
+atributos conservados, excluidos los campos de solo lectura. Mantiene `If-Match`
+y la comprobación de conflictos. Si PUT no está disponible, mantiene el PATCH
+compatible con las capacidades del servicio. En un PATCH no es necesario repetir
+los campos obligatorios que no cambian; se valida el estado resultante.
+
+El cliente descubre los enlaces de `schema` y `queryables` anunciados por la
+colección, con rutas convencionales como compatibilidad. La ausencia de
+queryables no impide editar atributos; si falta un esquema válido, la edición
+geométrica compatible sigue disponible y el formulario se desactiva. El primer
+formulario admite valores escalares, objetos, arrays homogéneos, referencias
+locales no recursivas, enumeraciones y validaciones comunes de tipos, límites,
+fechas y unicidad. Una rama con referencias externas, recursión o restricciones
+no admitidas se conserva y queda bloqueada para edición. La sesión limita los
+cambios a la extensión visible al iniciarla; guarda, descarta o cancela antes
+de finalizarla o cambiar de capa.
+
+Cada atributo usa el control que corresponde a su esquema: selector nativo de
+fecha o de fecha y hora, casilla para los booleanos, desplegable para `enum`,
+`oneOf` y `const`, campo numérico con incremento y área de texto con contador
+cuando hay límites de longitud. Los campos con `pattern` usan una sola línea. Una
+casilla sin valor se muestra indeterminada; desmarcarla guarda `false` y solo el
+botón **Sin definir** retira el valor de un campo opcional.
+
+Los errores aparecen junto al campo mientras se escribe, y **Aplicar** los resume
+y lleva el foco al primero. Formulario, aplicación y guardado comparten las reglas
+de `DataIDEEFormSchema`, incluidas `minimum`, `maximum`, `exclusiveMinimum`,
+`exclusiveMaximum`, `multipleOf`, `minLength`, `maxLength`, `pattern`, `format` y
+los límites `formatMinimum`, `formatMaximum`, `formatExclusiveMinimum` y
+`formatExclusiveMaximum` de las fechas. **Guardar** vuelve a comprobar todos los
+cambios antes de la primera escritura y no envía nada si alguno es inválido, sea
+cual sea su origen. Un valor almacenado que incumple el esquema se muestra con un
+aviso y se conserva intacto mientras no se modifique; si cambia, el nuevo valor
+debe ser válido. Las fechas y horas se muestran y se escriben en UTC, y las que no
+se editan conservan su zona horaria y su precisión.
+
+La prueba `PLAY-05-vectorsmanagement-todos-los-tipos` simula una colección
+`local:todos_los_tipos` con todos los tipos de campo e intercepta todas las
+peticiones, incluidas las escrituras. Comprueba el desplazamiento de un punto y los atributos tipados en
+un único PUT completo, la conservación de geometrías secundarias y fechas, la
+recarga, la reapertura del formulario y el diálogo en pantalla estrecha:
 
 ```sh
-npm run build:ol-core
-npm run build --prefix src/plugins/vectorsmanagement
-node src/plugins/vectorsmanagement/test/demo/dataidee-server.js
+./node_modules/.bin/playwright test src/plugins/vectorsmanagement/test/playwright/ol/PLAY-05-vectorsmanagement-todos-los-tipos.spec.js --config=playwright-config/playwright-ol.config.js --workers=1
 ```
 
-Abre `http://127.0.0.1:8787` para editar la colección local. Los cambios se
-mantienen mientras el proceso esté activo; restaura la colección con
-`POST /local/reset`. Los modos `readonly`, `dense`, `complex`, `conflict`,
-`partial`, `write-error` y `uncertain` sirven para comprobar permisos, límites,
-conflictos, éxitos parciales, validación y respuestas de escritura perdidas.
-
-Abre `http://127.0.0.1:8787/teunesco.html` para iniciar sesión y editar las
-colecciones `externa:puntos` y `externa:estaciones` directamente. El token se
-mantiene solo en memoria. Usa el selector de capas de VectorsManagement; para
-crear entidades, introduce `nombre` y, en estaciones, un identificador entero.
-Los puntos reciben su identificador del servidor. La sesión limita los cambios
-a la extensión visible al iniciarla; guarda, descarta o cancela antes de
-finalizarla o cambiar de capa.
+Las reglas de validación se comprueban aparte, sin navegador ni servicio, en
+`PLAY-51-dataidee-attribute-validation`.
 
 ```javascript
 URL_API?vectorsmanagement=position*!collapsed*!order*!selection*!addlayer*!analysis*!creation*!download*!edition*!help*!style*!snapping*!turf*!profileGraphs
@@ -220,12 +315,58 @@ Turf.js lo publica el núcleo de API-IDEE como variable global `turf`, igual que
 const buffered = turf.buffer(turf.point([-3.7, 40.4]), 500, { units: 'meters' });
 ```
 
+# Vista 3D (Cesium)
+
+Con el núcleo de Cesium (por ejemplo, al cambiar de implementación con el control
+`implementationswitcher`) están disponibles todas las herramientas del plugin: selección,
+dibujo, edición, estilo, análisis, geoprocesos con Turf.js, descarga, ayuda, añadir capa y
+la edición por sesión de DataIDEE. Los parámetros son los mismos que en OpenLayers. Si una
+implementación no ofrece una herramienta, su botón se muestra deshabilitado con el aviso
+«No disponible en la implementación actual del mapa».
+
+- **Alturas**: cada vértice que se dibuja o se edita guarda la altura del terreno bajo el
+  cursor (o de las teselas 3D, si las hay). Al mover, girar o escalar, los vértices se
+  vuelven a apoyar en el terreno. Sin terreno, la altura es la del elipsoide (0).
+- **Gestos**: los mismos que en OpenLayers (clic añade un vértice, doble clic termina, clic
+  y arrastre en las figuras). En la edición se mueve arrastrando los elementos
+  seleccionados, se gira con el tirador de la esquina del recuadro de la selección y se
+  escala con los tiradores de sus esquinas, respecto al centro del recuadro (Mayús mantiene
+  la proporción y Ctrl escala desde la esquina opuesta). Mientras se arrastra, los
+  elementos se transforman en vivo, también al editar sus vértices.
+- **Estilo**: como en OpenLayers, sin selección se edita el estilo de la capa y con
+  elementos seleccionados el de esos elementos. El estilo propio de un elemento prevalece
+  sobre el de su capa y se conserva al cambiar de implementación.
+- **Multipartes**: los objetos `MultiPoint`, `MultiLineString` y `MultiPolygon` (y los
+  polígonos con agujeros) se leen, se editan y se escriben como un solo objeto.
+- **Análisis**: las medidas, las altitudes y el perfil topográfico se calculan y se
+  consultan igual que en OpenLayers, con el mismo servicio de procesos (en 3D, las
+  coordenadas se envían en EPSG:3857) y el mismo panel del perfil.
+- **DataIDEE**: la zona fija de la sesión es la vista de la cámara. La Z que añaden las
+  herramientas 3D solo se envía si la colección ya tiene geometrías 3D; en una colección
+  2D se quita antes de guardar.
+- **Cambio de implementación**: las ediciones de las capas cargadas desde una fuente
+  (GeoJSON, KML, GPX, WFS, OGC API y tablas de GeoPackage) se conservan. Si hay una sesión
+  de DataIDEE con cambios sin guardar, el plugin pregunta antes de cambiar si se guardan,
+  se descartan o se cancela el cambio (método `beforeImplementationChange()`, al que llama
+  el control `implementationswitcher`).
+
+Limitaciones:
+
+- Las líneas y polígonos con altura se colocan según la política de elevación de la capa;
+  entre vértices pueden atravesar el terreno.
+- Las geometrías multiparte de las capas KML y KMZ mantienen su tratamiento anterior (una
+  entidad por parte).
+
 # Atajos de teclado
 
 | Atajo | Herramienta | Acción |
 |---|---|---|
 | Mantener pulsada **Ctrl** | Dibujo y edición | Desactiva temporalmente el snapping mientras se mantiene pulsada. |
+| **Ctrl + clic** | Selección | Añade o quita el objeto de la selección. |
+| **Mayús + clic** | Edición ("Editar geometría") | Añade o quita el objeto de los que se editan. |
 | **Alt + clic** sobre un vértice | Edición ("Editar geometría") | Elimina el vértice. |
+| **Doble clic** | Dibujo de líneas, polígonos y agujeros | Termina el dibujo. |
+| **Ctrl** al dibujar una figura | Dibujo ("Figura") | Centra la figura en el punto inicial; si es regular, gira con el cursor. |
 
 # Ejemplo de uso
 
@@ -293,6 +434,10 @@ npm start:cesium
 
 `test/dev.html` (http://localhost:6123/test/dev.html) carga el núcleo de API-IDEE, el Layerswitcher y PrintViewManagement desde el WAR desplegado en Tomcat (`http://localhost:8080/api-idee/`); el plugin se sirve desde el código fuente. `test/test.js` añade las capas de ejemplo de `test/turfsamples.js` para probar los geoprocesos de Turf.
 
+El mapa de `test/test.js`, el de los casos de prueba de `test/CP` y el de `test/prod.html` incluyen el control `implementationswitcher` para cambiar a mano entre OpenLayers y Cesium. Al cambiar a Cesium, el núcleo 3D se carga desde Tomcat y el plugin desde `dist/vectorsmanagement.cesium.min.js`, así que antes hay que compilarlo con `npm run build`. `test/prod.html` (`npm run test-build`) usa el núcleo de Tomcat y el plugin compilado en `dist/` en las dos implementaciones.
+
+Las pruebas Playwright del plugin están en `test/playwright/ol` y `test/playwright/cesium` (`npm run test:playwright-ol`, `npm run test:playwright-cesium` o `npm run test:all`). Usan los bundles compilados del núcleo (`dist/`) y del plugin.
+
 ## 📂 Estructura del código / *Code scaffolding*
 
 ```any
@@ -303,6 +448,13 @@ npm start:cesium
 ├── webpack-config 📁       # Webpack configs
 └── ...
 ```
+
+### Fachada e implementaciones
+
+- Cada control de `src/facade/js` importa su implementación con el alias `impl/<control>`, que webpack resuelve a `src/impl/ol/js` o a `src/impl/cesium/js`, y declara en `contracts.js` los métodos que necesita. Si la plataforma no los ofrece, la herramienta se deshabilita.
+- La fachada no conoce OpenLayers ni Cesium. Hace las peticiones a servicios externos, muestra los textos y los avisos, y calcula las medidas. Las utilidades de geometría independientes del motor están en `facade/js/geometryutils.js`.
+- Las implementaciones no importan nada de la fachada.
+- El código Cesium importa la librería de `'cesium'`. Las configuraciones Cesium la declaran externa (`externals: { cesium: 'Cesium' }`), así que el bundle usa la que publica el núcleo y no empaqueta otra copia. El `package.json` la declara como `peerDependency` opcional.
 ## 📌 Metodologías y pautas de desarrollo / *Methodologies and Guidelines*
 
 Metodologías y herramientas usadas en el proyecto para garantizar el Quality Assurance Code (QAC)

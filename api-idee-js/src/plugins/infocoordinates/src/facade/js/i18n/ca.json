@@ -3,7 +3,7 @@
     "impl": "La implementació no pot crear controls d'Infocoordinates",
     "query_profile": "No s'han pogut consultar les dades d'altitud per a aquest punt.",
     "srs": "El codi EPSG introduït no és vàlid. S'utilitzarà per defecte: ",
-    "epsgResultsInvalid": "El següent codi EPSG del paràmetre 'epsgResults no és vàlid:"
+    "epsgResultsInvalid": "Codis EPSG del paràmetre 'epsgResults' no vàlids:"
   },
   "textHelp": {
     "help1": "Feu clic al mapa per obtenir les coordenades d'un punt en el sistema de referència seleccionat.",
@@ -20,6 +20,8 @@
     "help12": "La informació rellevant a l'extensió i la seva possible parametrització està documentada a",
     "help13": "L'exemple d'ús dels seus paràmetres pot comprovar-se a"
   },
+  "plugin": "Plugin Infocoordinates",
+  "help": "Ajuda",
   "tooltip": "Informació Coordenades",
   "title": "Informació Coordenades",
   "point": "Punt:",
@@ -41,7 +43,5 @@
   "displayONAllPoints": "Mostrar coordenades de tots els punts",
   "displayOFFAllPoints": "Ocultar coordenades de tots els punts",
   "select_srs": "Selecciona un sistema de referència",
-  "choose_create_epsg": "Afegir EPSG",
-  "placeholder_custom_epsg": "Escriu el teu EPSG",
   "clipboard": "Resultat copiat al porta-retalls"
 }

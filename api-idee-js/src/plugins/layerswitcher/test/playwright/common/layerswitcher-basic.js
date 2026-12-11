@@ -42,9 +42,10 @@ export const registerBasicTests = (impl) => {
 
     test('la opacidad se aplica a la capa', async ({ page }) => {
       await expect(layerRow(page, 'teselas')).toHaveCount(1, { timeout });
-      await setOpacitySlider(page, 'teselas', 0.3);
-      await expect.poll(() => page.evaluate(() => window.teselas.getOpacity()), { timeout })
-        .toBeCloseTo(0.3, 5);
+      await expect(async () => {
+        await setOpacitySlider(page, 'teselas', 0.3);
+        expect(await page.evaluate(() => window.teselas.getOpacity())).toBeCloseTo(0.3, 5);
+      }).toPass({ timeout, intervals: [500, 1000, 2000] });
     });
 
     test('renombra la capa', async ({ page }) => {
@@ -59,10 +60,45 @@ export const registerBasicTests = (impl) => {
     });
 
     test('borra la capa del mapa', async ({ page }) => {
-      await layerRow(page, 'puntos').locator('.g-cartografia-btn-layerswitcher-delete').click();
-      await expect.poll(() => page.evaluate(() => window.mapjs.getLayers()
-        .some((layer) => layer.name === 'puntos')), { timeout }).toBe(false);
+      const inMap = (name) => page.evaluate((layerName) => window.mapjs.getLayers()
+        .some((layer) => layer.name === layerName), name);
+      await expect(layerRow(page, 'puntos')).toHaveCount(1, { timeout });
+      await expect(layerRow(page, 'teselas')).toHaveCount(1, { timeout });
+      await expect(async () => {
+        if (await inMap('puntos')) {
+          await layerRow(page, 'puntos').locator('.g-cartografia-btn-layerswitcher-delete')
+            .evaluate((button) => button.click(), undefined, { timeout: 5000 });
+        }
+        expect(await inMap('puntos')).toBe(false);
+      }).toPass({ timeout, intervals: [500, 1000, 2000] });
       await expect(layerRow(page, 'puntos')).toHaveCount(0, { timeout });
+      await expect(layerRow(page, 'teselas')).toHaveCount(1);
+      expect(await inMap('teselas')).toBe(true);
+    });
+
+    test('un repintado que empezó antes de borrar una capa no vuelve a pintar su fila', async ({ page }) => {
+      await expect(layerRow(page, 'puntos')).toHaveCount(1, { timeout });
+      await expect(layerRow(page, 'teselas')).toHaveCount(1, { timeout });
+      await page.evaluate(async () => {
+        const control = window.mp.controls[0];
+        const original = control.getTemplateVariables.bind(control);
+        let delayed = false;
+        control.getTemplateVariables = (map) => {
+          const vars = original(map);
+          if (delayed) return vars;
+          delayed = true;
+          return vars.then((value) => new Promise((resolve) => {
+            setTimeout(() => resolve(value), 1500);
+          }));
+        };
+        const slow = control.render();
+        window.mapjs.removeLayers(window.puntos);
+        const fast = control.render();
+        await Promise.all([slow, fast]);
+      });
+      expect(await page.evaluate(() => window.mapjs.getLayers()
+        .some((layer) => layer.name === 'puntos'))).toBe(false);
+      await expect(layerRow(page, 'puntos')).toHaveCount(0);
       await expect(layerRow(page, 'teselas')).toHaveCount(1);
     });
 
@@ -93,9 +129,8 @@ export const registerBasicTests = (impl) => {
       // Esperar a que la capa vectorial tenga sus objetos (Cesium tarda varios segundos)
       await expect.poll(() => page.evaluate(() => window.puntos.getFeatures().length), { timeout })
         .toBe(2);
-      await layerRow(page, 'puntos').locator('.g-cartografia-btn-layerswitcher-target').click();
       // Los puntos están en torno a (2.15, 41.45): el centro de la vista debe acercarse a ellos
-      await expect.poll(async () => {
+      const centered = async () => {
         const [minx, miny, maxx, maxy] = await getBbox(page);
         return page.evaluate(({ cx, cy }) => {
           const projection = window.mapjs.getProjection().code;
@@ -104,7 +139,13 @@ export const registerBasicTests = (impl) => {
             : [cx, cy];
           return Math.abs(lon - 2.15) < 0.5 && Math.abs(lat - 41.45) < 0.5;
         }, { cx: (minx + maxx) / 2, cy: (miny + maxy) / 2 });
-      }, { timeout }).toBe(true);
+      };
+      await expect(async () => {
+        if (!(await centered())) {
+          await layerRow(page, 'puntos').locator('.g-cartografia-btn-layerswitcher-target').click();
+        }
+        await expect.poll(centered, { timeout: timeout / 4 }).toBe(true);
+      }).toPass({ timeout });
     });
   });
 
