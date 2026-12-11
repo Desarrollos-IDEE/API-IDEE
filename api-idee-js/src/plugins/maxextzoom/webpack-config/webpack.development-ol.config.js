@@ -79,7 +79,7 @@ module.exports = {
     hot: true,
     // open: true,
     port: 6123,
-    open: 'test/dev.html',
+    open: 'test/dev_ol.html',
     static: {
       directory: path.join(__dirname, '/../'),
     },

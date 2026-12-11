@@ -1,0 +1,69 @@
+/* Mismas medidas que el ol-zoomslider de OL (src/impl/ol/assets/css/ol.css) */
+.m-control-panel.m-panzoombar:has(.m-panzoombar-container),
+.m-control-panel.m-panzoombar:has(.m-panzoombar-container)>div.m-controls-panel {
+    background-color: transparent !important;
+    box-shadow: none;
+}
+
+.m-control.m-panzoombar-container {
+    position: relative;
+    top: 6px;
+    left: .5em;
+    box-sizing: content-box;
+    width: 3px;
+    height: 184px;
+    padding: 0 2px;
+    margin: 0;
+    background-color: #fff !important;
+    /* idee-token-exception: extremos redondeados del carril (3px de ancho) */
+    border-radius: 8px;
+    z-index: 5;
+    overflow: visible !important;
+}
+
+/* control_panel.css fuerza display: table a los hijos del panel; en Firefox el height: 100%
+   del carril no se resuelve dentro de una tabla y mide 0px */
+.m-control-panel .m-control.m-panzoombar-container {
+    display: block;
+}
+
+.m-panzoombar-container .m-panzoombar-track {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    cursor: pointer;
+    touch-action: none;
+    outline: none;
+}
+
+/* Área de clic más ancha que el carril visible */
+.m-panzoombar-container .m-panzoombar-track:before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -10px;
+    right: -10px;
+}
+
+.m-panzoombar-container .m-panzoombar-thumb {
+    --m-panzoombar-fraction: 0;
+    position: absolute;
+    left: 50%;
+    top: calc(var(--m-panzoombar-fraction) * (100% - 23px));
+    box-sizing: border-box;
+    width: 23px;
+    height: 23px;
+    margin: 0 0 0 -11.5px;
+    padding: 0;
+    cursor: pointer;
+    touch-action: none;
+    background-color: var(--idee-color-primary) !important;
+    border: 2px solid var(--button-border-color);
+    /* idee-token-exception: círculo, radio igual a la mitad del tamaño del control */
+    border-radius: 50%;
+}
+
+.m-panzoombar-container.m-panzoombar-dragging .m-panzoombar-thumb {
+    background-color: var(--idee-color-primary-dark) !important;
+}
