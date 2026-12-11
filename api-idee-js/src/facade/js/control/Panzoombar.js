@@ -38,7 +38,7 @@ class Panzoombar extends FacadeControl {
    * configuración por defecto
    * @example
    * const control = new IDEE.control.Panzoombar({
-   *   position: 'down',
+   *   position: 'left',
    *   tooltip: 'Barra de zoom',
    *   order: 1,
    *   vendorOptions: { className: 'm-panzoombar' },
@@ -58,7 +58,7 @@ class Panzoombar extends FacadeControl {
     super(Panzoombar.NAME, impl, options);
 
     // Asignar la posición
-    this.position = options.position ?? Position.DOWN;
+    this.position = options.position ?? Position.LEFT;
   }
 
   /**

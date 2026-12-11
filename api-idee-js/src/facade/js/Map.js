@@ -535,10 +535,39 @@ class Map extends Base {
     let panelPosition = Position.isValid(position) ? position : undefined;
     if (isString(Position[position])) panelPosition = Position[position];
     try {
-      const attributions = isNullOrEmpty(control)
-        ? new Attributions({ ...options, position: panelPosition }) : control;
-      this.addControls(attributions);
-      this.controlAttributions = attributions;
+      const atribucionControl = !isNullOrEmpty(control) ? control : new Attributions({
+        map: this,
+        scale,
+        collectionsAttributions: collectionsAttributions.map((l) => {
+          if (typeof l !== 'string') {
+            const attr = l;
+            attr.id = l.idLayer;
+            return attr;
+          }
+          return l;
+        }),
+        order,
+      });
+      const panelClassName = [
+        'm-attributions',
+        atribucionControl.inlineText ? 'm-attributions-inline' : '',
+      ].filter(Boolean).join(' ');
+      const panel = new CollapsiblePanel(Attributions.NAME, {
+        collapsible: true,
+        position: Position[position] || atribucionControl.position,
+        className: panelClassName,
+        collapsedButtonClass: 'g-cartografia-comentarios',
+        tooltip: tooltip || getValue(Attributions.NAME).title,
+        order,
+      });
+      this.addPanels(panel);
+      panel.addControls(atribucionControl);
+      this.getImpl().addControls([atribucionControl]);
+      this.controlAttributions = atribucionControl;
+
+      if (collectionsAttributions) {
+        this._attributionsMap = [...this._attributionsMap, ...collectionsAttributions];
+      }
     } catch (e) {
       // eslint-disable-next-line no-console
       console.warn(e);
