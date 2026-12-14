@@ -37,6 +37,31 @@ const getBoxSize = (page, impl) => page.evaluate((implementation) => {
   return max;
 }, impl);
 
+// Centro (x) y ancho visible del mapa principal. OL los da en la proyección del mapa (metros) y
+// Cesium en grados, pero en ambos la x crece hacia el este y se pueden comparar entre sí.
+const getView = (page) => page.evaluate(() => {
+  const bbox = window.mapjs.getBbox();
+  return { x: window.mapjs.getCenter().x, width: bbox.x.max - bbox.x.min };
+});
+
+/**
+ * Arrastra el recuadro del minimapa desde el centro del minimapa (donde está el recuadro, que
+ * marca el centro del mapa principal) hacia la derecha, con un movimiento real del ratón.
+ *
+ * @param {Page} page página de Playwright
+ * @param {string} mapSelector selector del contenedor del minimapa
+ * @param {number} dx desplazamiento horizontal en píxeles
+ */
+const dragBox = async (page, mapSelector, dx) => {
+  const box = await page.locator(mapSelector).boundingBox();
+  const x = box.x + (box.width / 2);
+  const y = box.y + (box.height / 2);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx, y, { steps: 10 });
+  await page.mouse.up();
+};
+
 /**
  * Registra el test del control OverviewMap para una implementación.
  *
@@ -88,6 +113,17 @@ const registerOverviewMapTests = (impl, url) => {
       message: 'Al acercar el zoom el recuadro del minimapa debe reducirse',
       timeout: 30000,
     }).toBeLessThan(tamanoInicial);
+
+    // Al arrastrar el recuadro hacia la derecha, el mapa principal se desplaza hacia el este.
+    // Se mide en proporción al ancho visible: 40 px en el minimapa mueven ~la mitad del mapa,
+    // mientras que pulsar sin arrastrar solo lo mueve por redondeo (< 0,1 %). En Cesium el
+    // movimiento se anima con flyTo, por eso se espera hasta que cambie.
+    const vistaInicial = await getView(page);
+    await dragBox(page, selectors.map, 40);
+    await expect.poll(async () => ((await getView(page)).x - vistaInicial.x) / vistaInicial.width, {
+      message: 'Al arrastrar el recuadro hacia la derecha el mapa principal debe moverse al este',
+      timeout: 30000,
+    }).toBeGreaterThan(0.1);
 
     // Al pulsar el botón se pliega el control y al volver a pulsarlo se despliega
     await button.click();
