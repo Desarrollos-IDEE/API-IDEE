@@ -138,7 +138,7 @@ test.describe('IDEE.control.Timeline (OpenLayers)', () => {
       formatMove: 'continuous',
       formatValue: 'linear',
       timelineType: 'absoluteSimple',
-      position: 'left',
+      position: 'right',
       tooltip: '',
       title: '',
       collapsible: true,

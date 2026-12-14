@@ -28,26 +28,6 @@
                 <div class="m-api-idee-test-form-frame">
                     <div class="m-test-form" style="max-height: 16rem;">
                         <div>
-                            <label for="selectPosicion">Posición del panel "position"</label>
-                            <select name="position" id="selectPosicion">
-                                <option value="left">Izquierda (left)</option>
-                                <option value="right">Derecha (right)</option>
-                                <option value="center-top-left" selected="selected">Centro superior izquierdo (center-top-left)</option>
-                                <option value="center-top-right">Centro superior derecho (center-top-right)</option>
-                                <option value="center-bottom-left">Centro inferior izquierdo (center-bottom-left)
-                                </option>
-                                <option value="center-bottom-right">Centro inferior derecho (center-bottom-right)
-                                </option>
-                                <option value="down">Abajo (down)</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label for="inputOrder"
-                                title="Define en que posición del panel debe aparecer en el conjunto de controles o plugins">Orden
-                                entre controles / plugins "order"</label>
-                            <input type="number" name="order" id="inputOrder" list="orderSug" value="0">
-                        </div>
-                        <div>
                             <label for="inputTooltip"
                                 title="Título ilustrativo que aporta información adicional">Título
                                 "tooltip"</label>
@@ -121,8 +101,6 @@
 
                             let mp = null;
 
-                            const selectPosicion = document.getElementById('selectPosicion');
-                            const inputOrder = document.getElementById('inputOrder');
                             const inputTooltip = document.getElementById('inputTooltip');
                             const selectCollapsed = document.getElementById('selectCollapsed');
                             const selectCollapsible = document.getElementById('selectCollapsible');
@@ -143,9 +121,6 @@
                                 remove();
                                 const options = {};
 
-                                const selectPosition = selectPosicion.options[selectPosicion.selectedIndex].value;
-                                if (selectPosition !== '') options.position = selectPosition;
-
                                 if (inputTooltip.value !== '') options.tooltip = inputTooltip.value;
 
                                 const collapsed = selectCollapsed.options[selectCollapsed.selectedIndex].value;
@@ -154,8 +129,6 @@
                                 const collapsible = selectCollapsible.options[selectCollapsible.selectedIndex].value;
                                 if (collapsible !== '') options.collapsible = (collapsible === 'true');
 
-                                if (inputOrder.value !== undefined) options.order = Number(inputOrder.value);
-
                                 if (areaHtmlCode.value !== '') options.htmlCode = areaHtmlCode.value;
                                 if (areaCssList.value !== '') options.cssList = areaCssList.value;
 
@@ -163,11 +136,9 @@
                             }
 
                             [
-                                selectPosicion,
                                 inputTooltip,
                                 selectCollapsed,
                                 selectCollapsible,
-                                inputOrder,
                                 areaHtmlCode,
                                 areaCssList,
                             ].forEach((elm) => { elm.addEventListener('change', changeTest); });
