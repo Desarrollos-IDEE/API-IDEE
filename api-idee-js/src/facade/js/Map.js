@@ -531,9 +531,9 @@ class Map extends Base {
     if (this.getAttributionsControl_()) {
       return;
     }
-    const { position } = options;
-    let panelPosition = Position.isValid(position) ? position : undefined;
-    if (isString(Position[position])) panelPosition = Position[position];
+    const {
+      position, scale, collectionsAttributions = [], order, tooltip,
+    } = options;
     try {
       const atribucionControl = !isNullOrEmpty(control) ? control : new Attributions({
         map: this,
