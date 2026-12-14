@@ -15,6 +15,7 @@ import {
   isBoolean,
 } from '../util/Utils';
 import * as Dialog from '../dialog';
+import * as Position from '../ui/position';
 import {
   getRegistry, captureState, restoreState, trackLayers, isLayerReference,
 } from '../util/ImplementationState';
@@ -95,7 +96,7 @@ class ImplementationSwitcher extends ControlBase {
    * para el control de fachada.
    * @example
    * const control = new IDEE.control.ImplementationSwitcher({
-   *   position: 'left',
+   *   position: 'right',
    *   tooltip: 'Cambiar implementación',
    *   order: 1,
    *   collapsible: true,
@@ -111,6 +112,15 @@ class ImplementationSwitcher extends ControlBase {
     const implementationSwitcherImpl = new ImplementationSwitcherImpl();
 
     super(ImplementationSwitcher.NAME, implementationSwitcherImpl, options);
+
+    this.position = options.position ?? Position.RIGHT;
+
+    if (!window.implementations) {
+      window.implementations = (IDEE.config.implementationswitcher || []).map((impl) => ({
+        ...impl,
+        epsg: impl.type === 'cesium' ? 'EPSG:4979' : impl.epsg,
+      }));
+    }
 
     this.collapsible = isBoolean(options.collapsible) ? options.collapsible : true;
 

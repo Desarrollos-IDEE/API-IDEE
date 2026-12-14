@@ -63,7 +63,11 @@ class ScaleLine extends ControlBase {
     const position = options.position ?? Position.DOWN;
 
     // calls the super constructor
-    super(ScaleLine.NAME, impl, { ...options, position });
+    super(ScaleLine.NAME, impl, {
+      ...options,
+      position: options.position ?? Position.DOWN,
+    });
+
     this.position = position;
   }
 

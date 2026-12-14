@@ -1,7 +1,9 @@
 /**
  * @module IDEE/control/Panzoom
  */
+import 'assets/css/controls/panzoom';
 import panzoomTemplate from 'templates/panzoom';
+import panzoomCesiumTemplate from 'templates/panzoomCesium';
 import myhelp from 'templates/panzoomhelp';
 import PanzoomImpl from 'impl/control/Panzoom';
 import ControlBase from './Control';
@@ -12,6 +14,7 @@ import Exception from '../exception/exception';
 import { compileSync as compileTemplate } from '../util/Template';
 import { getValue } from '../i18n/language';
 import * as Position from '../ui/position';
+import * as MapImplType from '../../../impl/common/mapImplType';
 
 /**
  * @typedef {Object} module:IDEE/control/Panzoom~Options
@@ -26,7 +29,7 @@ import * as Position from '../ui/position';
 /**
  * @classdesc
  * Control que muestra los botones '+' y '-' para acercar y alejar el mapa.
- * @property {String} [position='down'] Posición del control.
+ * @property {String} [position='left'] Posición del control.
  * @property {Number} [order=0] Accesibilidad, z-index.
  * @property {String} [tooltipZoomIn] Título opcional del control que aumenta el zoom.
  * @property {String} [tooltipZoomOut] Título opcional del control que disminuye el zoom.
@@ -44,7 +47,7 @@ class Panzoom extends ControlBase {
    * @example
    * const control = new IDEE.control.Panzoom({
    *   position: 'left',
-   *   order: 2,
+   *   order: 0,
    *   tooltipZoomIn: 'Más zoom',
    *   vendorOptions: {
    *   },
@@ -73,7 +76,7 @@ class Panzoom extends ControlBase {
 
     super(Panzoom.NAME, impl, options);
 
-    this.position = options.position ?? Position.DOWN;
+    this.position = options.position ?? Position.LEFT;
 
     this.tooltipZoomIn = tooltipZoomIn;
 
@@ -90,6 +93,14 @@ class Panzoom extends ControlBase {
    * @api
    */
   createView(map) {
+    if (map.getImplementation() === MapImplType.Cesium) {
+      return compileTemplate(panzoomCesiumTemplate, {
+        vars: {
+          tooltipZoomIn: this.tooltipZoomIn,
+          tooltipZoomOut: this.tooltipZoomOut,
+        },
+      });
+    }
     return compileTemplate(panzoomTemplate);
   }
 

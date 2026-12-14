@@ -1,17 +1,3 @@
-// import { test, expect } from '@playwright/test';
+import defineMaxExtZoomTests from '../maxextzoom.common';
 
-// test('Test MaxExtZoom', async ({ page }) => {
-//   await page.goto('/src/plugins/maxextzoom/test/playwright/ol/maxextzoom-ol.html');
-//   await page.evaluate(() => {
-//     window.mapjs = IDEE.map({
-//       container: 'mapjs',
-//     });
-//     window.mp = new IDEE.plugin.MaxExtZoom({
-//       position: 'left',
-//     });
-//     window.mapjs.addPlugin(window.mp);
-//   });
-
-//   const nPlugins = await page.evaluate(() => window.mapjs.getPlugins().length);
-//   expect(nPlugins).toBe(1);
-// });
+defineMaxExtZoomTests('ol', { projection: 'EPSG:25830' });

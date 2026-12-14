@@ -5621,7 +5621,7 @@ const typesTimeline = Object.keys(TIMELINE_MODES);
  * se activa la primera capa compatible en el orden del visualizador. En 'track' es la
  * capa de origen del recorrido, si no se indica "track".
  * No confundir con "position", que es la posición del panel.
- * @property {String} [position] Posición del panel en el mapa. Por defecto, 'left'.
+ * @property {String} [position] Posición del panel en el mapa. Por defecto, 'right'.
  * @property {String} [tooltip] Texto del tooltip del control.
  * @property {String} [title] Título del panel. Por defecto, el tooltip.
  * @property {Number} [order] Accesibilidad, z-index del control.
@@ -5760,7 +5760,7 @@ const typesTimeline = Object.keys(TIMELINE_MODES);
  * @property {Object} intervalsGrouped Intervalos de absoluteSimple agrupados por año.
  * @property {Number} [layerPosition] Posición en el visualizador (base 1, 1 = capa
  * superior) de la capa activada por defecto.
- * @property {String} [position='left'] Posición del panel en el mapa.
+ * @property {String} [position='right'] Posición del panel en el mapa.
  * @property {String} [tooltip] Texto del tooltip. Por defecto, la traducción del idioma.
  * @property {String} [title] Título del panel. Por defecto, el tooltip.
  * @property {Boolean} [collapsible=true] Indica si el panel puede colapsarse.
@@ -6063,7 +6063,7 @@ class Timeline extends Control {
       }
     }
 
-    this.position = Position.isValid(options.position) ? options.position : Position.LEFT;
+    this.position = Position.isValid(options.position) ? options.position : Position.RIGHT;
 
     this.tooltip = isString(options.tooltip) ? options.tooltip : this.translation.tooltip ?? '';
 
