@@ -556,6 +556,7 @@ export default class HistogramControl {
     });
     this.drawLayer_.displayInLayerSwitcher = false;
     this.parentControl_.map.addLayers(this.drawLayer_);
+    this.drawLayer_.setZIndex(9999);
   }
 
   /**
