@@ -13,7 +13,10 @@
     "errorScriptOrLinkUrl": "Falta por incluir el script o link de un plugin",
     "errorURL": "no se puede compartir porque no tiene URL",
     "errorUrlMBTiles": "La capa de tipo MBTiles o MBTilesVector no tiene tiene URL y no se puede compartir",
-    "errorGeneric": "La capa de tipo GenericRaster y GenericVector no se puede compartir"
+    "errorGeneric": "La capa de tipo GenericRaster y GenericVector no se puede compartir",
+    "layerSelected": "No existe la capa por defecto indicada para la posición",
+    "enabledControlsPlugins": "No se ha podido añadir un control o plugin de enabledControlsPlugins",
+    "layerNotComparable": "No se puede comparar en 3D la capa"
   },
   "textHelp": {
     "help1": "La extensión de comparación permite distintas opciones para comparar mapas y capas de un visualizador.",
@@ -76,8 +79,17 @@
   "selectTransparentRadius":"Selector de capas, se le aplicará la opacidad del radio",
   "tooltip_void": "Vista de un solo mapa",
   "selectLayers": "Selector de capas",
-  "openWindow": "Abrir nueva venta",
+  "openWindow": "Abrir nueva ventana",
   "closeAll": "Cerrar todas las ventanas",
   "tooltipWindSync": "Comparador de capas síncrono",
-  "selector": "Ninguna capa"
+  "selector": "Ninguna capa",
+  "pluginLabel": "Plugin de comparadores",
+  "lyrBottomLeftSelect": "Abajo a la izquierda",
+  "lyrBottomRightSelect": "Abajo a la derecha",
+  "mapLayers": "Capas del mapa:",
+  "left": "Izquierda",
+  "top": "Arriba",
+  "bottom": "Abajo",
+  "freezeHelp": "Mueva el cursor a la zona deseada y pulse Ctrl+Shift+Enter para congelar",
+  "newWindowTitle": "Nueva ventana"
 }

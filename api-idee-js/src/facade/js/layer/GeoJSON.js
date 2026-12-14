@@ -79,6 +79,8 @@ class GeoJSON extends LayerVector {
    * - clampToGround: Define si el objeto geográfico se debe ajustar al suelo. Si las coordenadas
    *   son 3D, por defecto es falso, en caso contrario es verdadero.
    *   Solo disponible para Cesium.
+   * - elevation: Colocación en altura en 3D ({ mode, offset, heightSystem }). Ver
+   *   IDEE.layer.Vector.
    * @api
    */
   constructor(parameters = {}, options = {}, vendorOptions = {}) {
@@ -297,6 +299,21 @@ class GeoJSON extends LayerVector {
   deserialize(encodedSerialized) {
     const source = JSON.parse(decodeURIComponent(escape(window.atob(encodedSerialized.replace(' ', '+')))));
     return source;
+  }
+
+  /**
+   * Este método devuelve la cadena de carga REST de la capa. Con URL remota se
+   * comparte la referencia al servicio; en otro caso, sus objetos geográficos.
+   *
+   * @function
+   * @returns {String|null} Cadena REST de la capa.
+   * @api
+   */
+  getRestLayer() {
+    if (!LayerVector.isAutoRefreshRemoteURL(this.url)) {
+      return super.getRestLayer();
+    }
+    return this.formatRestLayer_(this.getRestVectorParameters_());
   }
 }
 

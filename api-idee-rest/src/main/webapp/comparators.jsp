@@ -95,9 +95,10 @@
                                 <label for="defaultCompareMode" title="Comparador que se activa por defecto al cargar el plugin: mirrorpanelParams, lyrcompareParams, transparecyParams, windowsyncParams o none">Modo default "defaultCompareMode"</label>
                                 <select name="defaultCompareMode" id="defaultCompareMode">
                                     <option value="none" selected="selected">none</option>
-                                    <option value="mirror">mirror</option>
-                                    <option value="curtain">curtain</option>
-                                    <option value="spyeye">spyeye</option>
+                                    <option value="mirrorpanelParams">mirrorpanelParams</option>
+                                    <option value="lyrcompareParams">lyrcompareParams</option>
+                                    <option value="transparecyParams">transparecyParams</option>
+                                    <option value="windowsyncParams">windowsyncParams</option>
                                 </select>
                             </div>
                             <div>
@@ -109,7 +110,7 @@
                             </div>
                             <div>
                                 <label for="tooltipComparator" title="Texto del tooltip que aparece al pasar el ratón sobre el botón principal del plugin">Título de la herramienta "tooltip"</label>
-                                <input type="text" id="tooltipComparator" list="tooltipComparatorSug" value="tooltipComparator">
+                                <input type="text" id="tooltipComparator" list="tooltipComparatorSug" value="">
                                 <datalist id="tooltipComparatorSug">
                                     <option value="tooltipComparator"></option>
                                 </datalist>
@@ -130,16 +131,16 @@
                             </div>
                             <div>
                                 <label for="mirrorpanelParams" title="Objeto de configuración del comparador de espejo. Propiedades: showCursors, principalMap (false=izquierda,true=derecha), enabledControlsPlugins, enabledDisplayInLayerSwitcher, defaultCompareViz (0-5), modeVizTypes, tooltip. Escribe false para deshabilitar este comparador">Comparador espejo "mirrorpanelParams"</label>
-                                <input type="text" id="mirrorpanelParams" list="mirrorpanelParamsSug" value='{"showCursors": true, "principalMap": true, "enabledControlsPlugins": {"map2":{"BackImgLayer":{}},"map3":{"controls":["scale"]}}, "enabledDisplayInLayerSwitcher": true, "defaultCompareViz": 2, "modeVizTypes": [0, 1, 2, 3, 4, 5], "tooltip": "Comparador espejo"}'>
+                                <input type="text" id="mirrorpanelParams" list="mirrorpanelParamsSug" value='{"showCursors": true, "principalMap": true, "enabledControlsPlugins": {"map2":{"BackImgLayer":{}},"map3":{"controls":["scaleline"]}}, "enabledDisplayInLayerSwitcher": true, "defaultCompareViz": 2, "modeVizTypes": [0, 1, 2, 3, 4, 5], "tooltip": "Comparador espejo"}'>
                                 <datalist id="mirrorpanelParamsSug">
-                                    <option value='{"showCursors": true, "principalMap": true, "enabledControlsPlugins": {"map2":{"BackImgLayer":{}},"map3":{"controls":["scale"]}}, "enabledDisplayInLayerSwitcher": true, "defaultCompareViz": 2, "modeVizTypes": [0, 1, 2, 3, 4, 5], "tooltip": "Comparador espejo"}'></option>
+                                    <option value='{"showCursors": true, "principalMap": true, "enabledControlsPlugins": {"map2":{"BackImgLayer":{}},"map3":{"controls":["scaleline"]}}, "enabledDisplayInLayerSwitcher": true, "defaultCompareViz": 2, "modeVizTypes": [0, 1, 2, 3, 4, 5], "tooltip": "Comparador espejo"}'></option>
                                 </datalist>
                             </div>
                             <div>
                                 <label for="windowsyncParams" title="Objeto de configuración del comparador en ventana. Propiedades: controls (array de strings), plugins (array de objetos con name y params). Escribe false para deshabilitar este comparador">Comparador ventana "windowsyncParams"</label>
-                                <input type="text" id="windowsyncParams" list="windowsyncParamsSug" value='{"controls": ["scale","rotate"], "plugins": [{"name": "Layerswitcher","params": {"position": "right"}}], "tooltip": "Comparador ventana"}'>
+                                <input type="text" id="windowsyncParams" list="windowsyncParamsSug" value='{"controls": ["scaleline","rotate"], "plugins": [{"name": "Layerswitcher","params": {"position": "right"}}], "tooltip": "Comparador ventana"}'>
                                 <datalist id="windowsyncParamsSug">
-                                    <option value='{"controls": ["scale","rotate"], "plugins": [{"name": "Layerswitcher","params": {"position": "right"}}], "tooltip": "Comparador ventana"}'></option>
+                                    <option value='{"controls": ["scaleline","rotate"], "plugins": [{"name": "Layerswitcher","params": {"position": "right"}}], "tooltip": "Comparador ventana"}'></option>
                                 </datalist>
                             </div>
                         </div>
@@ -203,13 +204,22 @@
                                 const urlParams = new URLSearchParams(window.location.search);
                                 IDEE.language.setLang(urlParams.get('language') || 'es');
 
-                                const map = IDEE.map({
+                                let map = IDEE.map({
                                     container: 'mapjs',
                                     center: [-467062.8225, 4683459.6216],
                                     zoom: 6,
+                                    controls: ['implementationswitcher'],
                                 });
+                                window.map = map;
 
                                 let mp = null;
+
+                                window.addEventListener('idee:implementationchange', ({ detail }) => {
+                                    map = detail.map;
+                                    window.map = map;
+                                    mp = map.getPlugins().find((plugin) => plugin.name === 'comparators') || null;
+                                    window.mp = mp;
+                                });
 
                                 const selectPosicion = document.getElementById("selectPosicion");
                                 const selectCollapsed = document.getElementById("selectCollapsed");
@@ -244,7 +254,9 @@
                                 ].forEach((ctrl) => ctrl.addEventListener('change', cambiarTest));
 
                                 botonEliminar.addEventListener("click", function () {
-                                    map.removePlugins(mp);
+                                    if (mp !== null) {
+                                        map.removePlugins(mp);
+                                    }
                                 });
 
                                 function cambiarTest() {
@@ -268,6 +280,7 @@
 
                                 function crearPlugin(propiedades) {
                                     mp = new IDEE.plugin.Comparators(propiedades);
+                                    window.mp = mp;
                                     map.addPlugin(mp);
                                 }
                                 cambiarTest();

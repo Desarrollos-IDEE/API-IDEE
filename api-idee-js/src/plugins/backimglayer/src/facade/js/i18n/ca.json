@@ -1,4 +1,7 @@
 {
+    "exception": {
+        "impl": "La implementació usada no pot crear controls BackImgLayerControl."
+    },
     "textHelp": {
         "help1": "Mapes i cartografia de l'Institut Geogràfic Nacional i el Sistema Cartogràfic Nacional utilitzats com a capes de fons.",
         "help2": "Mostra una sèrie de capes preconfigurades. Es tracta de serveis WMTS amb molt bon rendiment en la visualització i que estan disponibles com a capa base per a tot el territori nacional.",
@@ -14,5 +17,6 @@
         "help12": "Directori de Serveis."
     },
     "tooltip": "Capes de fons",
-    "none": "Cap"
+    "none": "Cap",
+    "unsupported": "No disponible en la implementació actual del mapa"
 }

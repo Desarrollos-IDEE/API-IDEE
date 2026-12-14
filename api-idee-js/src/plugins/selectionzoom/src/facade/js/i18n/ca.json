@@ -3,12 +3,28 @@
         "impl": "El programa no pot utilitzar els controls de SelectionZoom.",
         "formatMRE": "No s'ha especificat cap valor per als paràmetres bbox o zoom i centre.",
         "parameterizationDeprecated": "Advertiment IDEE.plugin.selectionzoom: la definició de paràmetres establerts al plugin ha quedat obsoleta. Reviseu la nova definició: https://github.com/Desarrollos-IDEE/API-IDEE/tree/master/api-idee-js/src/",
-        "formatBBoxAndZoom": "No s'ha especificat cap valor per als paràmetres bbox o zoom."
+        "formatBBoxAndZoom": "No s'ha especificat cap valor per als paràmetres bbox o zoom.",
+        "invalid_options_title": "Opcions de SelectionZoom no vàlides",
+        "option": "Opció",
+        "invalid_options": "Les opcions han de ser una llista d'objectes.",
+        "invalid_option": "L'opció ha de ser un objecte.",
+        "mixed_modes": "bbox no pot coexistir amb center ni amb zoom.",
+        "center_without_zoom": "center requereix zoom.",
+        "zoom_without_center": "zoom requereix center.",
+        "invalid_center": "center ha de contenir dues o tres coordenades numèriques vàlides.",
+        "invalid_bbox": "bbox ha de contenir quatre coordenades numèriques vàlides [minX, minY, maxX, maxY], amb els mínims més petits que els màxims.",
+        "invalid_zoom": "zoom ha de ser un nombre més gran o igual que 0.",
+        "no_spatial": "La configuració espacial no hi és o no és vàlida: indiqueu bbox, o center i zoom.",
+        "invalid_id": "id ha de ser un text o un nombre.",
+        "duplicated_id": "id repetit; s'utilitza la primera opció amb aquest id.",
+        "invalid_title": "title no és un text i s'ignora; es mostra l'id.",
+        "invalid_preview": "preview no és un text i s'ignora; l'opció es mostra sense previsualització."
     },
     "textHelp": {
         "help1": "Permet desplaçar el mapa d'una manera ràpida a les vistes predefinides: Península, Canàries, Balears, Ceuta o Melilla.",
         "help2": "La informació rellevant a l'extensió i la seva possible parametrització està documentada a",
         "help3": "L'exemple d'ús dels vostres paràmetres es pot comprovar a"
     },
-    "tooltip": "Vistes predefinides"
+    "tooltip": "Vistes predefinides",
+    "plugin": "Connector SelectionZoom"
 }

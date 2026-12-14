@@ -6,6 +6,8 @@ Cada caso de prueba se centra en una herramienta del plugin y usa un tipo de cap
 npm start -- --name=CP-00X
 ```
 
+Todos los casos incluyen el control `implementationswitcher` para cambiar a mano entre OpenLayers y Cesium. En Cesium se usa el plugin compilado en `dist/` (`npm run build`).
+
 | Caso | Herramienta | Capa |
 |---|---|---|
 | [CP-001](#cp-001---selección-capa-vector) | Selección (`selection`) | Vector |

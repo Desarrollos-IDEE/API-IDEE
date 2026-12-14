@@ -1,0 +1,54 @@
+{
+  "tooltip": "Linked regulations",
+  "title": "Linked regulations",
+  "empty": "Load a GeoPackage with regulations (visor_* tables) to read them and navigate between their articles and the map geometries.",
+  "loading": "Reading the regulations of the package…",
+  "package": "Package",
+  "exception": {
+    "impl": "The implementation used cannot create BidirectionalLink controls"
+  },
+  "errors": {
+    "normative_unavailable": "The package has no regulations available.",
+    "normative_empty": "The visor_Normative table has no content.",
+    "normative_read": "The regulations could not be read",
+    "unsupported_core": "This version of the API cannot read GeoPackage attribute tables (getAttributeRows).",
+    "unexpected": "Error preparing the regulations of the package"
+  },
+  "warnings": {
+    "title": "Incomplete package",
+    "missing_table": "The table {table} is missing.",
+    "not_attributes": "The table {table} is not registered as an attribute table.",
+    "missing_columns": "The table {table} lacks the columns: {columns}.",
+    "links_disabled": "Navigation between articles and geometries is not available.",
+    "links_read": "The links could not be read",
+    "images_read": "The images could not be read",
+    "invalid_rows": "{count} invalid rows of {table} have been discarded.",
+    "duplicates": "{count} repeated links have been ignored."
+  },
+  "result": {
+    "feature_articles": "Articles linked to the selection ({count})",
+    "feature_no_articles": "The selected feature has no linked articles.",
+    "feature_not_linkable": "The selected feature has no link identifier.",
+    "article_features": "{count} features highlighted",
+    "article_no_features": "This article has no linked geometries.",
+    "hidden": "{count} in hidden layers",
+    "unresolved": "{count} links without a feature on the map",
+    "center": "Center on the map",
+    "clear": "Clear",
+    "show_on_map": "Show on the map",
+    "linked": "Article with linked geometries",
+    "article_fallback": "Article {id}"
+  },
+  "textHelp": {
+    "help1": "When a GeoPackage with viewer publication tables (visor_Layers, visor_Normative and visor_Vinculaciones) is loaded, this panel shows its regulations.",
+    "help2": "Select a geometry on the map to see its linked articles. They are marked in the document and listed at the top.",
+    "help3": "Click the title of an article, or «Show on the map», to highlight its linked geometries. «Center on the map» zooms to the highlighted geometries and «Clear» removes the selection.",
+    "help4": "If the package is incomplete, the panel tells which tables or columns are missing and shows whatever is usable.",
+    "help5": "The relevant information about the extension and its parameters is documented in",
+    "help6": "Usage example"
+  },
+  "selector": {
+    "label": "Regulations",
+    "placeholder": "Choose the regulations…"
+  }
+}

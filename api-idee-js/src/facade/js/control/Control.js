@@ -220,6 +220,8 @@ class Control extends Base {
    */
   addTo(map) {
     this.map = map;
+    const addition = {};
+    this.addition_ = addition;
 
     const buildImpl = (templateReady) => {
       let controlImpl = this.getImpl();
@@ -249,7 +251,7 @@ class Control extends Base {
     const template = this.createView(map);
     if (template instanceof Promise) {
       template.then((templateReady) => {
-        buildImpl(templateReady);
+        if (this.addition_ === addition) buildImpl(templateReady);
       });
     } else {
       buildImpl(template);
@@ -423,6 +425,7 @@ class Control extends Base {
    * @export
    */
   destroy() {
+    this.addition_ = null;
     const el = this.getElement();
     if (el && this.parentContainer.contains(el)) {
       this.parentContainer.removeChild(el);

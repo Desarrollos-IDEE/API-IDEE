@@ -1,6 +1,3 @@
-/**
- * @module IDEE/control/SnapOptions
- */
 import template from '../../templates/snapoptions';
 import { getValue } from './i18n/language';
 
@@ -80,6 +77,27 @@ export const getSnapOptions = (snapping) => {
 export const getToolSnapOptions = (tool, snapOptions) => {
   return { ...snapOptions, guides: snapOptions.guides && GUIDES_TOOLS.includes(tool) };
 };
+
+/**
+ * Nombre de la capa en la que se resaltan los objetos seleccionados.
+ * @const
+ * @type {String}
+ */
+const SELECTION_LAYER_NAME = 'selectLayer';
+
+/**
+ * Capas vectoriales del mapa, incluidas las de los grupos, a las que se puede ajustar
+ * además de la capa gestionada.
+ * @function
+ * @param {IDEE.Map} map Mapa.
+ * @param {IDEE.layer.Vector} selectedLayer Capa gestionada.
+ * @return {Array<IDEE.layer.Vector>} Capas vectoriales distintas de la gestionada.
+ */
+export const getSnapLayers = (map, selectedLayer) => map.getLayers()
+  .concat(map.getAllLayerInGroup())
+  .filter((layer) => (layer instanceof IDEE.layer.Vector
+    || layer instanceof IDEE.layer.GenericVector)
+    && layer !== selectedLayer && layer.name !== SELECTION_LAYER_NAME);
 
 /**
  * Renders snap options panel into container for the given tool.

@@ -3,6 +3,7 @@
  */
 
 import proj4 from 'proj4';
+import { fetchEPSGProjection, normalizeEPSGCode } from '../../common/epsgRegistry';
 
 /**
  * EPSG:4979 es una proyección que se refiere a un sistema de coordenadas geodésicas 3D
@@ -595,17 +596,26 @@ const projections = [
 ];
 
 /**
- * Este método registra un conjunto de proyecciones
- * usando ol/proj (libreria de proyecciones de openlayers).
+ * Este método registra un conjunto de proyecciones en proj4 y, si se
+ * solicita, las añade al catálogo de proyecciones soportadas.
  *
  * @function
- * @param {Array<Object>} projectionsParam Proyecciones a registrar
+ * @param {Array<Object>|Object} projs Proyecciones a registrar
+ * @param {boolean} [checkDuplicates=true] Añadir al catálogo las que no estén ya
  * @public
  * @api
  */
-const addProjections = (projectionsParam) => {
-  // Register and publish projections
+const addProjections = (projs, checkDuplicates = true) => {
+  const projectionsParam = Array.isArray(projs) ? projs : [projs];
   projectionsParam.forEach((projection) => {
+    if (checkDuplicates) {
+      const hasDuplicate = projections.some((p) => {
+        return JSON.stringify(p) === JSON.stringify(projection);
+      });
+      if (!hasDuplicate) {
+        projections.push(projection);
+      }
+    }
     projection.codes.forEach((code) => {
       proj4.defs(code, projection.def);
     });
@@ -624,9 +634,42 @@ const getSupportedProjs = () => {
   return projections;
 };
 
-// register proj4
-addProjections(projections);
-// register(proj4);
+/**
+ * Esta función añade una nueva proyección, obtenida de EPSG.io, al array de
+ * proyecciones y la registra en proj4.
+ * @param {String} projection Código de la proyección a añadir
+ *
+ * @public
+ * @function
+ * @api
+ */
+const setNewProjection = async (projection) => {
+  addProjections([await fetchEPSGProjection(projection)]);
+};
+
+/**
+ * Asegura que una proyección está registrada. Si no lo está, la obtiene de epsg.io y la registra.
+ * @param {String} projCode Código EPSG de la proyección
+ * @returns {Promise<boolean>} true si la proyección está disponible, false si no existe
+ * @public
+ * @function
+ * @api
+ */
+const ensureProjection = async (projCode) => {
+  const normalizedCode = normalizeEPSGCode(projCode);
+  let available = !!proj4.defs(normalizedCode);
+  if (!available) {
+    try {
+      await setNewProjection(normalizedCode);
+      available = !!proj4.defs(normalizedCode);
+    } catch {
+      available = false;
+    }
+  }
+  return available;
+};
+
+addProjections(projections, false);
 
 /**
  * Este comentario no se verá, es necesario incluir
@@ -639,4 +682,5 @@ addProjections(projections);
 export default {
   addProjections,
   getSupportedProjs,
+  ensureProjection,
 };

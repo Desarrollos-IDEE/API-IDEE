@@ -5,7 +5,21 @@
     "impl_viewhistory": "The implementation used cannot create ViewHistoryControl.",
     "impl_zoompanel": "The implementation used cannot create ZoomPanelControl.",
     "impl_predefinedzoom": "The implementation used cannot create PredefinedZoomControl.",
-    "no_controls": "The ViewManagement plugin needs to activate at least one control."
+    "no_controls": "The ViewManagement plugin needs to activate at least one control.",
+    "invalid_options_title": "Invalid predefined zoom",
+    "option": "View",
+    "invalid_options": "predefinedZoom must be true, false or a list of views.",
+    "no_views": "predefinedZoom does not contain any valid view; the predefined zoom is not shown.",
+    "invalid_option": "The view must be an object.",
+    "mixed_modes": "bbox cannot be combined with center or zoom.",
+    "center_without_zoom": "center requires zoom.",
+    "zoom_without_center": "zoom requires center.",
+    "invalid_center": "center must contain two or three valid numeric coordinates.",
+    "invalid_bbox": "bbox must contain four valid numeric coordinates [minX, minY, maxX, maxY], with the minimums lower than the maximums.",
+    "invalid_zoom": "zoom must be a number greater than or equal to 0.",
+    "no_spatial": "The spatial configuration is missing or invalid: set bbox, or center and zoom.",
+    "invalid_name": "name is not a text and is ignored; the view number is shown.",
+    "zoomextent_no_surface": "Cannot zoom to the box: all its corners must be on the map."
   },
   "textHelp": {
     "help1": "The view management extension allows you to interact through a panel with the view controls.",
@@ -19,6 +33,8 @@
     "help9": "The example of use of its parameters can be checked in"
   },
   "tooltip": "View Management",
+  "plugin": "ViewManagement plugin",
+  "view": "View",
   "viewhistory": "View history",
   "nextView": "Next view",
   "previousView": "Previous view",

@@ -90,11 +90,11 @@ El constructor se inicializa con un JSON de options con los siguientes atributos
   - 'none': no arranca ninguno de los comparadores.
 - **enabledKeyFunctions**:
 Comparación en modo espejo:
-Si es true, se pueden usar las combinaciones de teclas Ctrl + Shift + [F1-F8] para cambiar entre los distintos modos de visualización. Con la tecla Escape se destruye el plugin.  <br>
+Si es true, Ctrl + Shift + F1 a F6 activa los modos de visualización 0 a 5 (F1 el modo 0, F2 el modo 1, etc.), siempre que estén en modeVizTypes. Con la tecla Escape se vuelve a la vista de un solo mapa (modo 0).  <br>
 Comparación en modo transparecyParams:
 Ctrl + Shift + Enter: Alterna el estado de congelación.
-Ctrl + Shift + Flecha hacia arriba: Aumenta el radio, si el radio alcanza el valor máximo de 200, no ocurre ningún cambio.
-Ctrl + Shift + Flecha hacia abajo: Disminuye el radio, si el radio llega al valor mínimo de 32, no ocurre ningún cambio.
+Ctrl + Shift + Flecha hacia arriba: Aumenta el radio 20 píxeles, sin superar maxRadius.
+Ctrl + Shift + Flecha hacia abajo: Disminuye el radio 20 píxeles, sin bajar de minRadius.
 - **transparencyParams**: Parámetros opcionales del control transparency, en el caso de no querer cargar este control su valor será "false".
   - radius (numérico): radio del efecto transparencia. Tiene un rango entre 30 y 200. Defecto: 100.
   - maxRadius Radio máximo, por defecto 200.
@@ -121,7 +121,7 @@ Ctrl + Shift + Flecha hacia abajo: Disminuye el radio, si el radio llega al valo
   ⚠️ El método getAPIRestBase64 solo funcionará si se le pasa las capas a los plugins en formato String.
   - modeVizTypes: Define los modos de comparación.
   - tooltip: Valor a usar para mostrar en el tooltip del control, por defecto Comparador de mapas espejo / Mirror Comparison.
-  - defaultCompareViz: Modo de visualización, indicamos de 0 a 9 el modo de visualización:
+  - defaultCompareViz: Modo de visualización, indicamos de 0 a 5 el modo de visualización:
     - 0: barra de herramientas desplegada con el mapa simple esperando al usuario.
     - 1: dos mapas en vertical.
     - 2: dos mapas en horizontal.
@@ -131,6 +131,22 @@ Ctrl + Shift + Flecha hacia abajo: Disminuye el radio, si el radio llega al valo
 - **windowsyncParams**: Parámetro opcionales del plugin windowsync, en caso de no querer cargar este control su valor será "false".
   - controls: (Array de Strings) Define que controles tendrán los mapas.
   - plugins: (Array de Objetos) Define los plugins que tendrán los mapas. Es necesario tener el script del plugin en el html principal.
+
+## Implementación Cesium (3D)
+
+Los cuatro comparadores funcionan también con la implementación Cesium, con los mismos parámetros, valores por defecto y atajos de teclado que en OpenLayers.
+
+| Comparador | Funcionamiento en Cesium |
+|---|---|
+| Cortina vertical (modo 1) | División nativa de Cesium: la capa A se ve a la izquierda y la B a la derecha. Respeta el orden de las capas. |
+| Cortina horizontal (modo 2) y de cuatro capas (modo 3) | Dos vistas superpuestas al mapa, con la misma cámara, cada una recortada a su franja. En el modo 3, cada franja divide sus dos capas con la división nativa. |
+| Lupa | Una vista superpuesta recortada con un círculo que sigue al puntero. El borde es rojo si la posición está congelada. |
+| Espejo | Cada mapa es un visor de Cesium. Cuando la cámara de uno cambia, se copia en los demás. |
+| Ventanas | La cámara se copia entre ventanas cuando termina de moverse. Las ventanas nuevas cargan los recursos de Cesium (`*.cesium.min.*`). |
+
+La división de la cortina funciona igual que en OpenLayers: con staticDivision 0 sigue al puntero (no mientras se arrastra el mapa), con 1 queda en el centro y con 2 se arrastra el control. Mientras se arrastra, el mapa no se mueve.
+
+Al cambiar de implementación con el control ImplementationSwitcher se cierra el comparador activo (rejilla del espejo, ventanas sincronizadas y efectos sobre las capas). No se vuelve a abrir.
 
 ## Ejemplo
 
@@ -362,7 +378,7 @@ URL_API?comparators=position*!collapsed*!collapsible*!tooltip*!listLayers*!defau
 
 ### Ejemplos de uso API-REST
 ```
-https://componentes.idee.es/api-idee?comparators=TR*false*true*comparador*true**mirror*true*10*true*true*true*true
+https://componentes.idee.es/api-idee?comparators=TR*false*true*comparador*true**mirrorpanelParams*true*10*true*true*true*true
 
 ```
 No funciona ```https://componentes.idee.es/api-idee?comparators``` es necesario espeficiar alguno de los siguientes parámetros: transparencyParams, lyrcompareParams, mirrorpanelParams.
@@ -383,7 +399,7 @@ Ejemplo de constructor:
   collapsible: true,
   order: 0,
   tooltip: 'Plugin Comparators',
-  defaultCompareMode: 'mirror',
+  defaultCompareMode: 'mirrorpanelParams',
   enabledDisplayInLayerSwitcher: true,
   listLayers: [
     'WMS*Landsat 5 TM 1996. Color natural*https://wms-satelites-historicos.idee.es/satelites-historicos*LANDSAT5.1996_321-543*true',
@@ -427,7 +443,7 @@ Ejemplo de constructor:
 }
 ```
 ```
-https://componentes.idee.es/api-idee?comparators=base64=eyJwb3NpdGlvbiI6IlRMIiwiY29sbGFwc2VkIjpmYWxzZSwiY29sbGFwc2libGUiOnRydWUsImlzRHJhZ2dhYmxlIjp0cnVlLCJ0b29sdGlwIjoiUGx1Z2luIENvbXBhcmF0b3JzIiwiZGVmYXVsdENvbXBhcmVNb2RlIjoibWlycm9yIiwiZW5hYmxlZERpc3BsYXlJbkxheWVyU3dpdGNoZXIiOnRydWUsImxpc3RMYXllcnMiOlsiV01TKkxhbmRzYXQgNSBUTSAxOTk2LiBDb2xvciBuYXR1cmFsKmh0dHBzOi8vd21zLXNhdGVsaXRlcy1oaXN0b3JpY29zLmlkZWUuZXMvc2F0ZWxpdGVzLWhpc3Rvcmljb3MqTEFORFNBVDUuMTk5Nl8zMjEtNTQzKnRydWUiLCJXTVMqTGFuZHNhdCA1IFRNIDE5OTYuIEZhbHNvIGNvbG9yIGluZnJhcnJvam8qaHR0cHM6Ly93bXMtc2F0ZWxpdGVzLWhpc3Rvcmljb3MuaWRlZS5lcy9zYXRlbGl0ZXMtaGlzdG9yaWNvcypMQU5EU0FUNS4xOTk2XzQzMip0cnVlIiwiV01TKkxhbmRzYXQgNSBUTSAxOTkxLiBDb2xvciBuYXR1cmFsKmh0dHBzOi8vd21zLXNhdGVsaXRlcy1oaXN0b3JpY29zLmlkZWUuZXMvc2F0ZWxpdGVzLWhpc3Rvcmljb3MqTEFORFNBVDUuMTk5MV8zMjEtNTQzKnRydWUiLCJXTVMqTGFuZHNhdCA1IFRNIDE5OTEuIEZhbHNvIGNvbG9yIGluZnJhcnJvam8qaHR0cHM6Ly93bXMtc2F0ZWxpdGVzLWhpc3Rvcmljb3MuaWRlZS5lcy9zYXRlbGl0ZXMtaGlzdG9yaWNvcypMQU5EU0FUNS4xOTkxXzQzMip0cnVlIiwiV01TKkxhbmRzYXQgNSBUTSAxOTg2LiBDb2xvciBuYXR1cmFsKmh0dHBzOi8vd21zLXNhdGVsaXRlcy1oaXN0b3JpY29zLmlkZWUuZXMvc2F0ZWxpdGVzLWhpc3Rvcmljb3MqTEFORFNBVDUuMTk4Nl8zMjEtNTQzKnRydWUiXSwiZW5hYmxlZEtleUZ1bmN0aW9ucyI6dHJ1ZSwidHJhbnNwYXJlbmN5UGFyYW1zIjp7InJhZGl1cyI6MTAwLCJtYXhSYWRpdXMiOjEwMCwibWluUmFkaXVzIjoxMCwidG9vbHRpcCI6InRvb2x0aXBUcmFuc3BhcmVuY3kifSwibHlyY29tcGFyZVBhcmFtcyI6eyJzdGF0aWNEaXZpc2lvbiI6MSwiZGVmYXVsdEx5ckEiOjAsImRlZmF1bHRMeXJCIjoxLCJkZWZhdWx0THlyQyI6MiwiZGVmYXVsdEx5ckQiOjMsIm9wYWNpdHlWYWwiOjEwMCwidG9vbHRpcCI6InRvb2x0aXBMeXJDb21wYXJlIiwiZGVmYXVsdENvbXBhcmVWaXoiOjF9LCJtaXJyb3JwYW5lbFBhcmFtcyI6eyJzaG93Q3Vyc29ycyI6dHJ1ZSwicHJpbmNpcGFsTWFwIjp0cnVlLCJlbmFibGVkQ29udHJvbHNQbHVnaW5zIjp7Im1hcDIiOnsiY29udHJvbHMiOlsic2NhbGUiXX19LCJkZWZhdWx0Q29tcGFyZVZpeiI6MiwibW9kZVZpelR5cGVzIjpbMCwyXSwidG9vbHRpcCI6InRvb2x0aXBNaXJyb3IifSwid2luZG93c3luY1BhcmFtcyI6eyJjb250cm9scyI6WyJzY2FsZSJdfX0=
+https://componentes.idee.es/api-idee?comparators=base64=eyJwb3NpdGlvbiI6IlRMIiwiY29sbGFwc2VkIjpmYWxzZSwiY29sbGFwc2libGUiOnRydWUsImlzRHJhZ2dhYmxlIjp0cnVlLCJ0b29sdGlwIjoiUGx1Z2luIENvbXBhcmF0b3JzIiwiZGVmYXVsdENvbXBhcmVNb2RlIjoibWlycm9ycGFuZWxQYXJhbXMiLCJlbmFibGVkRGlzcGxheUluTGF5ZXJTd2l0Y2hlciI6dHJ1ZSwibGlzdExheWVycyI6WyJXTVMqTGFuZHNhdCA1IFRNIDE5OTYuIENvbG9yIG5hdHVyYWwqaHR0cHM6Ly93bXMtc2F0ZWxpdGVzLWhpc3Rvcmljb3MuaWRlZS5lcy9zYXRlbGl0ZXMtaGlzdG9yaWNvcypMQU5EU0FUNS4xOTk2XzMyMS01NDMqdHJ1ZSIsIldNUypMYW5kc2F0IDUgVE0gMTk5Ni4gRmFsc28gY29sb3IgaW5mcmFycm9qbypodHRwczovL3dtcy1zYXRlbGl0ZXMtaGlzdG9yaWNvcy5pZGVlLmVzL3NhdGVsaXRlcy1oaXN0b3JpY29zKkxBTkRTQVQ1LjE5OTZfNDMyKnRydWUiLCJXTVMqTGFuZHNhdCA1IFRNIDE5OTEuIENvbG9yIG5hdHVyYWwqaHR0cHM6Ly93bXMtc2F0ZWxpdGVzLWhpc3Rvcmljb3MuaWRlZS5lcy9zYXRlbGl0ZXMtaGlzdG9yaWNvcypMQU5EU0FUNS4xOTkxXzMyMS01NDMqdHJ1ZSIsIldNUypMYW5kc2F0IDUgVE0gMTk5MS4gRmFsc28gY29sb3IgaW5mcmFycm9qbypodHRwczovL3dtcy1zYXRlbGl0ZXMtaGlzdG9yaWNvcy5pZGVlLmVzL3NhdGVsaXRlcy1oaXN0b3JpY29zKkxBTkRTQVQ1LjE5OTFfNDMyKnRydWUiLCJXTVMqTGFuZHNhdCA1IFRNIDE5ODYuIENvbG9yIG5hdHVyYWwqaHR0cHM6Ly93bXMtc2F0ZWxpdGVzLWhpc3Rvcmljb3MuaWRlZS5lcy9zYXRlbGl0ZXMtaGlzdG9yaWNvcypMQU5EU0FUNS4xOTg2XzMyMS01NDMqdHJ1ZSJdLCJlbmFibGVkS2V5RnVuY3Rpb25zIjp0cnVlLCJ0cmFuc3BhcmVuY3lQYXJhbXMiOnsicmFkaXVzIjoxMDAsIm1heFJhZGl1cyI6MTAwLCJtaW5SYWRpdXMiOjEwLCJ0b29sdGlwIjoidG9vbHRpcFRyYW5zcGFyZW5jeSJ9LCJseXJjb21wYXJlUGFyYW1zIjp7InN0YXRpY0RpdmlzaW9uIjoxLCJkZWZhdWx0THlyQSI6MCwiZGVmYXVsdEx5ckIiOjEsImRlZmF1bHRMeXJDIjoyLCJkZWZhdWx0THlyRCI6Mywib3BhY2l0eVZhbCI6MTAwLCJ0b29sdGlwIjoidG9vbHRpcEx5ckNvbXBhcmUiLCJkZWZhdWx0Q29tcGFyZVZpeiI6MX0sIm1pcnJvcnBhbmVsUGFyYW1zIjp7InNob3dDdXJzb3JzIjp0cnVlLCJwcmluY2lwYWxNYXAiOnRydWUsImVuYWJsZWRDb250cm9sc1BsdWdpbnMiOnsibWFwMiI6eyJjb250cm9scyI6WyJzY2FsZSJdfX0sImRlZmF1bHRDb21wYXJlVml6IjoyLCJtb2RlVml6VHlwZXMiOlswLDJdLCJ0b29sdGlwIjoidG9vbHRpcE1pcnJvciJ9LCJ3aW5kb3dzeW5jUGFyYW1zIjp7ImNvbnRyb2xzIjpbInNjYWxlIl19fQ==
 ```
 
 

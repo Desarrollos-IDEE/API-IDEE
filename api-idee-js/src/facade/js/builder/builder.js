@@ -417,22 +417,7 @@ export const getPanelForControl = (control, map, params = {}) => {
  * @returns {Object} Constructores por nombre de control.
  */
 const getControlBuilders = (map) => ({
-  [Attributions.NAME]: (options) => {
-    const collectionsAttributions = options.collectionsAttributions ?? [];
-    // eslint-disable-next-line no-underscore-dangle, no-param-reassign
-    map._attributionsMap = [...map._attributionsMap, ...collectionsAttributions];
-    return new Attributions({
-      ...options,
-      collectionsAttributions: collectionsAttributions.map((l) => {
-        if (typeof l !== 'string') {
-          const attr = l;
-          attr.id = l.idLayer;
-          return attr;
-        }
-        return l;
-      }),
-    });
-  },
+  [Attributions.NAME]: (options) => new Attributions(options),
   [Scale.NAME]: (options) => new Scale(options),
   [ScaleLine.NAME]: (options) => new ScaleLine(options),
   [MeasureBar.NAME]: (options) => new MeasureBar(options),
@@ -442,7 +427,11 @@ const getControlBuilders = (map) => ({
   [Location.NAME]: (options) => new Location(options),
   [GetFeatureInfo.NAME]: (options) => new GetFeatureInfo(options),
   [Rotate.NAME]: (options) => new Rotate(options),
-  [BackgroundLayers.NAME]: (options) => new BackgroundLayers(options),
+  [BackgroundLayers.NAME]: (options, params) => {
+    const legacy = /^(\d+)(\*(true|false))?$/.exec(params || '');
+    return new BackgroundLayers(isNullOrEmpty(options) && legacy
+      ? { layerIndex: Number(legacy[1]), visible: legacy[3] !== 'false' } : options);
+  },
   [ImplementationSwitcher.NAME]: (options) => new ImplementationSwitcher(options),
   [WMCSelector.NAME]: (options) => new WMCSelector(options),
   [Timeline.NAME]: (options) => new Timeline({
@@ -484,7 +473,7 @@ export const buildControl = (controlParam, map) => {
     if (isFunction(builderFunction)) {
       const controlParams = controlParam.split(controlNameSeparator).slice(1).join(controlNameSeparator);
       const controlOptions = parseUrlParams(controlParams, controlName);
-      control = builderFunction(controlOptions);
+      control = builderFunction(controlOptions, controlParams);
       if (control) {
         control.builderParams = controlOptions;
       }

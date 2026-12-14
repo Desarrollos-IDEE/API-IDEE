@@ -161,5 +161,17 @@ test.describe('IDEE.Utils', () => {
     );
     // getCentroid
     expect.soft(legendAndExtentCheck[2]).toStrictEqual([-233125.858430835, 4422136.37435694]);
+
+    // getRestLayerResourceKey
+    const resourceKeys = await page.evaluate(() => {
+      const wmts = (params) => `WMTS*url=https://www.ign.es/wmts/ign-base?;name=IGNBaseTodo;matrixSet=GoogleMapsCompatible${params}`;
+      const key = (params) => IDEE.utils.getRestLayerResourceKey([wmts(params)]);
+      return [key(''), key(';format=image/png'), key(';legend=Mapa'), IDEE.utils.getRestLayerResourceKey([
+        'WMTS*url=https://www.ign.es/wmts/ign-base?;name=IGNBaseOrto;matrixSet=GoogleMapsCompatible',
+      ])];
+    });
+    expect.soft(resourceKeys[1]).toBe(resourceKeys[0]);
+    expect.soft(resourceKeys[2]).toBe(resourceKeys[0]);
+    expect.soft(resourceKeys[3]).not.toBe(resourceKeys[0]);
   });
 });

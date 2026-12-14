@@ -260,9 +260,11 @@ export default class IncicartoControl extends IDEE.Control {
         && layer.name !== 'searchresult' && layer.name.indexOf('Coordenadas centro ') === -1 && layer.name !== 'infocoordinatesLayerFeatures';
     });
 
+    const zoneLayers = this.map.controlAttributions?.getImplementationLayers?.() ?? [];
     const layers = [];
     filtered.forEach((layer) => {
-      if (!(['kml', 'kmz'].includes(layer.type.toLowerCase()) && layer.name.toLowerCase() === 'attributions')) {
+      if (!zoneLayers.includes(layer)
+        && !(['kml', 'kmz'].includes(layer.type.toLowerCase()) && layer.name.toLowerCase() === 'attributions')) {
         const newLayer = layer;
         const geometry = !IDEE.utils.isNullOrEmpty(layer.geometry)
           ? layer.geometry

@@ -3,6 +3,9 @@
  */
 import template from '../../templates/style';
 import { getValue } from './i18n/language';
+import { featureStyleOptions, styleForGeometry, styleKey } from './featurestyle';
+
+const numberOf = (input) => (input.value === '' ? undefined : Number(input.value));
 
 export default class StyleControl extends IDEE.Control {
   /**
@@ -150,19 +153,10 @@ export default class StyleControl extends IDEE.Control {
     const selectedFeatures = this.managementControl_.getSelectedFeatures();
     if (selectedFeatures.length > 0) {
       const options = {};
-      for (let i = 0; i < selectedFeatures.length; i += 1) {
-        const feature = selectedFeatures[i];
-        const style = feature.getStyle();
-        if (style && style.getOptions()) {
-          if ((feature.getGeometry().type === 'Point' || feature.getGeometry().type === 'MultiPoint') && !options.point) {
-            options.point = style.getOptions();
-          } else if ((feature.getGeometry().type === 'LineString' || feature.getGeometry().type === 'MultiLineString') && !options.line) {
-            options.line = style.getOptions();
-          } else if ((feature.getGeometry().type === 'Polygon' || feature.getGeometry().type === 'MultiPolygon') && !options.polygon) {
-            options.polygon = style.getOptions();
-          }
-        }
-      }
+      selectedFeatures.forEach((feature) => {
+        const key = styleKey(feature.getGeometry().type);
+        if (key && !options[key]) options[key] = featureStyleOptions(feature);
+      });
       if (options.point || options.line || options.polygon) {
         this.showStyle(options);
       } else {
@@ -311,27 +305,8 @@ export default class StyleControl extends IDEE.Control {
     } else if (selection === 'feature') {
       const features = this.managementControl_.getSelectedFeatures();
       features.forEach((f) => {
-        let style;
         const geometryType = f.getGeometry().type;
-        switch (geometryType) {
-          case 'Point':
-          case 'MultiPoint':
-            style = new IDEE.style.Point(options.point);
-            break;
-          case 'LineString':
-          case 'MultiLineString':
-            style = new IDEE.style.Line(options.line);
-            break;
-          case 'Polygon':
-          case 'MultiPolygon':
-            style = new IDEE.style.Polygon(options.polygon);
-            break;
-          default:
-            break;
-        }
-        if (style) {
-          f.setStyle(style);
-        }
+        if (styleKey(geometryType)) f.setStyle(styleForGeometry(geometryType, styleOpts));
       });
     }
   }
@@ -359,7 +334,7 @@ export default class StyleControl extends IDEE.Control {
     const opacityInput = this.template.querySelector('#opacity');
 
     if (opacityInput) {
-      options.fill.opacity = opacityInput.value;
+      options.fill.opacity = numberOf(opacityInput);
     }
 
     // Borde
@@ -371,13 +346,13 @@ export default class StyleControl extends IDEE.Control {
     const widthInput = this.template.querySelector('#thicknessSelector');
 
     if (widthInput) {
-      options.stroke.width = widthInput.value;
+      options.stroke.width = numberOf(widthInput);
     }
 
     const opacityStroke = this.template.querySelector('#opacityStroke');
 
     if (opacityStroke) {
-      options.stroke.opacity = opacityStroke.value;
+      options.stroke.opacity = numberOf(opacityStroke);
     }
 
     // Fuente
@@ -401,7 +376,7 @@ export default class StyleControl extends IDEE.Control {
     // Opciones de puntos:
     const radiusInput = this.template.querySelector('#radiusSelector-point');
     if (radiusInput) {
-      options.radius = radiusInput.value;
+      options.radius = numberOf(radiusInput);
     }
     return options;
   }

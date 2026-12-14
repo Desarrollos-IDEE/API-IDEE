@@ -170,7 +170,7 @@ export default class ViewManagement extends IDEE.Plugin {
    * @api
    */
   getAPIRest() {
-    return `${this.name}=${this.position}*${this.collapsed}*${this.order}*${this.tooltip}*${!!this.predefinedzoom}*${this.zoomextent}*${this.viewhistory}*${this.zoompanel}`;
+    return `${this.name}=${IDEE.utils.serializeUrlParams(this.options)}`;
   }
 
   /**
@@ -192,6 +192,7 @@ export default class ViewManagement extends IDEE.Plugin {
    * @api
    */
   destroy() {
+    this.map.removeControls(this.controls);
     this.map.removeButton(this.button);
     this.map.removePanel(this.panel);
   }

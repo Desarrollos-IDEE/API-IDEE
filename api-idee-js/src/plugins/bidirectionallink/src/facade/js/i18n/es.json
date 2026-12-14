@@ -1,0 +1,54 @@
+{
+  "tooltip": "Normativa vinculada",
+  "title": "Normativa vinculada",
+  "empty": "Cargue un GeoPackage con normativa (tablas visor_*) para consultarla y navegar entre sus artículos y las geometrías del mapa.",
+  "loading": "Leyendo la normativa del paquete…",
+  "package": "Paquete",
+  "exception": {
+    "impl": "La implementación usada no puede crear controles BidirectionalLink"
+  },
+  "errors": {
+    "normative_unavailable": "El paquete no tiene normativa disponible.",
+    "normative_empty": "La tabla visor_Normative no tiene contenido.",
+    "normative_read": "No se ha podido leer la normativa",
+    "unsupported_core": "Esta versión de la API no permite leer las tablas de atributos del GeoPackage (getAttributeRows).",
+    "unexpected": "Error al preparar la normativa del paquete"
+  },
+  "warnings": {
+    "title": "Paquete incompleto",
+    "missing_table": "Falta la tabla {table}.",
+    "not_attributes": "La tabla {table} no está registrada como tabla de atributos.",
+    "missing_columns": "A la tabla {table} le faltan las columnas: {columns}.",
+    "links_disabled": "La navegación entre artículos y geometrías no está disponible.",
+    "links_read": "No se han podido leer las vinculaciones",
+    "images_read": "No se han podido leer las imágenes",
+    "invalid_rows": "Se han descartado {count} filas no válidas de {table}.",
+    "duplicates": "Se han ignorado {count} vinculaciones repetidas."
+  },
+  "result": {
+    "feature_articles": "Artículos vinculados a la selección ({count})",
+    "feature_no_articles": "La entidad seleccionada no tiene artículos vinculados.",
+    "feature_not_linkable": "La entidad seleccionada no tiene identificador de vinculación.",
+    "article_features": "{count} entidades resaltadas",
+    "article_no_features": "Este artículo no tiene geometrías vinculadas.",
+    "hidden": "{count} en capas ocultas",
+    "unresolved": "{count} vinculaciones sin entidad en el mapa",
+    "center": "Centrar en el mapa",
+    "clear": "Limpiar",
+    "show_on_map": "Ver en el mapa",
+    "linked": "Artículo con geometrías vinculadas",
+    "article_fallback": "Artículo {id}"
+  },
+  "textHelp": {
+    "help1": "Al cargar un GeoPackage con tablas de publicación de visor (visor_Layers, visor_Normative y visor_Vinculaciones), este panel muestra su normativa.",
+    "help2": "Seleccione una geometría en el mapa para ver los artículos vinculados. Se marcan en el documento y se listan arriba.",
+    "help3": "Pulse el título de un artículo, o «Ver en el mapa», para resaltar sus geometrías vinculadas. «Centrar en el mapa» encuadra las geometrías resaltadas y «Limpiar» quita la selección.",
+    "help4": "Si el paquete está incompleto, el panel indica qué tablas o columnas faltan y muestra lo que sea utilizable.",
+    "help5": "La información relevante a la extensión y su posible parametrización está documentada en",
+    "help6": "Ejemplo de uso"
+  },
+  "selector": {
+    "label": "Normativa",
+    "placeholder": "Elija una normativa…"
+  }
+}

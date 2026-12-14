@@ -27,6 +27,7 @@ import {
   EllipsoidGeodesic,
 } from 'cesium';
 import proj4 from 'proj4';
+import { getParts } from '../feature/parts';
 
 /**
   * Este método obtiene la cantidad de unidades por
@@ -165,6 +166,14 @@ export const geojsonTo4326 = (featuresAsJSON, codeProjection) => {
           newCoordinates.push(newPoly);
         }
         break;
+      case 'MultiPoint':
+      case 'MultiLineString':
+      case 'MultiPolygon': {
+        const transformAll = (values) => (typeof values[0] === 'number'
+          ? getTransformedCoordinates(codeProjection, values) : values.map(transformAll));
+        newCoordinates = transformAll(coordinates);
+        break;
+      }
       default:
     }
     const jsonFeature = createGeoJSONFeature(featureAsJSON, newCoordinates);
@@ -184,16 +193,18 @@ export const geojsonTo4326 = (featuresAsJSON, codeProjection) => {
  */
 const getBoundingExtentFromFeature = (feature) => {
   let rectangle = Rectangle.fromDegrees(180, 90, -180, -90);
-  let positions = null;
-
-  if (feature.polygon) {
-    positions = feature.polygon.hierarchy.getValue().positions;
-  } else if (feature.polyline) {
-    positions = feature.polyline.positions.getValue();
-  } else if (feature.point || feature.billboard || feature.model) {
-    // eslint-disable-next-line no-underscore-dangle
-    positions = [feature.position._value];
-  }
+  const positions = getParts(feature).flatMap((part) => {
+    let partPositions = [];
+    if (part.polygon) {
+      partPositions = part.polygon.hierarchy.getValue().positions;
+    } else if (part.polyline) {
+      partPositions = part.polyline.positions.getValue();
+    } else if (part.point || part.billboard || part.model) {
+      // eslint-disable-next-line no-underscore-dangle
+      partPositions = [part.position._value];
+    }
+    return partPositions;
+  });
 
   if (!isNullOrEmpty(positions)) {
     rectangle = Rectangle.fromCartesianArray(positions);
@@ -895,15 +906,17 @@ class Utils {
    */
   static getBoundingExtentFromFeature(feature) {
     const rectangle = Rectangle.fromDegrees(180, 90, -180, -90);
-    let positions = null;
-
-    if (feature.polygon) {
-      positions = feature.polygon.hierarchy.getValue().positions;
-    } else if (feature.polyline) {
-      positions = feature.polyline.positions.getValue();
-    } else if (feature.point) {
-      positions = [feature.position.getValue()];
-    }
+    const positions = getParts(feature).flatMap((part) => {
+      let partPositions = [];
+      if (part.polygon) {
+        partPositions = part.polygon.hierarchy.getValue().positions;
+      } else if (part.polyline) {
+        partPositions = part.polyline.positions.getValue();
+      } else if (part.point || part.billboard || part.model) {
+        partPositions = [part.position.getValue()];
+      }
+      return partPositions;
+    });
 
     if (!isNullOrEmpty(positions)) {
       for (let j = 0; j < positions.length; j += 1) {
@@ -969,7 +982,7 @@ class Utils {
    * transformadas.
    */
   static transformCoordinatesLineString(coordinates, srcProj, dstProj) {
-    return coordinates.map((coord) => proj4(srcProj, dstProj, coordinates));
+    return coordinates.map((coord) => proj4(srcProj, dstProj, coord));
   }
 
   /**
@@ -1109,10 +1122,7 @@ class Utils {
         if (typeof baseH === 'number') topHeight = Math.max(topHeight, baseH);
       }
 
-      // Offset vertical adicional
-      const verticalOffset = 300; // metros
-
-      return Cartesian3.fromRadians(lon, lat, topHeight + verticalOffset);
+      return Cartesian3.fromRadians(lon, lat, topHeight);
     }
     return center;
   }

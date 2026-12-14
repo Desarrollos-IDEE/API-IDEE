@@ -5,21 +5,6 @@ import SnapGuides from 'ol-ext/interaction/SnapGuides';
  */
 
 /**
- * Default snap options
- * @const
- * @type {Object}
- */
-const DEFAULT_SNAP_OPTIONS = {
-  active: true,
-  vertex: true,
-  edge: true,
-  intersection: false,
-  pixelTolerance: 10,
-  allLayers: false,
-  guides: false,
-};
-
-/**
  * Key that temporarily disables snapping while pressed
  * @const
  * @type {String}
@@ -93,18 +78,19 @@ export default class SnapManager {
     this.interaction_ = null;
 
     /**
-     * Function to get the layer selected for management
+     * Facade control that provides the managed layer (getLayer) and the other
+     * vector layers to snap to (getSnapLayers)
      * @private
-     * @type {Function}
+     * @type {Object}
      */
-    this.getLayer_ = null;
+    this.layers_ = null;
 
     /**
      * Current snap options
      * @private
      * @type {Object}
      */
-    this.options_ = { ...DEFAULT_SNAP_OPTIONS };
+    this.options_ = {};
 
     this.keydownListener_ = this.onKeyChange_.bind(this, false);
     this.keyupListener_ = this.onKeyChange_.bind(this, true);
@@ -115,15 +101,15 @@ export default class SnapManager {
    * @public
    * @function
    * @param {ol.interaction.Interaction} interaction draw or modify interaction
-   * @param {Function} getLayer returns the layer selected for management
-   * @param {Object} options snap options
+   * @param {Object} layers facade control with getLayer() and getSnapLayers()
+   * @param {Object} options complete snap options
    * @api
    */
-  enable(interaction, getLayer, options) {
+  enable(interaction, layers, options) {
     this.disable();
     this.interaction_ = interaction;
-    this.getLayer_ = getLayer;
-    this.options_ = { ...DEFAULT_SNAP_OPTIONS, ...options };
+    this.layers_ = layers;
+    this.options_ = { ...options };
     if (!this.options_.active || !interaction) {
       return;
     }
@@ -171,9 +157,9 @@ export default class SnapManager {
    */
   update(options) {
     if (this.interaction_ && this.interaction_.getMap()) {
-      this.enable(this.interaction_, this.getLayer_, options);
+      this.enable(this.interaction_, this.layers_, options);
     } else {
-      this.options_ = { ...DEFAULT_SNAP_OPTIONS, ...options };
+      this.options_ = { ...options };
     }
   }
 
@@ -217,11 +203,7 @@ export default class SnapManager {
     if (!this.options_.allLayers) {
       return [];
     }
-    const selectedLayer = this.getLayer_ ? this.getLayer_() : null;
-    return this.facadeMap_.getLayers()
-      .concat(this.facadeMap_.getImpl().getAllLayerInGroup())
-      .filter((l) => (l instanceof IDEE.layer.Vector || l instanceof IDEE.layer.GenericVector)
-        && l !== selectedLayer && l.name !== 'selectLayer' && l.getImpl().getLayer());
+    return this.layers_.getSnapLayers().filter((l) => l.getImpl().getLayer());
   }
 
   /**
@@ -233,7 +215,7 @@ export default class SnapManager {
   getSources_() {
     const getSource = (layer) => (layer && layer.getImpl().getLayer()
       ? layer.getImpl().getLayer().getSource() : null);
-    const selectedLayer = this.getLayer_ ? this.getLayer_() : null;
+    const selectedLayer = this.layers_ ? this.layers_.getLayer() : null;
     const sources = [getSource(selectedLayer)]
       .concat(this.getOtherVectorLayers_().filter((l) => l.isVisible()).map(getSource));
     return sources.filter((source, i) => source && typeof source.getFeatures === 'function'

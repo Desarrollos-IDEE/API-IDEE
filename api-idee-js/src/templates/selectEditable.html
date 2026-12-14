@@ -1,0 +1,24 @@
+<div class="m-select-editable" id="{{id}}">
+  <input
+    type="text"
+    id="{{id}}-input"
+    class="m-select-editable-input"
+    value="{{value}}"
+    role="combobox"
+    aria-autocomplete="none"
+    aria-haspopup="listbox"
+    aria-expanded="false"
+    aria-controls="{{id}}-list"
+    aria-label="{{label}}"
+    title="{{label}}"
+    tabindex="{{order}}"
+    autocomplete="off"
+    readonly="readonly"
+  />
+  <ul id="{{id}}-list" class="m-select-editable-list" role="listbox" aria-label="{{label}}" title="{{label}}">
+    <li id="{{id}}-add" class="m-select-editable-option m-select-editable-add" role="option" aria-selected="false" data-add="true">{{addLabel}}</li>
+    {{#each items}}
+      <li id="{{this.id}}" class="m-select-editable-option" role="option" aria-selected="{{#if this.selected}}true{{else}}false{{/if}}" data-value="{{this.value}}">{{this.label}}</li>
+    {{/each}}
+  </ul>
+</div>

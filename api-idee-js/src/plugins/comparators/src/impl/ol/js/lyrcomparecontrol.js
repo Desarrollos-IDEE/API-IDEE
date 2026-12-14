@@ -131,6 +131,19 @@ export default class Lyrcomparecontrol extends IDEE.impl.Control {
     this.olMap.removeInteraction(this.transparentInteraction_);
   }
 
+  /**
+   * Retira el efecto de cortina.
+   *
+   * @public
+   * @function
+   * @api stable
+   */
+  destroy() {
+    if (this.olMap && this.transparentInteraction_ !== undefined) {
+      this.removeEffectsCurtain();
+    }
+  }
+
   removeInteraction() {
     this.olMap.getInteractions().forEach((interaction) => {
       if (interaction instanceof ol.interaction.PinchRotate

@@ -2,57 +2,44 @@
  * @module IDEE/control/SelectionZoomControl
  */
 
-// import template from 'templates/selectionzoom';
 import SelectionZoomImpl from 'impl/selectionzoomcontrol';
 import template from '../../templates/selectionzoom';
 import { getValue } from './i18n/language';
-
-// /**
-//  * This parameter indicates the maximum base layers of plugin
-//  *
-//  * @type {number}
-//  * @const
-//  * @private
-//  */
-// const MAXIMUM_LAYERS = 5;
+import { normalizeOptions, SOURCE_SRS } from './utils/options';
+import { reportProblems } from './utils/problems';
 
 /**
- * This parameter indicates the maximum base layers of plugin
- *
- * @type {array}
- * @private
+ * Clase CSS de la vista activa.
+ * @const
+ * @type {String}
  */
-let bboxbase = null;
-
-/**
- * This parameter indicates the maximum base layers of plugin
- *
- * @type {number}
- * @private
- */
-let zoombase = null;
+const ACTIVE_CLASS = 'activeSelectionZoomDiv';
 
 /**
  * @classdesc
- * Background layers selector api-idee control.
- * This control puts a set of layers in the background of the map.
+ * Fachada del control SelectionZoom. Normaliza y valida las vistas predefinidas, notifica
+ * sus problemas, pinta el panel, gestiona la selección y guarda la vista del mapa previa
+ * para restaurarla. Las operaciones de
+ * cámara las resuelve la implementación (alias "impl"), que cumple este contrato:
+ * - fitExtent(bbox, srs): encuadra [minX, minY, maxX, maxY] en el SRS indicado.
+ * - centerOn(center, zoom, srs): centra en [x, y] o [x, y, z] con el zoom indicado.
+ * - captureView(): devuelve el estado actual de la vista.
+ * - restoreView(view): restaura un estado devuelto por captureView.
+ * - destroy(): libera los recursos.
+ *
+ * "bbox" y "center" de las vistas están en EPSG:3857.
+ *
+ * @api
  */
 export default class SelectionZoomControl extends IDEE.Control {
   /**
    * @constructor
    * @extends {IDEE.Control}
+   * @param {Array<Object>|String} views Vistas predefinidas del plugin (objetos o su JSON).
+   * @param {Number} order Orden de tabulación.
    * @api stable
    */
-  constructor(
-    map,
-    ids,
-    titles,
-    previews,
-    bboxs,
-    zooms,
-    centers,
-    order,
-  ) {
+  constructor(views, order) {
     if (IDEE.utils.isUndefined(SelectionZoomImpl) || (IDEE.utils.isObject(SelectionZoomImpl)
       && IDEE.utils.isNullOrEmpty(Object.keys(SelectionZoomImpl)))) {
       IDEE.exception(getValue('exception.impl'));
@@ -60,37 +47,45 @@ export default class SelectionZoomControl extends IDEE.Control {
     const impl = new SelectionZoomImpl();
     super('SelectionZoom', impl);
 
-    this.layers = [];
+    impl.facadeControl = this;
 
-    const idsArray = ids.split(',');
-    const titlesArray = titles.split(',');
-    const previewsArray = previews.split(',');
-    const bboxArray = [];
-    bboxs.forEach((item, index) => {
-      bboxArray[index] = item.split(/[ ,]+/);
-    });
-    const zoomsArray = zooms.split(',');
-    const centersArray = [];
-    centers.forEach((item, index) => {
-      centersArray[index] = item.split(/[ ,]+/);
-    });
+    const { options, errors, warnings } = normalizeOptions(views);
+    reportProblems(errors, warnings);
 
-    idsArray.forEach((baseLayer, idx) => {
-      const apiIdeeLyrsObject = {
-        id: idsArray[idx],
-        title: titlesArray[idx],
-        preview: previewsArray[idx],
-        bbox: bboxArray[idx],
-        zoom: zoomsArray[idx],
-        center: centersArray[idx],
-      };
+    /**
+     * Vistas válidas normalizadas.
+     * @public
+     * @type {Array<Object>}
+     */
+    this.views = options;
 
-      this.layers.push(apiIdeeLyrsObject);
-    });
+    /**
+     * Posición de la vista activa en el panel (-1: ninguna).
+     * @public
+     * @type {Number}
+     */
+    this.activeView = -1;
 
-    this.flattedLayers = this.layers.reduce((current, next) => current.concat(next.layers), []);
-    this.activeLayer = -1;
+    /**
+     * Orden de tabulación.
+     * @public
+     * @type {Number}
+     */
     this.order = order;
+
+    /**
+     * Tarjetas del panel de cada vista, en el mismo orden que "views".
+     * @private
+     * @type {Array<HTMLElement>}
+     */
+    this.elements_ = [];
+
+    /**
+     * Vista del mapa anterior a la selección, que se restaura al desactivar la vista activa.
+     * @private
+     * @type {Object|null}
+     */
+    this.initialView_ = null;
   }
 
   /**
@@ -102,18 +97,17 @@ export default class SelectionZoomControl extends IDEE.Control {
    * @api stable
    */
   createView(map) {
-    this.map = map;
     return new Promise((success, fail) => {
       const html = IDEE.template.compileSync(template, {
         vars: {
-          layers: this.layers,
+          views: this.views,
           translations: {
             headertitle: getValue('tooltip'),
+            plugin: getValue('plugin'),
           },
         },
       });
 
-      this.html = html;
       this.accessibilityTab(html);
       this.listen(html);
       success(html);
@@ -121,128 +115,59 @@ export default class SelectionZoomControl extends IDEE.Control {
   }
 
   /**
-   * This function adds layer bound to the button clicked
-   * @public
-   * @param {DOMEvent} e - click html event
-   * @param {object} layersInfo - Layers options
-   * @api
-   */
-  showBaseLayer(e, layersInfo, i) {
-    const callback = this.handlerClickDesktop.bind(this);
-    // if (window.innerWidth <= IDEE.config.MOBILE_WIDTH) {
-    //   callback = this.handlerClickMobile.bind(this);
-    // }
-    callback(e, layersInfo, i);
-  }
-
-  /**
-   * This function manages the click event when the app is in desktop resolution
+   * Este método activa o desactiva una vista. Al activarla sin ninguna vista activa
+   * guarda la vista actual del mapa; al desactivar la vista activa la restaura.
    *
    * @function
    * @public
    * @api
-   * @param {Event} e
-   * @param {} layersInfo
-   * @param {} i
+   * @param {Number} index Posición de la vista en el panel.
    */
-  handlerClickDesktop(e, layersInfo, i) {
-    const isActivated = e.currentTarget.parentElement
-      .querySelector(`#m-selectionzoom-lyr-${layersInfo.id}`)
-      .classList.contains('activeSelectionZoomDiv');
+  toggleView(index) {
+    const element = this.elements_[index];
+    const view = this.views[index];
+    const isActivated = element.classList.contains(ACTIVE_CLASS);
+    const impl = this.getImpl();
 
-    e.currentTarget.parentElement.querySelectorAll('div[id^="m-selectionzoom-lyr-"]').forEach((imgContainer) => {
-      if (imgContainer.classList.contains('activeSelectionZoomDiv')) {
-        imgContainer.classList.remove('activeSelectionZoomDiv');
-      }
-    });
+    this.elements_.forEach((item) => item.classList.remove(ACTIVE_CLASS));
 
-    const currentBbox = this.map.getBbox();
-
-    if (bboxbase === null) {
-      bboxbase = [currentBbox.x.min, currentBbox.x.max, currentBbox.y.min, currentBbox.y.max];
-      zoombase = this.map.getZoom();
-    }
-
-    const nuevoBbox = {};
-    nuevoBbox.x = {};
-    nuevoBbox.y = {};
-
-    if (!isActivated) {
-      this.activeLayer = i;
-      if (currentBbox) {
-        e.currentTarget.parentElement
-          .querySelector(`#m-selectionzoom-lyr-${layersInfo.id}`).classList.add('activeSelectionZoomDiv');
-      }
-
-      if (!IDEE.utils.isNullOrEmpty(layersInfo.bbox)) {
-        let BboxTransformXminYmax = [layersInfo.bbox[0], layersInfo.bbox[3]];
-        let BboxTransformXmaxYmin = [layersInfo.bbox[2], layersInfo.bbox[1]];
-        BboxTransformXmaxYmin = this.getImpl().transform(
-          BboxTransformXmaxYmin,
-          'EPSG:3857',
-          this.map.getProjection().code,
-        );
-        BboxTransformXminYmax = this.getImpl().transform(
-          BboxTransformXminYmax,
-          'EPSG:3857',
-          this.map.getProjection().code,
-        );
-
-        nuevoBbox.x.min = BboxTransformXminYmax[0];
-        nuevoBbox.x.max = BboxTransformXmaxYmin[0];
-
-        nuevoBbox.y.min = BboxTransformXmaxYmin[1];
-        nuevoBbox.y.max = BboxTransformXminYmax[1];
-
-        this.map.setBbox(nuevoBbox);
-      } else if (!IDEE.utils.isNullOrEmpty(layersInfo.zoom)
-        && !IDEE.utils.isNullOrEmpty(layersInfo.center)) {
-        this.map.setZoom(layersInfo.zoom);
-        this.map.setCenter(layersInfo.center);
-      } else {
-        IDEE.dialog.error(getValue('exception.formatMRE'));
+    if (isActivated) {
+      if (this.initialView_ !== null) {
+        impl.restoreView(this.initialView_);
+        this.initialView_ = null;
       }
     } else {
-      nuevoBbox.x.min = bboxbase[0];
-      nuevoBbox.x.max = bboxbase[1];
-
-      nuevoBbox.y.min = bboxbase[2];
-      nuevoBbox.y.max = bboxbase[3];
-
-      this.map.setBbox(nuevoBbox);
-      this.map.setZoom(zoombase);
+      if (this.initialView_ === null) {
+        this.initialView_ = impl.captureView();
+      }
+      this.activeView = index;
+      element.classList.add(ACTIVE_CLASS);
+      if (view.bbox) {
+        impl.fitExtent(view.bbox, SOURCE_SRS);
+      } else {
+        impl.centerOn(view.center, view.zoom, SOURCE_SRS);
+      }
     }
 
-    this.fire('selectionzoom:activeChanges', [{ activeLayerId: this.activeLayer }]);
-    if (this.activationButton) this.activationButton.element.click();
+    this.fire('selectionzoom:activeChanges', [{ activeLayerId: this.activeView }]);
   }
 
   /**
-   * This function removes this.layers from Map.
+   * Este método guarda las tarjetas del panel y les añade los eventos de clic e Intro.
+   *
    * @function
    * @public
    * @api
-   */
-  removeLayers() {
-    this.map.removeLayers(this.flattedLayers);
-    this.map.removeLayers(this.map.getBaseLayers());
-  }
-
-  /**
-   * This function add the events listener to each button of the html
-   * @param {HTMLElement} html
-   * @function
-   * @public
-   * @api
+   * @param {HTMLElement} html Panel del control.
    */
   listen(html) {
-    html.querySelectorAll('div[id^="m-selectionzoom-lyr-"]')
-      .forEach((b, i) => b.addEventListener('click', (e) => this.showBaseLayer(e, this.layers[i], i)));
-
-    html.querySelectorAll('div[id^="m-selectionzoom-lyr-"]')
-      .forEach((b, i) => b.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') this.showBaseLayer(e, this.layers[i], i);
-      }));
+    this.elements_ = Array.from(html.querySelectorAll('div[id^="m-selectionzoom-lyr-"]'));
+    this.elements_.forEach((element, index) => {
+      element.addEventListener('click', () => this.toggleView(index));
+      element.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') this.toggleView(index);
+      });
+    });
   }
 
   /**

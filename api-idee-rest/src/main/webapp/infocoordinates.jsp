@@ -113,15 +113,24 @@
         const urlParams = new URLSearchParams(window.location.search);
         IDEE.language.setLang(urlParams.get('language') || 'es');
 
-        const map = IDEE.map({
+        let map = IDEE.map({
             container: 'mapjs',
             zoom: 5.5,
             maxZoom: 20,
             minZoom: 4,
             center: [-467062.8225, 4683459.6216],
+            controls: ['implementationswitcher'],
         });
+        window.map = map;
 
         let mp = null;
+
+        window.addEventListener('idee:implementationchange', ({ detail }) => {
+            map = detail.map;
+            window.map = map;
+            mp = map.getPlugins().find((plugin) => plugin.name === 'infocoordinates') || null;
+            window.mp = mp;
+        });
 
         const selectPosicion = document.getElementById('selectPosicion');
         const selectCollapsed = document.getElementById('selectCollapsed');
@@ -147,7 +156,8 @@
         ].forEach((ctrl) => ctrl.addEventListener('change', cambiarTest));
 
         botonEliminar.addEventListener('click', function () {
-            map.removePlugins(mp);
+            if (mp !== null) map.removePlugins(mp);
+            mp = null;
         });
 
         function cambiarTest() {
@@ -168,6 +178,7 @@
 
         function crearPlugin(propiedades) {
             mp = new IDEE.plugin.Infocoordinates(propiedades);
+            window.mp = mp;
             map.addPlugin(mp);
         }
 

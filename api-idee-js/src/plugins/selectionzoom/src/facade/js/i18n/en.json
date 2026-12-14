@@ -3,12 +3,28 @@
     "impl": "The implementation used cannot create SelectionZoom controls.",
     "formatMRE": "No value specified for the bbox or zoom and center parameters.",
     "parameterizationDeprecated": "Warning IDEE.plugin.selectionzoom: The parameter definition set in the plugin has been deprecated. Review the new definition: https://github.com/Desarrollos-IDEE/API-IDEE/tree/master/api-idee-js/src/plugins/selectionzoom",
-    "formatBBoxAndZoom": "No value specified for the bbox or zoom parameters."
+    "formatBBoxAndZoom": "No value specified for the bbox or zoom parameters.",
+    "invalid_options_title": "Invalid SelectionZoom options",
+    "option": "Option",
+    "invalid_options": "The options must be a list of objects.",
+    "invalid_option": "The option must be an object.",
+    "mixed_modes": "bbox cannot be combined with center or zoom.",
+    "center_without_zoom": "center requires zoom.",
+    "zoom_without_center": "zoom requires center.",
+    "invalid_center": "center must contain two or three valid numeric coordinates.",
+    "invalid_bbox": "bbox must contain four valid numeric coordinates [minX, minY, maxX, maxY], with the minimums lower than the maximums.",
+    "invalid_zoom": "zoom must be a number greater than or equal to 0.",
+    "no_spatial": "The spatial configuration is missing or invalid: set bbox, or center and zoom.",
+    "invalid_id": "id must be a text or a number.",
+    "duplicated_id": "Duplicated id; the first option with that id is used.",
+    "invalid_title": "title is not a text and is ignored; the id is shown.",
+    "invalid_preview": "preview is not a text and is ignored; the option is shown without a preview."
   },
   "textHelp": {
     "help1": "Allows you to quickly move the map to the predefined views: Peninsula, Canary Islands, Balearic Islands, Ceuta or Melilla.",
     "help2": "The information relevant to the extension and its possible parameterization is documented in",
     "help3": "The example of use of its parameters can be checked in"
   },
-  "tooltip": "Default views"
+  "tooltip": "Default views",
+  "plugin": "SelectionZoom plugin"
 }

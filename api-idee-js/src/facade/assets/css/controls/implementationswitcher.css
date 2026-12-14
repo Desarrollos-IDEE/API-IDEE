@@ -35,7 +35,7 @@
 }
 
 .m-implementationswitcher {
-    background-color: var(--idee-color-black) !important;
+    background-color: transparent;
     box-shadow: none;
 }
 

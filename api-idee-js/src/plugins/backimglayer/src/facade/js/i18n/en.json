@@ -1,4 +1,7 @@
 {
+  "exception": {
+    "impl": "The implementation used cannot create BackImgLayerControl."
+  },
   "textHelp": {
     "help1": "Maps and cartography from the National Geographic Institute and the National Cartographic System used as background layers.",
     "help2": "Shows a series of preconfigured layers. These are WMTS services that have great visualization performance and are available as a base layer for the entire national territory.",
@@ -14,5 +17,6 @@
     "help12": "Service Directory."
   },
   "tooltip": "Background layers",
-  "none": "None"
+  "none": "None",
+  "unsupported": "Not available in the current map implementation"
 }

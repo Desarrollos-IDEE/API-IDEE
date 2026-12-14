@@ -43,7 +43,7 @@ class WMCSelector extends ControlBase {
    * const control = new IDEE.control.WMCSelector({
    *   position: 'down',
    *   tooltip: 'Selector WMC',
-   *   order: 2,
+   *   order: 0,
    * });
    * @api
    */
@@ -62,9 +62,10 @@ class WMCSelector extends ControlBase {
     const impl = new WMCSelectorImpl(vendorOptions);
 
     // calls the super constructor
-    super(WMCSelector.NAME, impl, options);
-
-    this.position = options.position ?? Position.DOWN;
+    super(WMCSelector.NAME, impl, {
+      ...options,
+      position: options.position ?? Position.DOWN,
+    });
   }
 
   /**

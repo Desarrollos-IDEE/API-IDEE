@@ -115,7 +115,7 @@ export default class Editioncontrol extends IDEE.impl.Control {
     });
     this.edit.on('modifyend', (e) => this.notifyModify_(e.features));
     this.facadeMap_.getMapImpl().addInteraction(this.edit);
-    this.snapManager_.enable(this.edit, () => this.facadeControl.getLayer(), snapOptions);
+    this.snapManager_.enable(this.edit, this.facadeControl, snapOptions);
   }
 
   /**
@@ -163,7 +163,7 @@ export default class Editioncontrol extends IDEE.impl.Control {
     });
     this.drawHole.on('modifyend', (e) => this.notifyModify_(e.features));
     olMap.addInteraction(this.drawHole);
-    this.snapManager_.enable(this.drawHole, () => this.facadeControl.getLayer(), snapOptions);
+    this.snapManager_.enable(this.drawHole, this.facadeControl, snapOptions);
   }
 
   /**

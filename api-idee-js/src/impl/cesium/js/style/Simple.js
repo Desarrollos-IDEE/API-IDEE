@@ -3,14 +3,55 @@
  */
 import { isNullOrEmpty, isFunction, extendsObj } from 'IDEE/util/Utils';
 import {
-  Entity, HeadingPitchRoll, ModelGraphics, Transforms,
+  Entity, HeadingPitchRoll, JulianDate, ModelGraphics, PointGraphics, PolylineGraphics, Transforms,
 } from 'cesium';
 import * as EventType from 'IDEE/event/eventtype';
+import { mergeElevation } from 'IDEE/scene/options';
 import ImplUtils from '../util/Utils';
 import Style from './Style';
 import Feature from '../feature/Feature';
+import { groundLabelReference, placeEntity } from '../scene/elevation';
+import { getParts } from '../feature/parts';
 
 const templateRegexp = /^\{\{([^}]+)\}\}$/;
+
+const groundOutlines = new WeakSet();
+
+const valueOf = (property) => (property && typeof property.getValue === 'function'
+  ? property.getValue(JulianDate.now()) : property);
+
+const hasFunctionValues = (value) => {
+  if (isFunction(value)) return true;
+  if (value === null || typeof value !== 'object') return false;
+  return Object.keys(value).some((key) => hasFunctionValues(value[key]));
+};
+
+const syncGroundOutline = (entity) => {
+  const { polygon } = entity;
+  const color = valueOf(polygon.outlineColor);
+  const onGround = isNullOrEmpty(valueOf(polygon.height))
+    && isNullOrEmpty(valueOf(polygon.extrudedHeight)) && !valueOf(polygon.perPositionHeight);
+  const hierarchy = valueOf(polygon.hierarchy);
+  const positions = Array.isArray(hierarchy) ? hierarchy : hierarchy?.positions;
+  const outlined = valueOf(polygon.outline) === true || groundOutlines.has(entity);
+  if (onGround && outlined && color && color.alpha > 0
+    && Array.isArray(positions) && positions.length > 1) {
+    // eslint-disable-next-line no-param-reassign
+    entity.polyline = new PolylineGraphics({
+      positions: positions.concat([positions[0]]),
+      clampToGround: true,
+      width: valueOf(polygon.outlineWidth) || 1,
+      material: color,
+    });
+    polygon.outline = false;
+    groundOutlines.add(entity);
+  } else if (groundOutlines.has(entity)) {
+    // eslint-disable-next-line no-param-reassign
+    entity.polyline = undefined;
+    groundOutlines.delete(entity);
+    polygon.outline = !!(color && color.alpha > 0);
+  }
+};
 
 /**
  * @classdesc
@@ -55,12 +96,53 @@ class Simple extends Style {
     if (!isNullOrEmpty(layer)) {
       if (layer.type === 'KML' || layer.type === 'KMZ') {
         if (!isNullOrEmpty(layer.options) && layer.options.extractStyles === false) {
-          layer.getFeatures().forEach(this.applyToFeature, this);
+          this.featuresToStyle_(layer).forEach(this.applyToFeature, this);
+          this.watchView_(layer);
         }
       } else {
-        layer.getFeatures().forEach(this.applyToFeature, this);
+        this.featuresToStyle_(layer).forEach(this.applyToFeature, this);
+        this.watchView_(layer);
       }
     }
+  }
+
+  /**
+   * Devuelve los objetos geográficos de la capa que toman su estilo: los que no tienen un
+   * estilo propio distinto.
+   * - ⚠️ Advertencia: Este método no debe ser llamado por el usuario.
+   *
+   * @function
+   * @private
+   * @param {IDEE.layer.Vector} layer Capa.
+   * @returns {Array<IDEE.Feature>} Objetos geográficos.
+   */
+  featuresToStyle_(layer) {
+    return layer.getFeatures().filter((feature) => {
+      const style = feature.getStyle();
+      return isNullOrEmpty(style) || style.getImpl() === this;
+    });
+  }
+
+  /**
+   * Vuelve a aplicar el estilo al mover la cámara si tiene valores calculados con funciones.
+   * - ⚠️ Advertencia: Este método no debe ser llamado por el usuario.
+   *
+   * @function
+   * @param {IDEE.layer.Vector} layer Capa.
+   */
+  watchView_(layer) {
+    if (this.removeViewListener_ || !hasFunctionValues(this.options_)) return;
+    const viewer = layer.getImpl?.()?.getMap?.()?.getMapImpl?.();
+    if (!viewer?.camera?.moveEnd) return;
+    const remove = viewer.camera.moveEnd.addEventListener(() => {
+      if (layer.getStyle?.()?.getImpl?.() !== this || isNullOrEmpty(layer.getImpl().getMap())) {
+        remove();
+        this.removeViewListener_ = null;
+        return;
+      }
+      this.applyToLayer(layer);
+    });
+    this.removeViewListener_ = remove;
   }
 
   /**
@@ -74,57 +156,147 @@ class Simple extends Style {
   applyToFeature(feature) {
     // eslint-disable-next-line no-underscore-dangle
     feature.getImpl().isLoadCesiumFeature_.then(() => {
-      const cesiumFeature = feature.getImpl().getFeature();
       if (!isNullOrEmpty(this.olStyleFn_)) {
-        const styles = this.olStyleFn_(cesiumFeature);
-        styles.forEach((style) => {
-          const {
-            type,
-            label,
-            icon,
-            ...props
-          } = style;
-          let cesiumType;
-
-          if (type === 'line') cesiumType = 'polyline';
-          else cesiumType = type;
-
-          if (!isNullOrEmpty(cesiumFeature[cesiumType])) {
-            if (!isNullOrEmpty(label)) {
-              cesiumFeature.label = label;
-              if (type !== 'point') {
-                cesiumFeature.position = ImplUtils.getCenter(
-                  cesiumFeature[cesiumType],
-                  style.extrudedHeight,
-                );
-              }
-            } else {
-              cesiumFeature.label = undefined;
-            }
-            if (!isNullOrEmpty(icon)) {
-              if (icon instanceof ModelGraphics) {
-                cesiumFeature.model = icon;
-                cesiumFeature.orientation = Transforms.headingPitchRollQuaternion(
-                  cesiumFeature.position.getValue(),
-                  new HeadingPitchRoll(icon.rotation, 0, 0),
-                );
-              } else {
-                cesiumFeature.model = undefined;
-                cesiumFeature.billboard = icon;
-                cesiumFeature.billboard.disableDepthTestDistance = Number.POSITIVE_INFINITY;
-              }
-            // eslint-disable-next-line no-underscore-dangle
-            } else if (!feature.getImpl().hasPropertyIcon_) {
-              cesiumFeature.billboard = undefined;
-              cesiumFeature.model = undefined;
-            }
-            cesiumFeature[cesiumType] = Object.assign(cesiumFeature[cesiumType], props);
-            // eslint-disable-next-line no-underscore-dangle, no-param-reassign
-            feature.getImpl().hasPropertyIcon_ = false;
-            feature.fire(EventType.COMPLETED_CHANGE_STYLE_FEATURE);
-          }
+        getParts(feature.getImpl().getFeature()).forEach((cesiumFeature, index) => {
+          this.applyToEntity_(feature, cesiumFeature, index === 0);
         });
       }
+    });
+  }
+
+  /**
+   * Este método aplica los estilos a una entidad del objeto geográfico. En los objetos
+   * multiparte la etiqueta solo se pone en la entidad principal y el evento de estilo
+   * aplicado se lanza una vez.
+   *
+   * @private
+   * @param {IDEE.Feature} feature Objeto geográfico.
+   * @param {Entity} entity Entidad de Cesium (la principal o una parte).
+   * @param {Boolean} isMain Indica si es la entidad principal.
+   * @function
+   */
+  applyToEntity_(feature, entity, isMain) {
+    const cesiumFeature = entity;
+    const styles = this.olStyleFn_(cesiumFeature);
+    styles.forEach((style) => {
+      const {
+        type,
+        label,
+        icon,
+        ...props
+      } = style;
+      let cesiumType;
+
+      if (type === 'line') cesiumType = 'polyline';
+      else cesiumType = type;
+
+      // eslint-disable-next-line no-underscore-dangle
+      const keepsIcon = feature.getImpl().hasPropertyIcon_;
+      if (type === 'point' && isNullOrEmpty(icon) && isNullOrEmpty(cesiumFeature.point)
+        && (cesiumFeature.billboard || cesiumFeature.model) && !keepsIcon) {
+        cesiumFeature.billboard = undefined;
+        cesiumFeature.model = undefined;
+        cesiumFeature.point = new PointGraphics();
+      }
+
+      const isBillboardIcon = type === 'point' && !isNullOrEmpty(icon)
+        && !(icon instanceof ModelGraphics);
+      const hasGraphics = !isNullOrEmpty(cesiumFeature[cesiumType])
+        || (isBillboardIcon && !isNullOrEmpty(cesiumFeature.billboard));
+
+      if (hasGraphics) {
+        if (!isNullOrEmpty(label) && isMain) {
+          cesiumFeature.label = label;
+          if (type !== 'point') {
+            cesiumFeature.position = ImplUtils.getCenter(
+              cesiumFeature[cesiumType],
+              style.extrudedHeight,
+            );
+          }
+        } else {
+          cesiumFeature.label = undefined;
+        }
+        if (!isNullOrEmpty(icon)) {
+          if (icon instanceof ModelGraphics) {
+            cesiumFeature.model = icon;
+            cesiumFeature.orientation = Transforms.headingPitchRollQuaternion(
+              cesiumFeature.position.getValue(),
+              new HeadingPitchRoll(icon.rotation, 0, 0),
+            );
+          } else {
+            this.replacePointByIcon_(cesiumFeature, icon, props.heightReference);
+          }
+        // eslint-disable-next-line no-underscore-dangle
+        } else if (!feature.getImpl().hasPropertyIcon_) {
+          cesiumFeature.billboard = undefined;
+          cesiumFeature.model = undefined;
+        }
+        if (!isNullOrEmpty(cesiumFeature[cesiumType])) {
+          cesiumFeature[cesiumType] = Object.assign(cesiumFeature[cesiumType], props);
+        }
+        if (cesiumType === 'polygon') syncGroundOutline(cesiumFeature);
+        this.placeFeature_(feature, cesiumFeature, type);
+        if (isMain) {
+          // eslint-disable-next-line no-underscore-dangle, no-param-reassign
+          feature.getImpl().hasPropertyIcon_ = false;
+          feature.fire(EventType.COMPLETED_CHANGE_STYLE_FEATURE);
+        }
+      }
+    });
+  }
+
+  /**
+   * Sustituye el punto de una entidad por el icono del estilo. Una entidad no puede tener
+   * los dos: si el punto está pegado al terreno, Cesium lo dibuja con el mismo billboard que
+   * el icono y el PointVisualizer, que se ejecuta después, le pone su propia imagen,
+   * así que el icono no se ve.
+   * - ⚠️ Advertencia: Este método no debe ser llamado por el usuario.
+   *
+   * @function
+   * @private
+   * @param {Entity} entity Entidad de Cesium.
+   * @param {BillboardGraphics} icon Icono del estilo.
+   * @param {Number} [styleHeightReference] Referencia de altura del estilo.
+   */
+  replacePointByIcon_(entity, icon, styleHeightReference) {
+    const target = entity;
+    const graphics = icon;
+    const reference = styleHeightReference
+      ?? valueOf(target.point?.heightReference)
+      ?? valueOf(target.billboard?.heightReference);
+    if (graphics.heightReference === undefined && reference !== undefined) {
+      graphics.heightReference = reference;
+    }
+    if (graphics.disableDepthTestDistance === undefined) {
+      graphics.disableDepthTestDistance = Number.POSITIVE_INFINITY;
+    }
+    target.model = undefined;
+    target.point = undefined;
+    target.billboard = graphics;
+  }
+
+  /**
+   * Coloca en altura un objeto geográfico con la elevación de su capa combinada con la
+   * del estilo (prevalece la del estilo) y pega al terreno las etiquetas de las líneas y
+   * los polígonos que están sobre él.
+   * - ⚠️ Advertencia: Este método no debe ser llamado por el usuario.
+   *
+   * @function
+   * @private
+   * @param {IDEE.Feature} feature Objeto geográfico.
+   * @param {Entity} entity Entidad de Cesium.
+   * @param {String} type Tipo de geometría del estilo ("point", "line" o "polygon").
+   */
+  placeFeature_(feature, entity, type) {
+    const layer = this.layer_ || feature.getImpl().referenceFacadeLayer;
+    const styleElevation = this.options_?.[type]?.elevation ?? this.options_?.elevation;
+    const elevation = mergeElevation(layer?.getImpl?.()?.elevation, styleElevation);
+    if (entity.label && type !== 'point' && valueOf(entity.label.heightReference) === undefined) {
+      // eslint-disable-next-line no-param-reassign
+      entity.label.heightReference = groundLabelReference(entity);
+    }
+    placeEntity(entity, elevation).then(() => {
+      if (type === 'polygon') syncGroundOutline(entity);
     });
   }
 

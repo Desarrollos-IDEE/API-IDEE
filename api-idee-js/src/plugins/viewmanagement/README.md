@@ -52,7 +52,13 @@ El constructor se inicializa con un JSON con los siguientes atributos:
 - **order**: Determina la prioridad visual dentro del contenedor. Un valor más alto desplaza el botón hacia el final del flujo.
 - **tooltip**: Texto que se muestra al dejar el ratón encima del plugin. Por defecto: Gestión de la vista.
 - **isDraggable**: Permite mover el plugin por el mapa. Por defecto: false.
-- **predefinedZoom**: Indica si el control PredefinedZoom se añade al plugin (true/false). Por defecto: true (zoom a España). Para añadir los zooms deseados en los que se podrá centrar el mapa se seguirá el siguiente formato:
+- **predefinedZoom**: Indica si el control PredefinedZoom se añade al plugin. Por defecto: true (zoom a España).
+  - `true` o sin indicar: vista por defecto. `false`: el control no se añade.
+  - Lista de vistas: con una sola vista, el botón hace zoom a ella; con varias, muestra un botón por vista. Cada vista es un objeto con:
+    - **name** (opcional): nombre que se muestra, tal cual se indica (no se traduce). Si falta, se muestra «Vista n», con n la posición de la vista en la lista.
+    - Una de estas dos modalidades espaciales, que no pueden mezclarse:
+      - **bbox**: extensión `[minX, minY, maxX, maxY]`, con los mínimos menores que los máximos.
+      - **center** + **zoom**: punto central `[x, y]` o `[x, y, z]` y nivel de zoom (número mayor o igual que 0). Las dos propiedades son obligatorias en esta modalidad.
   ```javascript
   predefinedZoom: [{
     name: 'Zoom1',
@@ -68,6 +74,28 @@ El constructor se inicializa con un JSON con los siguientes atributos:
 - **zoomExtent**: Indica si el control ZoomExtent se añade al plugin (true/false). Por defecto: true.
 - **viewhistory**: Indica si el control ViewHistory se añade al plugin (true/false). Por defecto: true.
 - **zoompanel**: Indica si el control ZoomPanel se añade al plugin (true/false). Por defecto: true.
+
+## Vistas predefinidas: sistema de referencia y validación
+
+- **bbox** y **center** se indican siempre en **EPSG:3857**, sea cual sea la proyección del mapa. En OpenLayers se transforman a la proyección del mapa y en Cesium a EPSG:4979 (longitud y latitud). Hasta esta versión, en OpenLayers las vistas indicadas se aplicaban sin transformar: en mapas que no estén en EPSG:3857 hay que indicarlas ahora en EPSG:3857.
+- Las coordenadas pueden ser un array de números o una cadena con los valores separados por comas o espacios. **zoom** admite también una cadena numérica. La lista de vistas puede recibirse también como cadena JSON.
+
+| Configuración espacial | Resultado |
+|---|---|
+| `bbox` válido | Aceptada |
+| `center` + `zoom` válidos | Aceptada |
+| `center` sin `zoom` / `zoom` sin `center` | Rechazada |
+| `bbox` junto a `center` o `zoom` | Rechazada |
+| Sin modalidad espacial | Rechazada |
+
+Las vistas rechazadas no se muestran y sus errores se notifican juntos en un diálogo; si un **name** no es un texto, se avisa y se muestra «Vista n». Si no queda ninguna vista válida, el control de vistas predefinidas no se muestra y el resto de controles siguen funcionando.
+
+## Implementación Cesium (3D)
+
+- **Vistas predefinidas**: con **bbox**, la cámara se coloca en vertical y orientada al norte para ver la extensión. Con **center** + **zoom**, la Z es la altura del punto de destino en metros sobre el elipsoide (la componente vertical de EPSG:4979) y, si no se indica, se usa la altura del terreno en ese punto (0 si el mapa no tiene terreno). **zoom** fija la distancia de la cámara al punto de destino, con la misma tabla de niveles de zoom que usa el mapa en 3D; la escala es aproximada y no coincide exactamente con la del mismo zoom en OpenLayers. En OpenLayers la Z se ignora.
+- **Zoom al recuadro**: mientras está activo, arrastrar con el botón izquierdo dibuja un recuadro en lugar de girar o desplazar la cámara (la rueda sigue haciendo zoom). Al soltarlo, la cámara vuela a la extensión de sus cuatro esquinas sobre el globo. Si alguna esquina queda sobre el cielo, no se hace zoom y se avisa. Escape o cambiar de herramienta lo desactivan.
+- **Historial**: guarda la posición y la orientación (heading, pitch y roll) de la cámara al terminar cada movimiento. Si se navega a una vista nueva tras volver atrás, se descartan las vistas siguientes (también en OpenLayers).
+- **Herramientas de zoom**: cada pulsación divide o multiplica por dos la distancia de la cámara al punto del centro de la vista, conservando su orientación.
 
 # API-REST
 

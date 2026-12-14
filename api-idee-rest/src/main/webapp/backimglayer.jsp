@@ -148,16 +148,24 @@
                         <script type="text/javascript">
                             const urlParams = new URLSearchParams(window.location.search);
                             IDEE.language.setLang(urlParams.get('language') ?? 'es');
-                            const map = IDEE.map({
+                            let map = IDEE.map({
                                 container: 'mapjs',
-                                controls: ['rotate'],
+                                controls: ['rotate', 'implementationswitcher'],
                                 // layers: ['OSM'],
                                 zoom: 5,
                                 maxZoom: 20,
                                 minZoom: 4,
                                 center: [-467062.8225, 4683459.6216],
                             });
+                            window.map = map;
                             let mp;
+
+                            window.addEventListener(IDEE.evt.IMPLEMENTATION_CHANGE, ({ detail }) => {
+                                map = detail.map;
+                                window.map = map;
+                                mp = map.getPlugins().find((plugin) => plugin.name === 'backimglayer') || null;
+                                window.mp = mp;
+                            });
 
                             const createPlugin = (options) => {
                                 mp = new IDEE.plugin.BackImgLayer(options);

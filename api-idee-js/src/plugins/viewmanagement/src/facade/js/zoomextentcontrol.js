@@ -21,6 +21,8 @@ class ZoomExtentControl extends IDEE.Control {
     }
     const impl = new ZoomExtentImpl();
     super(ZoomExtentControl.NAME, impl);
+    impl.facadeControl = this;
+    this.map_ = map;
     this.getImpl().createInteraction(map);
   }
 
@@ -56,8 +58,19 @@ class ZoomExtentControl extends IDEE.Control {
   checkEscKey(evt) {
     if (evt.key === 'Escape') {
       this.deactive();
-      document.removeEventListener('keydown', this.escKey_);
     }
+  }
+
+  /**
+   * Este método avisa de que el recuadro dibujado no está sobre el mapa
+   * y no se puede hacer zoom a él.
+   *
+   * @public
+   * @function
+   * @api
+   */
+  notifyNoSurface() {
+    IDEE.toast.warning(getValue('exception.zoomextent_no_surface'), undefined, 6000);
   }
 
   /**
@@ -71,6 +84,7 @@ class ZoomExtentControl extends IDEE.Control {
   deactive() {
     document.querySelector('#m-viewmanagement-zoomextent').classList.remove('activated');
     this.getImpl().deactivateClick(this.map_);
+    document.removeEventListener('keydown', this.escKey_);
   }
 
   /**

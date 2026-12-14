@@ -64,6 +64,8 @@
                 <datalist id="optionsSug">
                     <option value='[{"id":"peninsula","title":"Peninsula","preview":"plugins/selectionzoom/images/espana.png","bbox":"-1200091.444315327, 4348955.797933925, 365338.89496508264, 5441088.058207252"},{"id":"canarias","title":"Canarias","preview":"plugins/selectionzoom/images/canarias.png","center":"-1844272.618465, 3228700.074766","zoom":8},{"id":"baleares","title":"Baleares","preview":"plugins/selectionzoom/images/baleares.png","bbox":"115720.89020469127,4658411.436032817,507078.4750247937,4931444.501067467"},{"id":"ceuta","title":"Ceuta","preview":"plugins/selectionzoom/images/ceuta.png","bbox":"-599755.2558583047, 4281734.817081453, -587525.3313326766, 4290267.100363785"},{"id":"melilla","title":"Melilla","preview":"plugins/selectionzoom/images/melilla.png","center":"-327838.4143151213, 4203788.135342773","zoom":14}]'></option>
                     <option value='[{"id":"peninsula","title":"Peninsula","preview":"plugins/selectionzoom/images/espana.png","center":"-417376.27467512223, 4895021.928070588", "zoom": "6"}]'></option>
+                    <option value='[{"id":"peninsula","title":"Península","preview":"plugins/selectionzoom/images/espana.png","bbox":[-1200091.44,4348955.79,365338.89,5441088.05]},{"id":"teide","title":"Teide (Z = 3715 m)","center":[-1852634.6,3283360.8,3715],"zoom":13},{"id":"madrid","center":[-412305.1,4926696.7],"zoom":11},{"id":"mallorca","title":"Illes Balears","bbox":[256034.8,4757545.5,389618.2,4863036.4]},{"id":"mixta","title":"Incompatible","bbox":[256034.8,4757545.5,389618.2,4863036.4],"center":[-412305.1,4926696.7],"zoom":8},{"id":"sin-zoom","title":"Sin zoom","center":[-412305.1,4926696.7]}]'></option>
+                    <option value='[{"id":"teide-z","title":"Teide (Z = 3715 m)","center":[-1852634.6,3283360.8,3715],"zoom":13},{"id":"mulhacen-z","title":"Mulhacén (Z = 3479 m)","center":"-368623.4, 4446538.7, 3479","zoom":14},{"id":"aneto-z","title":"Aneto (Z = 3404 m)","center":[73103.5,5255989.0,3404],"zoom":14},{"id":"madrid-z","title":"Madrid (Z = 667 m)","center":[-412305.1,4926696.7,667],"zoom":12},{"id":"madrid-terreno","title":"Madrid (sin Z: altura del terreno)","center":[-412305.1,4926696.7],"zoom":12},{"id":"valencia-z","title":"Valencia (Z = 0 m)","center":[-41889.5,4789206.0,0],"zoom":12}]'></option>
                 </datalist>
             </div>
         </div>
@@ -105,12 +107,13 @@
             tiled: false
         }, {});
         
-        const map = IDEE.map({
+        let map = IDEE.map({
             container: 'mapjs',
             zoom: 5,
             maxZoom: 20,
             minZoom: 2,
             center: [-467062.8225, 4783459.6216],
+            controls: ['implementationswitcher'],
         });
         window.map = map;
         map.addLayers([layerinicial, layerUA]);
@@ -161,6 +164,13 @@
         const removePlugin = () => {
             if (mp) map.removePlugins(mp);
         };
+
+        window.addEventListener('idee:implementationchange', ({ detail }) => {
+            map = detail.map;
+            window.map = map;
+            mp = map.getPlugins().find((plugin) => plugin.name === 'selectionzoom') || null;
+            window.mp = mp;
+        });
 
         const removeButton = document.getElementById('removeButton');
         removeButton.addEventListener('click', () => { removePlugin(); });

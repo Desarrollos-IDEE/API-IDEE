@@ -1,15 +1,9 @@
 import { test, expect } from '@playwright/test';
+import { registerBackImgLayerTests, openMap, MAPLIBRE_OPTIONS } from '../common/backimglayer';
 
-test('Test plugin BackImgLayer', async ({ page }) => {
-  // Sin esperar al evento load: depende de iconos y fuentes remotos que la prueba no necesita
-  await page.goto('/src/plugins/backimglayer/test/playwright/ol/backimglayer-ol.html', { waitUntil: 'domcontentloaded' });
-  await page.evaluate(() => {
-    window.mapjs = IDEE.map({
-      container: 'mapjs',
-    });
-    window.mp = new IDEE.plugin.BackImgLayer();
-    window.mapjs.addPlugin(window.mp);
-  });
-  const nPlugins = await page.evaluate(() => window.mapjs.getPlugins(window.mp.name).length);
-  expect(nPlugins).toBe(1);
+registerBackImgLayerTests('ol');
+
+test('BackImgLayer (ol): la opción con una capa MapLibre está disponible en OpenLayers', async ({ page }) => {
+  await openMap(page, 'ol', { plugin: { ...MAPLIBRE_OPTIONS, layerId: 0 } });
+  await expect(page.locator('#backimglayer-layer-btn')).not.toHaveAttribute('aria-disabled', 'true');
 });

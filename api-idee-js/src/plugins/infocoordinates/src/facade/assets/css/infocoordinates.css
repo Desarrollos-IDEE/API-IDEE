@@ -5,6 +5,15 @@
     z-index: 999999999;
 }
 
+.m-infocoordinates-overlay {
+    position: absolute;
+}
+
+.m-popup.m-infocoordinates-annotation {
+    padding: 5px !important;
+    background-color: rgba(255, 255, 255, 0.7) !important;
+}
+
 .contenedorCoordPunto {
     width: max-content;
 }
@@ -142,75 +151,16 @@
     width: 130px;
 }
 
-#m-infocoordinates-epsg-selected {
+.m-infocoordinates-comboDatum .m-select-editable-input {
     width: 100%;
     font-size: var(--idee-font-size-body-s);
-    cursor: pointer;
     height: auto;
     margin: 0;
-    padding: 2px 25px 2px 6px;
+    padding: 2px 6px;
     border: 1px solid var(--idee-color-neutral-40);
     border-radius: var(--idee-shape-border-radius);
     background: var(--idee-color-white);
     line-height: inherit;
-}
-
-.arrow-down {
-    position: absolute;
-    top: 50%;
-    right: 8px;
-    transform: translateY(-50%);
-    width: 0;
-    height: 0;
-    border-left: 5px solid transparent;
-    border-right: 5px solid transparent;
-    border-top: 5px solid var(--idee-color-neutral-70);
-    cursor: pointer;
-    pointer-events: auto;
-    z-index: 2;
-}
-
-.arrow-up {
-    border-top: none;
-    border-bottom: 5px solid var(--idee-color-neutral-70);
-}
-
-.m-infocoordinates-srs-selector {
-    font-size: var(--idee-font-size-caption);
-    display: block;
-    position: absolute;
-    top: 100%;
-    left: 0;
-    width: 100%;
-    max-height: 140px;
-    overflow-y: auto;
-    background: var(--idee-color-white);
-    border: 1px solid var(--idee-color-neutral-40);
-    border-top: none;
-    z-index: 1001;
-    list-style: none;
-    padding: 0;
-    margin: 0;
-    box-shadow: var(--idee-shape-box-shadow);
-}
-
-.m-infocoordinates-srs-selector.noDisplay {
-    display: none;
-}
-
-.m-infocoordinates-srs-selector li a {
-    display: block;
-    padding: 4px 8px;
-    text-decoration: none;
-    color: var(--idee-color-neutral-60);
-    font-size: var(--idee-font-size-caption);
-    line-height: 1.8;
-    white-space: nowrap;
-    cursor: pointer;
-}
-
-.m-infocoordinates-srs-selector li a:hover {
-    background: var(--idee-color-neutral-20);
 }
 
 

@@ -15,6 +15,7 @@ import FeatureFacade from 'IDEE/feature/Feature';
 // import RenderFeatureImpl from '../feature/RenderFeature';
 import FeatureImpl from '../feature/Feature';
 import ImplUtils from '../util/Utils';
+import { getOwner } from '../feature/parts';
 
 /**
  * Este método añade el evento click a los objetos geográficos.
@@ -27,13 +28,14 @@ import ImplUtils from '../util/Utils';
  */
 export const getFacadeFeature = (feature, layer) => {
   let mFeature;
-  const featureId = feature.id;
+  const owner = feature instanceof Entity ? getOwner(feature) : feature;
+  const featureId = owner.id;
   if (!isNullOrEmpty(featureId)) {
     mFeature = layer.getFeatureById(featureId);
   }
   if (isNullOrEmpty(mFeature)) {
-    if (feature instanceof Entity) {
-      mFeature = FeatureImpl.feature2Facade(feature);
+    if (owner instanceof Entity) {
+      mFeature = FeatureImpl.feature2Facade(owner);
     }
   }
   return mFeature;

@@ -24,8 +24,20 @@
     "auth_refresh_failed": "The service session has expired. Please log in again",
     "auth_required": "The service requires you to log in to query its layers",
     "unreachable": "The service could not be reached. Check the URL and that the server allows requests from other domains (CORS)",
+    "dataidee_collections": "The OGC API of the DataIDEE service ({root}) was found, but its collections could not be read",
     "not_available_3d": "This layer type is not available in the 3D map.",
-    "only_3d": "This layer type is only available in the 3D map."
+    "only_3d": "This layer type is only available in the 3D map.",
+    "style_discarded": "Style \"[style]\" of layer \"[layer]\" is discarded: [reason]",
+    "style_incompatible": "it is not compatible with this layer type",
+    "style_not_published": "the service does not publish this style for the layer",
+    "sld_too_large": "The file \"[file]\" is larger than the maximum size of [size] MB.",
+    "sld_read": "The file \"[file]\" could not be read or is empty.",
+    "sld_invalid_xml": "The file \"[file]\" is not valid XML.",
+    "sld_not_sld": "The file \"[file]\" is not an SLD (Styled Layer Descriptor) document with styles.",
+    "sld_raster_only": "The SLD \"[file]\" only has raster symbolization and cannot be applied to the vector layer \"[layer]\".",
+    "sld_no_styles": "The SLD \"[file]\" has no rule compatible with the layer \"[layer]\".",
+    "sld_layer": "The layer \"[layer]\" does not accept SLD styles in this map.",
+    "sld_apply": "The SLD \"[file]\" could not be applied to the layer \"[layer]\": [reason]"
   },
   "textHelp": {
     "help1": "The layer selector extension allows you to manage the layers displayed in a cartographic viewer.",
@@ -113,6 +125,10 @@
   "no-limit": "Get all results",
   "custom_query": "Custom query",
   "no_results": "No results found",
+  "dataidee_collection_found": "DataIDEE service: 1 collection found",
+  "dataidee_collections_found": "DataIDEE service: {count} collections found",
+  "dataidee_collections_login": "DataIDEE service: no collections are visible without a session. Log in with the padlock to see yours",
+  "dataidee_no_collections": "DataIDEE service: it does not publish collections",
   "search": "Search",
   "yes": "Sí",
   "no": "No",
@@ -126,6 +142,20 @@
   "style": "Style",
   "default_style": "Default style",
   "selected": "selected",
+  "style_unsupported": "The current map cannot draw some properties of this style and they will be ignored: [props]",
+  "load_sld": "Load SLD style",
+  "sld_entry": "[style] (SLD)",
+  "sld_added": "The styles of \"[file]\" have been added to the selector of the layer \"[layer]\". Press \"Change\" to apply \"[style]\".",
+  "sld_ignored": "Ignored from the SLD: [items].",
+  "sld_hint": ".sld or .xml file of up to [size] MB. Its styles are added to the selector.",
+  "sld_named_layer": "The SLD does not describe the layer \"[layer]\": the style of \"[name]\" has been used.",
+  "sld_items": {
+    "attribute_value": "values computed from attributes ([name])",
+    "element": "[name]",
+    "mark": "symbol \"[name]\" (drawn as a circle)",
+    "label": "composite labels (the first attribute is used)",
+    "filter": "rules with the [name] filter"
+  },
   "custom_query_warning": "WARNING: Filtering by \"More filters\" it is based on a draft standard.\nThe result of the query may not be as desired.",
   "check_results": "Check results",
   "results_1_plural":"",
@@ -167,5 +197,12 @@
   "auth_cancel": "Cancel",
   "auth_unlocked_title": "Not logged in. Click to log in to the service",
   "auth_locked_title": "Logged in. Click to log out",
-  "auth_pending": "Checking the service session..."
+  "auth_pending": "Checking the service session...",
+  "geopackage_layout": {
+    "layout_error": "The GeoPackage \"{{package}}\" could not be organised.",
+    "layout_problems": "The GeoPackage \"{{package}}\" has layout tables with another schema or invalid rows.",
+    "styles_fallback": "The style catalogue of \"{{package}}\" could not be downloaded. The styles included in the package are applied.",
+    "styles_unavailable": "The styles of \"{{package}}\" could not be loaded. Its layers keep the default style.",
+    "unstyled_codes": "Codes without style in the layer \"{{layer}}\"; their features keep the default style."
+  }
 }

@@ -8,6 +8,7 @@
     <meta name="idee" content="yes">
     <title>MouseSRS TEST</title>
     <link href="http://localhost:8080/api-idee/assets/css/apiidee.ol.min.css" rel="stylesheet" />
+    <!-- <link href="http://localhost:8080/api-idee/assets/css/apiidee.cesium.min.css" rel="stylesheet" /> -->
 
 </head>
 
@@ -116,7 +117,21 @@
 
     <div id="mapjs" class="container"></div>
     <script type="text/javascript" src="http://localhost:8080/api-idee/js/apiidee.ol.min.js"></script>
+    <!-- <script type="text/javascript" src="http://localhost:8080/api-idee/js/apiidee.cesium.min.js"></script> -->
     <script type="text/javascript" src="http://localhost:8080/api-idee/js/configuration.js"></script>
+    <script type="text/javascript">
+        IDEE.config('implementationswitcher', (IDEE.config.implementationswitcher || []).map((implementation) => (
+            implementation.type === 'cesium' ? {
+                ...implementation,
+                plugins: {
+                    ...implementation.plugins,
+                    mousesrs: {
+                        js: new URL('../dist/mousesrs.cesium.min.js', window.location.href).href,
+                        css: new URL('../dist/mousesrs.cesium.min.css', window.location.href).href,
+                    },
+                },
+            } : implementation)));
+    </script>
     <script type="text/javascript" src="/main.js"></script>
 </body>
 

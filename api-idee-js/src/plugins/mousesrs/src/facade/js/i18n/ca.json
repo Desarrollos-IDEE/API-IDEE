@@ -11,14 +11,17 @@
         "help5": "Més informació sobre sistemes de referència a:",
         "help6": "Segons el sistema de coordenades triat mostrarem coordenades geogràfiques en graus en format decimal o projectades en metres. També es mostra l'altura aproximada sobre el nivell del mar a Alacant.",
         "help7": "La informació rellevant a l'extensió i la seva possible parametrització està documentada a",
-        "help8": "L'exemple d'ús dels seus paràmetres es pot comprovar a"
+        "help8": "L'exemple d'ús dels seus paràmetres es pot comprovar a",
+        "help9": "A la vista 3D l'altitud del terreny del visor es consulta sempre, encara que no s'hagi activat la visualització del valor Z.",
+        "utm_zone": "fus"
     },
     "tooltip": "Coordenades",
     "select_srs": "Selecciona un sistema de referència",
-    "choose_create_epsg": "Afegir EPSG",
-    "placeholder_custom_epsg": "Escriu el teu EPSG",
+    "help_epsg": "Ajuda EPSG",
     "close": "Tancar",
     "accessibility": {
-        "src": "Clic o Enter per modificar l'EPSG"
+        "src": "Clic o Enter per modificar l'EPSG",
+        "plugin": "Connector MouseSRS",
+        "srs_menu": "Menú EPSG"
     }
 }

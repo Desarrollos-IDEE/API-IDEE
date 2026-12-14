@@ -1,4 +1,7 @@
 {
+  "exception": {
+    "impl": "La implementación usada no puede crear controles BackImgLayerControl."
+  },
   "textHelp": {
     "help1": "Mapas y cartografía del Instituto Geográfico Nacional y el Sistema Cartográfico Nacional utilizadas como capas de fondo.",
     "help2": "Muestra una serie de capas preconfiguradas. Se trata de servicios WMTS que tienen un gran rendimiento en la visualización y que están disponibles como capa base para todo el territorio nacional.",
@@ -14,5 +17,6 @@
     "help12": "Directorio de Servicios."
   },
   "tooltip": "Capas de fondo",
-  "none": "Ninguna"
+  "none": "Ninguna",
+  "unsupported": "No disponible en la implementación actual del mapa"
 }

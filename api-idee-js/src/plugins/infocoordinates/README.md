@@ -56,6 +56,17 @@ El constructor se inicializa con un JSON con los siguientes atributos:
 - **outputDownloadFormat**: Indica el formato de salida del documento que se va a descargar. Se puede elegir entre 'txt' o 'csv'. Por defecto: txt.
 - **epsgResults**: Códigos EPSG para mostrar simultáneamente las coordenadas, pero ocultará el selector CRS. Si es nulo se utilizará solamente la proyección usada en el mapa en ese momento y se habilitará el selector CRS.
 
+# Altitud
+
+La altitud de cada punto se consulta en el servicio de elevación de la IDEE. Si el sistema de referencia del mapa es proyectado, la consulta se hace en ese sistema; si es geográfico, en EPSG:3857. Mientras se consulta se muestra «Consultando...» y, si el servicio no tiene datos, «Sin datos». Al copiar o descargar los puntos, la altitud que no se conoce se escribe como «-».
+
+# Implementación Cesium (3D)
+
+- Los puntos se añaden al pulsar sobre el globo. Al pulsar sobre el cielo no se añade ninguno.
+- El sistema de referencia inicial es el del mapa 3D (EPSG:4979). La altitud se consulta en el mismo servicio que en 2D, en EPSG:3857.
+- Los puntos se dibujan sobre el terreno con su número y el punto elegido se resalta. Al mostrar las coordenadas de todos los puntos, cada número se sustituye por una etiqueta con las coordenadas y la altitud.
+- El selector ofrece los sistemas de referencia del núcleo Cesium salvo los geocéntricos (X, Y, Z cartesianas).
+
 # API-REST
 
 ```javascript

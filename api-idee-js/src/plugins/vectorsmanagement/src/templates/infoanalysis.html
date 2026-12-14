@@ -3,7 +3,7 @@
     <table>
         <tr>
             <th></th>
-            <th>Coordenadas</th>
+            <th>{{translations.coordinates}}</th>
         </tr>
         <tr>
             <th scope="row">X</th>
@@ -19,7 +19,7 @@
     <table>
         <tr tabindex="0">
             <th></th>
-            <th>Distancia</th>
+            <th>{{translations.distance}}</th>
         </tr>
         <tr>
             <th scope="row">2D</th>
@@ -27,7 +27,7 @@
         </tr>
         <tr>
             <th scope="row">3D</th>
-            <td id="ellipsoidal3DLength">Calculando...</td>
+            <td id="ellipsoidal3DLength">{{translations.calculating}}</td>
         </tr>
     </table>
     {{/if}}
@@ -35,10 +35,10 @@
     <table>
         <tr tabindex="0">
             <th></th>
-            <th>Área</th>
+            <th>{{translations.area}}</th>
         </tr>
         <tr>
-            <th scope="row">Superficie</th>
+            <th scope="row">{{translations.surface}}</th>
             <td>{{polygon.area}}{{polygon.areaUnits}}<sup>2</sup></td>
         </tr>
     </table>

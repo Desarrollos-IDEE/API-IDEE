@@ -93,6 +93,11 @@
     padding: 0;
 }
 
+.m-control-panel.m-attributions-inline.opened .m-attributions-map>a,
+.m-control-panel.m-attributions-inline.opened .m-attributions-map>p {
+    margin-right: 0;
+}
+
 .m-control-panel.m-attributions.opened .attributionElements a,
 .m-control-panel.m-attributions.opened .attributionElements a:visited {
     /* color: var(--idee-color-links) !important;  */

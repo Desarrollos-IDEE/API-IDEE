@@ -5,10 +5,12 @@ import { TURF_SAMPLES, addSampleLayers } from './turfsamples';
 IDEE.language.setLang('es');
 // IDEE.language.setLang('en');
 
-const map = IDEE.map({
+window.IDEE.plugin.VectorsManagement = VectorsManagement;
+
+let map = IDEE.map({
   container: 'mapjs',
   center: [-458756.9690741142, 4682774.665868655],
-  controls: ['measurebar'],
+  controls: ['measurebar', 'implementationswitcher'],
   layers: ['OSM'],
   zoom: 6,
 });
@@ -80,7 +82,7 @@ window.fetch(`${IDEE.config.STATIC_RESOURCES_URL}/Datos/mbtiles/countries.mbtile
 let mp = null;
 
 const createPlugin = (options) => {
-  mp = new VectorsManagement(options);
+  mp = new IDEE.plugin.VectorsManagement(options);
   window.mp = mp;
   map.addPlugin(mp);
 };
@@ -88,6 +90,13 @@ const createPlugin = (options) => {
 const removePlugin = () => {
   if (mp) map.removePlugins(mp);
 };
+
+window.addEventListener('idee:implementationchange', ({ detail }) => {
+  map = detail.map;
+  window.map = map;
+  mp = map.getPlugins().find((plugin) => plugin.name === 'vectorsmanagement') || null;
+  window.mp = mp;
+});
 
 const removeButton = document.getElementById('removeButton');
 removeButton.addEventListener('click', () => { removePlugin(); });

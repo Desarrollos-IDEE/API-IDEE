@@ -13,6 +13,7 @@ export default class ViewHistoryControl extends IDEE.Control {
    *
    * @constructor
    * @extends {IDEE.Control}
+   * @param {IDEE.Map} map Mapa.
    * @api
    */
   constructor(map) {
@@ -20,8 +21,23 @@ export default class ViewHistoryControl extends IDEE.Control {
       && IDEE.utils.isNullOrEmpty(Object.keys(ViewHistoryImpl)))) {
       IDEE.exception(getValue('exception.impl_viewhistory'));
     }
-    const impl = new ViewHistoryImpl(map);
+    const impl = new ViewHistoryImpl();
     super('ViewHistoryImpl', impl);
+    impl.facadeMap = map;
+
+    /**
+     * Vistas guardadas, de la más antigua a la más reciente.
+     * @private
+     * @type {Array<Object>}
+     */
+    this.history_ = [];
+
+    /**
+     * Posición de la vista actual en el historial.
+     * @private
+     * @type {Number}
+     */
+    this.index_ = -1;
 
     this.registerViewEvents_();
   }
@@ -33,7 +49,25 @@ export default class ViewHistoryControl extends IDEE.Control {
    * @private
    */
   registerViewEvents_() {
-    this.getImpl().registerViewEvents();
+    this.saveView_();
+    this.getImpl().onViewChange(() => this.saveView_());
+  }
+
+  /**
+   * Este método guarda la vista actual si es distinta de la vista actual del historial.
+   * Descarta las vistas siguientes a la actual.
+   *
+   * @private
+   * @function
+   */
+  saveView_() {
+    const impl = this.getImpl();
+    const view = impl.captureView();
+    const current = this.history_[this.index_];
+    if (current === undefined || !impl.isSameView(view, current)) {
+      this.history_ = this.history_.slice(0, this.index_ + 1).concat([view]);
+      this.index_ = this.history_.length - 1;
+    }
   }
 
   /**
@@ -80,6 +114,20 @@ export default class ViewHistoryControl extends IDEE.Control {
   }
 
   /**
+   * Este método restaura la vista de una posición del historial.
+   *
+   * @private
+   * @function
+   * @param {Number} index Posición.
+   */
+  goTo_(index) {
+    if (index >= 0 && index < this.history_.length) {
+      this.index_ = index;
+      this.getImpl().restoreView(this.history_[index]);
+    }
+  }
+
+  /**
    * This function shows the next zoom change to the map
    *
    * @private
@@ -92,7 +140,7 @@ export default class ViewHistoryControl extends IDEE.Control {
     setTimeout(() => {
       evt.target.classList.remove('activated');
     }, 1000);
-    this.getImpl().nextStep();
+    this.goTo_(this.index_ + 1);
   }
 
   /**
@@ -108,7 +156,7 @@ export default class ViewHistoryControl extends IDEE.Control {
     setTimeout(() => {
       evt.target.classList.remove('activated');
     }, 1000);
-    this.getImpl().previousStep();
+    this.goTo_(this.index_ - 1);
   }
 
   /**
@@ -131,6 +179,6 @@ export default class ViewHistoryControl extends IDEE.Control {
    * @api
    */
   destroy() {
-    this.getImpl().unRegisterViewEvents();
+    this.getImpl().offViewChange();
   }
 }

@@ -80,7 +80,7 @@ export default class ResultLayerWriter {
    */
   getNextResultIndex(opId) {
     const prefix = `${RESULT_NAME_PREFIX}${opId}_`;
-    const layers = this.map_.getLayers().concat(this.map_.getImpl().getAllLayerInGroup());
+    const layers = this.map_.getLayers().concat(this.map_.getAllLayerInGroup());
     const indexes = layers
       .filter((layer) => typeof layer.name === 'string' && layer.name.startsWith(prefix))
       .map((layer) => /^(\d+)_/.exec(layer.name.slice(prefix.length)))

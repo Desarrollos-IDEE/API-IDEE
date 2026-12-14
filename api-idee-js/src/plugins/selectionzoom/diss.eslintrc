@@ -3,7 +3,7 @@
   "globals": {
     "IDEE": true,
     "ol": true,
-    "cesium": true,
+    "Cesium": true,
     "Handlebars": true,
     "proj4": true,
     "ActiveXObject": true,

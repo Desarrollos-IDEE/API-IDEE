@@ -126,11 +126,13 @@ test.describe('Grupos y secciones en Cesium', () => {
       return {
         grouped: window.map.getImpl().getGroupedLayers().map((g) => g.name),
         leaves: window.map.getImpl().getAllLayerInGroup().map((l) => l.name).sort(),
+        facadeLeaves: window.map.getAllLayerInGroup().map((l) => l.name).sort(),
         total: window.grupo.getImpl().getTotalLayers(),
       };
     });
     expect(state.grouped).toEqual(['grupo', 'sub']);
     expect(state.leaves).toEqual(['a', 'hija']);
+    expect(state.facadeLeaves).toEqual(['a', 'hija']);
     expect(state.total).toBe(4);
     await expect.poll(() => page.evaluate(() => window.imageryOrder()), WAIT).toEqual(['a', 'hija']);
   });

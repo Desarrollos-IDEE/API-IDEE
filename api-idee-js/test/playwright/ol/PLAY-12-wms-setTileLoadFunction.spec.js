@@ -1,29 +1,32 @@
 import { test, expect } from '@playwright/test';
+import { routePng } from '../common/mocks';
+
+const WMS = 'https://wms.tileload.test/wms';
 
 test('Capa WMS - tileLoadFunction', async ({ page }) => {
-  let hasTileLog = false;
-
-  await page.goto('/test/playwright/ol/basic-ol.html');
+  let loadedTiles = 0;
 
   page.on('console', (message) => {
     if (message.type() === 'log' && message.text() === 'tile cargada') {
-      hasTileLog = true;
+      loadedTiles += 1;
     }
   });
+  await routePng(page, `${WMS}**`);
 
-  await page.evaluate(() => {
-    const mapjs = IDEE.map({
+  await page.goto('/test/playwright/ol/basic-ol.html');
+
+  await page.evaluate((url) => {
+    IDEE.config.baseLayer = [];
+    window.mapjs = IDEE.map({
       container: 'map',
+      layers: [],
     });
-    window.mapjs = mapjs;
-  });
-
-  await page.evaluate(() => {
     const wms = new IDEE.layer.WMS(
       {
-        url: 'https://www.ign.es/wms-inspire/unidades-administrativas',
+        url,
         name: 'AU.AdministrativeBoundary',
         tiled: true,
+        useCapabilities: false,
       },
       {
       },
@@ -37,7 +40,6 @@ test('Capa WMS - tileLoadFunction', async ({ page }) => {
       },
     );
     window.mapjs.addLayers([wms]);
-  });
-  await page.waitForTimeout(4000);
-  expect(hasTileLog).toBe(true);
+  }, WMS);
+  await expect.poll(() => loadedTiles, { timeout: 15000 }).toBeGreaterThan(0);
 });

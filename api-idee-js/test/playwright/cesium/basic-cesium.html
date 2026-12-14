@@ -32,9 +32,13 @@
       // Las pruebas no necesitan esa frecuencia: se limita en todos los mapas de la página.
       (() => {
         const createMap = IDEE.map;
-        IDEE.map = (parameters, options, viewOptions) => createMap(parameters, options, {
-          targetFrameRate: 15, ...viewOptions,
-        });
+        IDEE.map = (parameters, options, viewOptions) => {
+          const map = createMap(parameters, options, {
+            targetFrameRate: 15, ...viewOptions,
+          });
+          map.getMapImpl().resolutionScale = 0.5;
+          return map;
+        };
       })();
     </script>
   </body>

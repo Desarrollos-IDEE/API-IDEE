@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="es">
 
 <head>
     <meta charset="UTF-8">
@@ -7,78 +7,162 @@
     <meta http-equiv="X-UA-Compatible" content="IE=edge" />
     <meta name="idee" content="yes">
     <link rel="stylesheet" href="./token-vars.css">
-    <title>PRUEBA DESARROLLO</title>
+    <title>CP-009 · Control attributions</title>
 </head>
 
 <body>
     <div class="m-api-idee-test-form-frame">
         <div class="m-test-form">
             <div>
-                <label for="selectPosicion" title="Posición del Control">Posición del panel "position"</label>
-                <select name="position" id="selectPosicion">
-                    <option value="left" selected="selected">Izquierda (left)</option>
+                <label for="selectPosition" title="Posición del panel del control. Por defecto: left">Posición del panel "position"</label>
+                <select name="position" id="selectPosition">
+                    <option value="" selected="selected"></option>
+                    <option value="left">Izquierda (left)</option>
                     <option value="right">Derecha (right)</option>
                     <option value="center-top-left">Centro superior izquierdo (center-top-left)</option>
                     <option value="center-top-right">Centro superior derecho (center-top-right)</option>
                     <option value="center-bottom-left">Centro inferior izquierdo (center-bottom-left)</option>
-                    <option value="center-bottom-right">Centro inferior derecho (center-bottom-left)</option>
+                    <option value="center-bottom-right">Centro inferior derecho (center-bottom-right)</option>
                     <option value="down">Abajo (down)</option>
                 </select>
             </div>
             <div>
-                <label for="order" title="Define en que posición del panel debe aparecer en el conjunto de controles o plugins">Posición en el panel "order"</label>
-                <input type="number" name="order" id="inputOrder" list="orderSug" value="-1">
+                <label for="inputOrder" title="Orden de tabulación del control y de sus enlaces">Orden de tabulación "order"</label>
+                <input type="number" name="order" id="inputOrder" value="">
             </div>
             <div>
-                <label for="selectCollapsed">Panel colapsado "collapsed"</label>
+                <label for="selectCollapsed" title="Por defecto: el valor de collapsible">Panel colapsado "collapsed"</label>
                 <select name="collapsed" id="selectCollapsed">
-                    <option value=''></option>
+                    <option value=""></option>
                     <option value="true">true</option>
                     <option value="false" selected="selected">false</option>
                 </select>
             </div>
             <div>
-                <label for="selectCollapsible">Panel colapsable "collapsible"</label>
+                <label for="selectCollapsible" title="Por defecto: true">Panel colapsable "collapsible"</label>
                 <select name="collapsible" id="selectCollapsible">
-                    <option value=''></option>
-                    <option value="true" selected="selected">true</option>
+                    <option value="" selected="selected"></option>
+                    <option value="true">true</option>
                     <option value="false">false</option>
                 </select>
             </div>
             <div>
-                <label for="inputTooltip">Título informativo del panel y control "tooltip"</label>
-                <input type="text" name="tooltip" id="inputTooltip" list="tooltipSug" value="">
+                <label for="inputTooltip" title="Texto del botón del panel. Por defecto: la traducción del título">Texto informativo "tooltip"</label>
+                <input type="text" name="tooltip" id="inputTooltip" value="">
             </div>
             <div>
-                <label for="inputTitle" title="Reemplaza el valor del tooltip por defecto para el título del panel">
-                    Título del panel del control "title"</label>
-                <input type="text" name="tooltip" id="inputTitle" list="tooltipSug" value="">
+                <label for="inputTitle" title="Título del panel. Por defecto: el valor de tooltip">Título del panel "title"</label>
+                <input type="text" name="title" id="inputTitle" value="">
             </div>
             <div>
-                <label for="selectTranslucentPanel">Panel colapsado "translucentPanel"</label>
+                <label for="selectTranslucentPanel" title="Panel translúcido. Por defecto: false">Panel translúcido "translucentPanel"</label>
                 <select name="translucentPanel" id="selectTranslucentPanel">
-                    <option value=''></option>
+                    <option value="" selected="selected"></option>
                     <option value="true">true</option>
-                    <option value="false" selected="selected">false</option>
+                    <option value="false">false</option>
                 </select>
             </div>
             <div>
-                <label for="selectInlineText">Panel colapsado "inlineText"</label>
+                <label for="selectInlineText" title="Atribuciones en una única línea. Por defecto: false">Texto en una línea "inlineText"</label>
                 <select name="inlineText" id="selectInlineText">
-                    <option value=''></option>
+                    <option value="" selected="selected"></option>
                     <option value="true">true</option>
-                    <option value="false" selected="selected">false</option>
+                    <option value="false">false</option>
+                </select>
+            </div>
+            <div>
+                <label for="inputUrlAttribute" title="Texto que se añade al final de la atribución del mapa. Por defecto: Gobierno de España">Texto final "urlAttribute"</label>
+                <input type="text" name="urlAttribute" id="inputUrlAttribute" value="">
+            </div>
+            <div>
+                <label for="inputUrl" title="Fichero de atribuciones por zona del mapa. Por defecto: el KML del PNOA. false no carga ninguno">Fichero por zona "url"</label>
+                <input type="text" name="url" id="inputUrl" list="urlSug" value="">
+                <datalist id="urlSug">
+                    <option value="https://componentes.idee.es/estaticos/Datos/reconocimientos/WMTS_PNOA_20170220/atribucionPNOA_Url.kml">KML del PNOA</option>
+                    <option value="false">Sin fichero</option>
+                </datalist>
+            </div>
+            <div>
+                <label for="selectType" title="Tipo del fichero de url. Por defecto: kml">Tipo de fichero "type"</label>
+                <select name="type" id="selectType">
+                    <option value="" selected="selected"></option>
+                    <option value="kml">kml</option>
+                    <option value="kmz">kmz</option>
+                    <option value="geojson">geojson</option>
+                </select>
+            </div>
+            <div>
+                <label for="inputLayerName" title="Nombre de la capa de atribuciones por zona. Por defecto: attributions">Capa de zonas "layerName"</label>
+                <input type="text" name="layerName" id="inputLayerName" value="">
+            </div>
+            <div>
+                <label for="selectLayer" title="Capa vectorial de zonas; sustituye a url, type y layerName">Capa de zonas propia "layer"</label>
+                <select name="layer" id="selectLayer">
+                    <option value="" selected="selected"></option>
+                    <option value="zonas">Zonas norte y sur (GeoJSON de ejemplo)</option>
+                </select>
+            </div>
+            <div>
+                <label for="inputScale" title="Escala por debajo de la cual se muestran las atribuciones por zona. Por defecto: 10000">Escala de las zonas "scale"</label>
+                <input type="number" name="scale" id="inputScale" list="scaleSug" min="0" value="">
+                <datalist id="scaleSug">
+                    <option value="10000"></option>
+                    <option value="500000"></option>
+                    <option value="5000000"></option>
+                    <option value="100000000"></option>
+                </datalist>
+            </div>
+            <div>
+                <label for="inputAttributionParam" title="Atributo de las zonas con el texto. Por defecto: atribucion">Atributo del texto "attributionParam"</label>
+                <input type="text" name="attributionParam" id="inputAttributionParam" list="attributionParamSug" value="">
+                <datalist id="attributionParamSug">
+                    <option value="atribucion"></option>
+                    <option value="nombre"></option>
+                </datalist>
+            </div>
+            <div>
+                <label for="inputUrlParam" title="Atributo de las zonas con la URL. Por defecto: url">Atributo de la URL "urlParam"</label>
+                <input type="text" name="urlParam" id="inputUrlParam" list="urlParamSug" value="">
+                <datalist id="urlParamSug">
+                    <option value="url"></option>
+                    <option value="enlace"></option>
+                </datalist>
+            </div>
+            <div>
+                <label for="inputDefaultAttribution" title="Atribución del mapa cuando no hay ninguna por zona. false no la muestra">Atribución por defecto "defaultAttribution"</label>
+                <input type="text" name="defaultAttribution" id="inputDefaultAttribution" list="defaultAttributionSug" value="">
+                <datalist id="defaultAttributionSug">
+                    <option value="Instituto Geográfico Nacional"></option>
+                    <option value="false">Sin atribución por defecto</option>
+                </datalist>
+            </div>
+            <div>
+                <label for="inputDefaultURL" title="URL de la atribución por defecto y de las zonas sin URL. Por defecto: https://www.ign.es/">URL por defecto "defaultURL"</label>
+                <input type="url" name="defaultURL" id="inputDefaultURL" value="">
+            </div>
+            <div>
+                <label for="selectCollections" title="Atribuciones añadidas con el control">Colección "collectionsAttributions"</label>
+                <select name="collectionsAttributions" id="selectCollections">
+                    <option value="" selected="selected"></option>
+                    <option value="texto">Texto</option>
+                    <option value="html">HTML</option>
+                    <option value="objeto">Objeto con nombre, descripción y URL</option>
+                    <option value="zonas">Objeto con fichero por zona</option>
+                    <option value="todas">Todas</option>
                 </select>
             </div>
         </div>
         <div class="m-test-buttons">
-            <button name="remove control" class="m-test-button" id="removeButton">Eliminar Control</button>
-            <button name="remove osm" class="m-test-button" id="removeLayerOSM">Eliminar Capa OSM</button>
-            <button name="add OSM" class="m-test-button" id="addLayerOSM">Añadir Capa OSM</button>
+            <button type="button" class="m-test-button" id="removeButton">Eliminar control</button>
+            <button type="button" class="m-test-button" id="addSamples">Añadir capas de ejemplo</button>
+            <button type="button" class="m-test-button" id="removeSamples">Quitar capas de ejemplo</button>
+            <button type="button" class="m-test-button" id="addLayerOSM">Añadir capa OSM</button>
+            <button type="button" class="m-test-button" id="removeLayerOSM">Eliminar capa OSM</button>
+            <button type="button" class="m-test-button" id="addManual">Añadir atribución manual</button>
+            <button type="button" class="m-test-button" id="removeManual">Quitar atribución manual</button>
         </div>
     </div>
     <div id="map" class="map"></div>
-    <script src="/config.js" charset="utf-8"></script>
     <script src="/CP-0003-controls/CP-009.js" charset="utf-8"></script>
 </body>
 

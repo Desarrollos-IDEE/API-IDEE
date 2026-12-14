@@ -1,9 +1,10 @@
 /**
  * @module IDEE/control/TurfControl
  */
+import TurfImplControl from 'impl/turfcontrol';
 import template from '../../templates/turf';
 import { getValue } from './i18n/language';
-import { GEOJSON_CONVERSION, requireImplementation } from './contracts';
+import { GEOJSON_CONVERSION, createImplementation, supportsContracts } from './contracts';
 import { CATEGORIES, OPERATIONS, getOperation } from './turf/turfoperations';
 import LayerOperationRunner from './turf/layeroperationrunner';
 import InputResolver from './turf/layers/inputresolver';
@@ -18,7 +19,26 @@ import SelectionSummary from './turf/ui/selectionsummary';
 import { errorMessage, skippedMessage, translate } from './turf/ui/messages';
 import { showValue } from './turf/ui/valueview';
 
+/**
+ * Contracts required from the platform implementation of the Turf.js control.
+ * @const
+ * @type {Array<Array<String>>}
+ */
+const CONTRACTS = [GEOJSON_CONVERSION];
+
 export default class TurfControl extends IDEE.Control {
+  /**
+   * Indicates whether the platform of the build provides the implementation of this control.
+   *
+   * @public
+   * @function
+   * @returns {Boolean} true if the implementation fulfils the contracts of this control
+   * @api
+   */
+  static isSupported() {
+    return supportsContracts(TurfImplControl, CONTRACTS);
+  }
+
   /**
   * @classdesc
   * Allows to execute operations of Turf.js on vector layers.
@@ -27,13 +47,18 @@ export default class TurfControl extends IDEE.Control {
   * @extends {IDEE.Control}
   * @param {IDEE.Map} map
   * @param {VectorsManagementControl} managementControl
-  * @param {Object} impl platform implementation (GEOJSON_CONVERSION)
   * @api stable
   */
-  constructor(map, managementControl, impl) {
-    requireImplementation(impl, [GEOJSON_CONVERSION], 'exception.impl_turfcontrol');
+  constructor(map, managementControl) {
+    const impl = createImplementation(
+      TurfImplControl,
+      CONTRACTS,
+      'exception.impl_turfcontrol',
+      map,
+    );
 
     super('Turf', impl);
+    impl.facadeControl = this;
 
     this.map_ = map;
     this.managementControl_ = managementControl;

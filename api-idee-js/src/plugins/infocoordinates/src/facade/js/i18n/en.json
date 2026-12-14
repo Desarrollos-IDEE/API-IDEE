@@ -3,7 +3,7 @@
     "impl": "The implementation used cannot create Infocoordinates controls.",
     "query_profile": "The altitude data for this point could not be queried.",
     "srs": "The EPSG code entered is not valid. Default will be used: ",
-    "epsgResultsInvalid": "The following EPSG code for the 'epsgResults' parameter is invalid:"
+    "epsgResultsInvalid": "Invalid EPSG codes in the 'epsgResults' parameter:"
   },
   "textHelp": {
     "help1": "Click on the map to obtain the coordinates of a point in the selected reference system.",
@@ -20,6 +20,8 @@
     "help12": "The information relevant to the extension and its possible parameterization is documented in",
     "help13": "The example of use of its parameters can be checked in"
   },
+  "plugin": "Plugin Infocoordinates",
+  "help": "Help",
   "tooltip": "Coordinates Information",
   "title": "Coordinates Information",
   "point": "Point:",
@@ -41,7 +43,5 @@
   "displayONAllPoints": "Show coordinates of all points",
   "displayOFFAllPoints": "Hide coordinates of all points",
   "select_srs": "Select a reference system",
-  "choose_create_epsg": "Add EPSG",
-  "placeholder_custom_epsg": "Enter your EPSG",
   "clipboard": "Result copied to clipboard"
 }

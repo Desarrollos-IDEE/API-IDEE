@@ -1,9 +1,12 @@
 import VectorsManagement from 'facade/vectorsmanagement';
 
+window.IDEE.plugin.VectorsManagement = VectorsManagement;
+
 IDEE.language.setLang('es');
 
 const map = IDEE.map({
   container: 'mapjs',
+  controls: ['implementationswitcher'],
   center: [-458756.9690741142, 4682774.665868655],
   layers: ['OSM'],
   zoom: 6,
@@ -48,3 +51,7 @@ const mp2 = new IDEE.plugin.PrintViewManagement({});
 map.addPlugin(mp2);
 
 window.map = map;
+
+window.addEventListener('idee:implementationchange', ({ detail }) => {
+  window.map = detail.map;
+});

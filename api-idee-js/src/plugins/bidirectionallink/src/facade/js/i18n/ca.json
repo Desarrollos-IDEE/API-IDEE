@@ -1,0 +1,54 @@
+{
+  "tooltip": "Normativa vinculada",
+  "title": "Normativa vinculada",
+  "empty": "Carregueu un GeoPackage amb normativa (taules visor_*) per consultar-la i navegar entre els seus articles i les geometries del mapa.",
+  "loading": "S'està llegint la normativa del paquet…",
+  "package": "Paquet",
+  "exception": {
+    "impl": "La implementació utilitzada no pot crear controls BidirectionalLink"
+  },
+  "errors": {
+    "normative_unavailable": "El paquet no té normativa disponible.",
+    "normative_empty": "La taula visor_Normative no té contingut.",
+    "normative_read": "No s'ha pogut llegir la normativa",
+    "unsupported_core": "Aquesta versió de l'API no permet llegir les taules d'atributs del GeoPackage (getAttributeRows).",
+    "unexpected": "Error en preparar la normativa del paquet"
+  },
+  "warnings": {
+    "title": "Paquet incomplet",
+    "missing_table": "Falta la taula {table}.",
+    "not_attributes": "La taula {table} no està registrada com a taula d'atributs.",
+    "missing_columns": "A la taula {table} li falten les columnes: {columns}.",
+    "links_disabled": "La navegació entre articles i geometries no està disponible.",
+    "links_read": "No s'han pogut llegir les vinculacions",
+    "images_read": "No s'han pogut llegir les imatges",
+    "invalid_rows": "S'han descartat {count} files no vàlides de {table}.",
+    "duplicates": "S'han ignorat {count} vinculacions repetides."
+  },
+  "result": {
+    "feature_articles": "Articles vinculats a la selecció ({count})",
+    "feature_no_articles": "L'entitat seleccionada no té articles vinculats.",
+    "feature_not_linkable": "L'entitat seleccionada no té identificador de vinculació.",
+    "article_features": "{count} entitats ressaltades",
+    "article_no_features": "Aquest article no té geometries vinculades.",
+    "hidden": "{count} en capes ocultes",
+    "unresolved": "{count} vinculacions sense entitat al mapa",
+    "center": "Centra al mapa",
+    "clear": "Neteja",
+    "show_on_map": "Mostra al mapa",
+    "linked": "Article amb geometries vinculades",
+    "article_fallback": "Article {id}"
+  },
+  "textHelp": {
+    "help1": "En carregar un GeoPackage amb taules de publicació de visor (visor_Layers, visor_Normative i visor_Vinculaciones), aquest panell mostra la seva normativa.",
+    "help2": "Seleccioneu una geometria al mapa per veure'n els articles vinculats. Es marquen al document i es llisten a dalt.",
+    "help3": "Premeu el títol d'un article, o «Mostra al mapa», per ressaltar les seves geometries vinculades. «Centra al mapa» enquadra les geometries ressaltades i «Neteja» treu la selecció.",
+    "help4": "Si el paquet està incomplet, el panell indica quines taules o columnes falten i mostra el que sigui utilitzable.",
+    "help5": "La informació rellevant de l'extensió i la seva possible parametrització està documentada a",
+    "help6": "Exemple d'ús"
+  },
+  "selector": {
+    "label": "Normativa",
+    "placeholder": "Trieu una normativa…"
+  }
+}

@@ -22,6 +22,17 @@
       ]
     },
     {
+      "name": "bidirectionallink",
+      "obsolete": "false",
+      "versions": [
+        {
+          "api-idee": "latest",
+          "js": "${api-idee.url}plugins/bidirectionallink/bidirectionallink.ol.min.js",
+          "css": "${api-idee.url}plugins/bidirectionallink/bidirectionallink.ol.min.css"
+        }
+      ]
+    },
+    {
       "name": "basic",
       "obsolete": "false",
       "versions": [

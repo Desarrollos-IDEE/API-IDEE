@@ -62,10 +62,16 @@
                         </div>
                         <div>
                             <label for="inputPredefinedZoom" title="Habilita el control que define los niveles de zoom predefinidos (true | false | JSON array)">Zoom predefinido "predefinedZoom"</label>
-                            <input type="text" name="predefinedZoom" id="inputPredefinedZoom" value='[{"name": "Zoom con CENTER", "center": [-428106.866, 4334472.253], "zoom": 4},{"name": "Zoom con BBOX", "bbox": [-2392173.2372, 3033021.2824, 1966571.8637, 6806768.1648]}]'>
-                            <datalist id="tooltipSug">
+                            <input type="text" name="predefinedZoom" id="inputPredefinedZoom" list="predefinedZoomSug" value='[{"name": "Zoom con CENTER", "center": [-428106.866, 4334472.253], "zoom": 4},{"name": "Zoom con BBOX", "bbox": [-2392173.2372, 3033021.2824, 1966571.8637, 6806768.1648]}]'>
+                            <datalist id="predefinedZoomSug">
                                 <option value=""></option>
                                 <option value='[{"name": "Zoom con CENTER", "center": [-428106.866, 4334472.253], "zoom": 4},{"name": "Zoom con BBOX", "bbox": [-2392173.2372, 3033021.2824, 1966571.8637, 6806768.1648]}]'></option>
+                                <option value='true'></option>
+                                <option value='false'></option>
+                                <option value='[{"name":"Península","bbox":[-1200091.44,4348955.79,365338.89,5441088.05]},{"center":[-412305.1,4926696.7],"zoom":11},{"name":"Teide (Z = 3715 m)","center":[-1852634.6,3283360.8,3715],"zoom":13},{"name":"Mulhacén (Z = 3479 m)","center":"-368623.4, 4446538.7, 3479","zoom":14}]'></option>
+                                <option value='[{"name":"Canarias","center":[-1844272.6,3228700.1],"zoom":8}]'></option>
+                                <option value='[{"name":"Válida","bbox":[256034.8,4757545.5,389618.2,4863036.4]},{"name":"Mixta","bbox":[256034.8,4757545.5,389618.2,4863036.4],"center":[-412305.1,4926696.7],"zoom":8},{"name":"Sin zoom","center":[-412305.1,4926696.7]},{"name":{"es":"Objeto"},"center":[-41889.5,4789206.0],"zoom":12}]'></option>
+                                <option value='[]'></option>
                             </datalist>
                         </div>
                         <div>
@@ -112,13 +118,15 @@
                             const urlParams = new URLSearchParams(window.location.search);
                             IDEE.language.setLang(urlParams.get('language') || 'es');
 
-                            const map = IDEE.map({
+                            let map = IDEE.map({
                                 container: 'mapjs',
                                 zoom: 5,
                                 maxZoom: 20,
                                 minZoom: 4,
                                 center: [-467062.8225, 4783459.6216],
+                                controls: ['implementationswitcher'],
                             });
+                            window.map = map;
                             let mp = null;
 
                             const selectPosicion = document.getElementById('selectPosicion');
@@ -132,8 +140,16 @@
 
                             function create(propiedades) {
                                 mp = new IDEE.plugin.ViewManagement(propiedades);
+                                window.mp = mp;
                                 map.addPlugin(mp);
                             }
+
+                            window.addEventListener('idee:implementationchange', ({ detail }) => {
+                                map = detail.map;
+                                window.map = map;
+                                mp = map.getPlugins().find((plugin) => plugin.name === 'viewmanagement') || null;
+                                window.mp = mp;
+                            });
 
                             function remove() {
                                 if (mp) map.removePlugin(mp);

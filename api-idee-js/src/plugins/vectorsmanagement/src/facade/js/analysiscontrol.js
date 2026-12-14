@@ -1,23 +1,143 @@
 /**
  * @module IDEE/control/AnalysisControl
  */
+import AnalysisImplControl from 'impl/analysiscontrol';
 import template from '../../templates/analysis';
 import infoanalysis from '../../templates/infoanalysis';
 import pointProfileTemplate from '../../templates/pointprofile';
 import { getValue } from './i18n/language';
+import { WGS84, reprojectCoordinate, reprojectGeometry } from './geometryutils';
+import { styleForGeometry } from './featurestyle';
 import {
   BUFFER,
   ELEVATION,
-  MEASUREMENT,
   PROJECTION_INFO,
-  requireImplementation,
+  createImplementation,
+  supportsContracts,
 } from './contracts';
+
+const { measurements } = require('../../../../../geoprocesses');
 
 const warnElevationError = () => {
   console.warn('Error reading elevation profile'); // eslint-disable-line no-console
 };
 
+/**
+ * Contracts required from the platform implementation of the analysis control.
+ * @const
+ * @type {Array<Array<String>>}
+ */
+const CONTRACTS = [ELEVATION, BUFFER, PROJECTION_INFO];
+
+/**
+ * URL del proceso que calcula la altitud de un punto.
+ * @const
+ * @type {String}
+ */
+const ELEVATION_PROCESS_URL = 'https://api-processes.idee.es/processes/getElevation/execution';
+
+/**
+ * Distancia entre los puntos del perfil topográfico.
+ * @const
+ * @type {Number}
+ */
+const ELEVATION_PROFILE_DISTANCE = 1000;
+
+/**
+ * Valor que devuelve el servicio de altitudes cuando no tiene datos.
+ * @const
+ * @type {Number}
+ */
+const NO_DATA_VALUE = -9999;
+
+/**
+ * Tiempo en milisegundos que se muestra el aviso de error de las altitudes.
+ * @const
+ * @type {Number}
+ */
+const ELEVATION_ERROR_TIME = 6000;
+
+/**
+ * Proyección del GeoJSON con áreas.
+ * @const
+ * @type {String}
+ */
+const AREA_GEOJSON_PROJECTION = 'EPSG:3857';
+
+/**
+ * Opciones de la ventana del perfil topográfico.
+ * @function
+ * @param {Array<String>|String} graphs Gráficas ('profile' y/o 'elevationGain').
+ * @returns {Object} Opciones.
+ */
+const profileOptions = (graphs) => ({
+  graphs,
+  title: getValue('analysisProfile'),
+  width: 400,
+  height: 200,
+  controlClassName: 'ol-control-vector',
+  downloadClassName: 'vectorsmanagement-icon-descargar',
+  draggable: true,
+  centered: true,
+  chart: {
+    margin: {
+      top: 25, left: 55, bottom: 45, right: 25,
+    },
+    fontSize: 12,
+    titleFontSize: 14,
+    lineWidth: 5,
+  },
+});
+
+/**
+ * Vértices de los que se calcula el perfil topográfico: los de la línea, los de todas las
+ * partes de una multilínea o los contornos exteriores de los polígonos.
+ * @function
+ * @param {Object} geometry Geometría GeoJSON.
+ * @returns {Array<Array<Number>>} Vértices.
+ */
+const profileVertices = ({ type, coordinates }) => {
+  let vertices;
+  if (type === 'MultiLineString') {
+    vertices = [].concat(...coordinates);
+  } else if (type === 'Polygon') {
+    vertices = coordinates[0].slice(0, -1);
+  } else if (type === 'MultiPolygon') {
+    vertices = [].concat(...coordinates.map((polygon) => polygon[0]));
+  } else {
+    vertices = coordinates.slice();
+  }
+  return vertices;
+};
+
+/**
+ * Longitud elipsoidal de una línea en grados.
+ * @function
+ * @param {Array<Array<Number>>} coordinates Vértices [lon, lat].
+ * @returns {Number} Longitud en metros.
+ */
+const ellipsoidalLength = (coordinates) => coordinates.slice(1).reduce((length, b, i) => {
+  const a = coordinates[i];
+  let total = length;
+  if (a[0] !== b[0] || a[1] !== b[1]) {
+    total += measurements.calculateDistance(a[1], a[0], b[1], b[0]);
+  }
+  return total;
+}, 0);
+
 export default class AnalysisControl extends IDEE.Control {
+  /**
+   * Indicates whether the platform of the build provides the implementation of this control.
+   *
+   * @public
+   * @function
+   * @returns {Boolean} true if the implementation fulfils the contracts of this control
+   * @api
+   */
+  static isSupported() {
+    return supportsContracts(AnalysisImplControl, CONTRACTS);
+  }
+
   /**
   * @classdesc
   * Main constructor of the class. Creates a PluginControl
@@ -27,18 +147,21 @@ export default class AnalysisControl extends IDEE.Control {
   * @extends {IDEE.Control}
   * @param {IDEE.Map} map
   * @param {VectorsManagementControl} managementControl
-  * @param {Object} impl platform implementation (MEASUREMENT, ELEVATION, BUFFER,
-  * PROJECTION_INFO)
   * @api stable
   */
-  constructor(map, managementControl, impl) {
+  constructor(map, managementControl) {
     // 1. checks if the implementation fulfils the contracts of this control
-    requireImplementation(impl, [MEASUREMENT, ELEVATION, BUFFER, PROJECTION_INFO], 'exception.impl_analysiscontrol');
+    const impl = createImplementation(
+      AnalysisImplControl,
+      CONTRACTS,
+      'exception.impl_analysiscontrol',
+      map,
+    );
 
     // 2. implementation of this control
     super('Analysis', impl);
 
-    this.getImpl().facadeControl = this;
+    impl.facadeControl = this;
 
     this.map_ = map;
 
@@ -67,7 +190,7 @@ export default class AnalysisControl extends IDEE.Control {
     /**
      * Style for buffer layer
      */
-    this.bufferLayerStyle = new IDEE.style.Polygon({
+    this.bufferLayerStyle = styleForGeometry('Polygon', {
       stroke: { color: '#71a7d3' },
       fill: { color: '#71a7d3', opacity: 0.6 },
     });
@@ -165,10 +288,9 @@ export default class AnalysisControl extends IDEE.Control {
     });
     this.template.querySelector('#vectorsmanagement-analysis-btn').addEventListener('click', this.calculateAnalysis.bind(this));
     this.template.querySelector('#vectorsmanagement-btnToGeojson').addEventListener('click', () => {
-      const controlSelected = this.managementControl_.selectionControl;
-      // eslint-disable-next-line no-underscore-dangle
-      const selectFeatures = controlSelected.selection_ === 'layer' ? this.layer_.getFeatures() : controlSelected.getSelectedFeatures();
-      const featuresArea = this.getImpl().getAreaGeoJSON(selectFeatures);
+      const selectFeatures = this.managementControl_.getSelection() === 'layer'
+        ? this.layer_.getFeatures() : this.managementControl_.getSelectedFeatures();
+      const featuresArea = this.getAreaGeoJSON(selectFeatures);
       const pre = JSON.stringify(featuresArea.length === 1
         ? featuresArea[0] : featuresArea, null, 2);
       IDEE.dialog.info(`<pre class="vectorsmanagement-dialogCode"><code>${pre}</code></pre>`, 'GeoJSON');
@@ -259,7 +381,7 @@ export default class AnalysisControl extends IDEE.Control {
       } else {
         this.feature = selectedFeatures[0];
         if (this.feature.getGeometry().type === 'Point') {
-          this.getImpl().calculatePoint(this.feature).then((pointXYZ) => {
+          this.calculatePoint(this.feature).then((pointXYZ) => {
             document.querySelector('#vectorsmanagement-analysis-btn-container').classList.remove('closed');
             this.clearAnalysisResult_();
             if (pointXYZ) {
@@ -272,7 +394,7 @@ export default class AnalysisControl extends IDEE.Control {
         } else {
           this.requestProfile_(this.feature).then((profile) => {
             if (profile) {
-              this.getImpl().showProfile(profile, this.managementControl_.profileGraphs);
+              this.showProfile(profile);
             }
           }).catch(warnElevationError);
         }
@@ -291,7 +413,7 @@ export default class AnalysisControl extends IDEE.Control {
    * @returns {Promise<Array|undefined>} profile coordinates [x, y, altitude]
    */
   requestProfile_(feature) {
-    return this.getImpl().calculateProfile(feature).then((profile) => {
+    return this.calculateProfile(feature).then((profile) => {
       document.querySelector('#vectorsmanagement-analysis-btn-container').classList.add('closed');
       this.clearAnalysisResult_();
       return profile;
@@ -386,7 +508,7 @@ export default class AnalysisControl extends IDEE.Control {
     const selection = this.managementControl_.getSelection();
     const bufferFeatures = [];
     let features = [];
-    const layerID = this.getImpl().getLayerId(this.managementControl_.selectionControl.getLayer());
+    const layerID = this.getImpl().getLayerId(this.layer_);
     if (selection === 'feature') { // buffer de los features seleccionados
       features = this.managementControl_.getSelectedFeatures();
     } else { // buffer de toda la capa
@@ -409,7 +531,233 @@ export default class AnalysisControl extends IDEE.Control {
    * @api
    */
   createFeatureBuffer(feature, distance, layerID) {
-    return this.getImpl().createBufferFeature(feature, distance, layerID);
+    const projection = this.map_.getProjection().code;
+    const geometry = reprojectGeometry(feature.getGeometry(), projection, WGS84);
+    const buffered = turf.buffer(
+      { type: 'Feature', geometry, properties: {} },
+      parseInt(distance, 10),
+      { units: 'meters' },
+    );
+    return this.getImpl().createBufferFeature(
+      reprojectGeometry(buffered.geometry, WGS84, projection),
+      { ...feature.getAttributes(), parentID: layerID },
+    );
+  }
+
+  /**
+   * Este método calcula la altitud de un punto.
+   *
+   * @public
+   * @function
+   * @param {IDEE.Feature} feature Punto.
+   * @returns {Promise<Object|undefined>} Coordenadas en la proyección del mapa y en
+   * geográficas, con la altitud en metros; undefined si no hay datos o falla la consulta.
+   */
+  calculatePoint(feature) {
+    const { code } = this.map_.getProjection();
+    const [x, y] = feature.getGeometry().coordinates;
+    const pointXYZ = {
+      map: { coordinates: [x, y], projection: code },
+      geographic: { coordinates: reprojectCoordinate([x, y], code, WGS84), projection: WGS84 },
+    };
+    const srs = this.getImpl().getElevationProjection();
+    return this.requestAltitude_(reprojectCoordinate([x, y], code, srs), srs)
+      .then((altitude) => {
+        let point;
+        if (altitude !== undefined && altitude !== NO_DATA_VALUE) {
+          pointXYZ.altitude = parseFloat(altitude);
+          point = pointXYZ;
+        }
+        return point;
+      })
+      .catch(() => {
+        this.notifyElevationError_();
+        return undefined;
+      });
+  }
+
+  /**
+   * Este método calcula el perfil topográfico de una línea o de los contornos de un
+   * polígono.
+   *
+   * @public
+   * @function
+   * @param {IDEE.Feature} feature Objeto geográfico.
+   * @returns {Promise<Array|undefined>} Puntos [x, y, altitud] en la proyección del mapa;
+   * undefined si no hay datos o falla la consulta.
+   */
+  calculateProfile(feature) {
+    const { code } = this.map_.getProjection();
+    const srs = this.getImpl().getElevationProjection();
+    const vertices = profileVertices(feature.getGeometry())
+      .map(([x, y]) => reprojectCoordinate([x, y], code, srs));
+    return IDEE.elevation.getProfile(vertices, srs.split(':')[1], {
+      distance: ELEVATION_PROFILE_DISTANCE,
+    })
+      .catch(() => {
+        this.notifyElevationError_();
+        return undefined;
+      })
+      .then((response) => {
+        let profile;
+        if (response) {
+          profile = response.map((point) => [
+            ...reprojectCoordinate([point[0], point[1]], srs, code),
+            Number(parseFloat(point[2]).toFixed(2)),
+          ]);
+        }
+        return profile;
+      });
+  }
+
+  /**
+   * Consulta la altitud de un punto al servicio de procesos.
+   * @private
+   * @function
+   * @param {Array<Number>} coordinate Punto.
+   * @param {String} srs Proyección del punto.
+   * @returns {Promise<Number|undefined>} Altitud. Se rechaza si la consulta falla.
+   */
+  requestAltitude_(coordinate, srs) {
+    return fetch(ELEVATION_PROCESS_URL, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        inputs: {
+          crs: parseInt(srs.split(':')[1], 10),
+          geom: JSON.stringify({
+            type: 'Feature',
+            geometry: { type: 'Point', coordinates: [coordinate[0], coordinate[1]] },
+          }),
+        },
+      }),
+    })
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error(`Elevation request failed: ${response.status}`);
+        }
+        return response.json();
+      })
+      .then((response) => (response ? response.values[0] : undefined));
+  }
+
+  /**
+   * Avisa de que no se han podido consultar las altitudes.
+   * @private
+   * @function
+   */
+  notifyElevationError_() {
+    IDEE.toast.error(getValue('exception.query_profile'), null, ELEVATION_ERROR_TIME);
+  }
+
+  /**
+   * Este método muestra el perfil topográfico, sustituyendo al anterior.
+   *
+   * @public
+   * @function
+   * @param {Array<Array<Number>>} profile Puntos [x, y, altitud] en la proyección del mapa.
+   * @param {Array<String>|String} [graphs] Gráficas ('profile' y/o 'elevationGain'). Por
+   * defecto, las del parámetro profileGraphs del plugin.
+   */
+  showProfile(profile, graphs = this.managementControl_.profileGraphs) {
+    this.getImpl().showProfile(profile, profileOptions(graphs));
+  }
+
+  /**
+   * Este método cierra el perfil topográfico, si lo hay.
+   *
+   * @public
+   * @function
+   */
+  closeProfile() {
+    this.getImpl().closeProfile();
+  }
+
+  /**
+   * Este método calcula la longitud elipsoidal de una línea o multilínea.
+   *
+   * @public
+   * @function
+   * @param {IDEE.Feature} feature Objeto geográfico.
+   * @returns {Number} Longitud en metros (0 si no es una línea).
+   */
+  getFeatureLength(feature) {
+    const projection = this.map_.getProjection().code;
+    const { type, coordinates } = reprojectGeometry(feature.getGeometry(), projection, WGS84);
+    let length = 0;
+    if (type === 'MultiLineString') {
+      length = coordinates.reduce((total, line) => total + ellipsoidalLength(line), 0);
+    } else if (type === 'LineString') {
+      length = ellipsoidalLength(coordinates);
+    }
+    return length;
+  }
+
+  /**
+   * Este método calcula el área de un polígono o multipolígono sobre la esfera.
+   *
+   * @public
+   * @function
+   * @param {IDEE.Feature} feature Objeto geográfico.
+   * @returns {Number} Área en metros cuadrados (0 si no es un polígono).
+   */
+  getFeatureArea(feature) {
+    const projection = this.map_.getProjection().code;
+    return measurements.calculateArea(reprojectGeometry(feature.getGeometry(), projection, WGS84));
+  }
+
+  /**
+   * Este método devuelve el GeoJSON de unos objetos geográficos con su área, en EPSG:3857.
+   *
+   * @public
+   * @function
+   * @param {Array<IDEE.Feature>} features Objetos geográficos.
+   * @returns {Array<Object>} Objetos GeoJSON con la propiedad area ({ km2, m2 }).
+   */
+  getAreaGeoJSON(features) {
+    const projection = this.map_.getProjection().code;
+    return features.map((feature) => {
+      const geojson = feature.getGeoJSON();
+      const geographic = reprojectGeometry(geojson.geometry, projection, WGS84);
+      const area = measurements.calculateArea(geographic);
+      return {
+        ...geojson,
+        geometry: reprojectGeometry(geojson.geometry, projection, AREA_GEOJSON_PROJECTION),
+        properties: {
+          area: {
+            km2: area / (10 ** 6),
+            m2: area,
+          },
+        },
+      };
+    });
+  }
+
+  /**
+   * Este método calcula la longitud 3D de un perfil topográfico.
+   *
+   * @public
+   * @function
+   * @param {Array<Array<Number>>} profile Puntos [x, y, altitud] en la proyección del mapa.
+   * @returns {Number} Longitud en metros.
+   */
+  get3DLength(profile) {
+    const projection = this.map_.getProjection().code;
+    return profile.slice(1).reduce((length, b, i) => {
+      const a = profile[i];
+      let total = length;
+      if (a.toString() !== b.toString()) {
+        const [lonA, latA] = reprojectCoordinate(a, projection, WGS84);
+        const [lonB, latB] = reprojectCoordinate(b, projection, WGS84);
+        const distance = measurements.calculateDistance(latA, lonA, latB, lonB);
+        const elevation = Math.abs(a[2] - b[2]);
+        total += Math.sqrt((distance * distance) + (elevation * elevation));
+      }
+      return total;
+    }, 0);
   }
 
   /**
@@ -544,16 +892,17 @@ export default class AnalysisControl extends IDEE.Control {
     switch (feature.getGeometry().type) {
       case 'Point':
       case 'MultiPoint':
-        const [x, y] = this.getImpl().getFeatureCoordinates(feature);
+        const [x, y] = feature.getGeometry().coordinates;
         if (infoContainer !== null) {
+          const factor = ['d', 'degrees'].includes(this.map_.getProjection().units) ? 1e6 : 1e3;
           point = {};
-          point.x = Math.round(x * 1000) / 1000;
-          point.y = Math.round(y * 1000) / 1000;
+          point.x = Math.round(x * factor) / factor;
+          point.y = Math.round(y * factor) / factor;
         }
         break;
       case 'LineString':
       case 'MultiLineString':
-        let lineLength = this.getImpl().calculateFeatureLengthEllipsoidal(feature);
+        let lineLength = this.getFeatureLength(feature);
         let units = 'km';
         if (lineLength > 1000) {
           lineLength = ((lineLength / 1000).toFixed(2)).replace('.', ',');
@@ -569,7 +918,7 @@ export default class AnalysisControl extends IDEE.Control {
         break;
       case 'Polygon':
       case 'MultiPolygon':
-        let area = this.getImpl().getFeatureArea(feature);
+        let area = this.getFeatureArea(feature);
         let areaUnits = 'km';
         if (area > 10000) {
           area = Math.round((area / 1000000) * 100) / 100;
@@ -595,6 +944,13 @@ export default class AnalysisControl extends IDEE.Control {
         point,
         line,
         polygon,
+        translations: {
+          coordinates: getValue('infoanalysis.coordinates'),
+          distance: getValue('infoanalysis.distance'),
+          calculating: getValue('infoanalysis.calculating'),
+          area: getValue('infoanalysis.area'),
+          surface: getValue('infoanalysis.surface'),
+        },
       },
     });
 
@@ -605,7 +961,7 @@ export default class AnalysisControl extends IDEE.Control {
     if (infoLine3D) {
       this.requestProfile_(feature).then((profile) => {
         if (profile) {
-          const length3D = this.getImpl().get3DLength(profile);
+          const length3D = this.get3DLength(profile);
           infoLine3D.innerHTML = length3D < 1000
             ? `${((length3D).toFixed(2)).replace('.', ',')} m`
             : `${((length3D / 1000).toFixed(2)).replace('.', ',')} km`;
@@ -624,7 +980,7 @@ export default class AnalysisControl extends IDEE.Control {
   destroy() {
     this.map_.un(IDEE.evt.REMOVED_LAYER, this.destroyLayerBufferFN);
     this.closePointProfile();
-    this.getImpl().closeProfile();
+    this.closeProfile();
   }
 
   /**
@@ -643,10 +999,9 @@ export default class AnalysisControl extends IDEE.Control {
       return;
     }
 
-    const selectLayer = this.managementControl_.selectionControl.getLayer();
-    const layerID = this.getImpl().getLayerId(selectLayer);
+    const layerID = this.getImpl().getLayerId(this.layer_);
     const features = this.bufferLayer.getFeatures()
-      .filter((f) => this.getImpl().getParentId(f) === layerID);
+      .filter((f) => f.getAttribute('parentID') === layerID);
     this.bufferLayer.removeFeatures(features);
   }
 

@@ -1,4 +1,4 @@
-import { Aggregate } from '../turftypes';
+import { Aggregate, ErrorKey, OperationError } from '../turftypes';
 import { FIELD_POLICIES, sourceLayers } from './fieldpolicies';
 
 /**
@@ -117,7 +117,7 @@ export default class AttributeSchema {
     if (values.length <= 1) return values.length === 1 ? values[0] : null;
     const policy = FIELD_POLICIES[this.fieldPolicy];
     if (!policy) {
-      throw new Error(`La columna ${column.name} no tiene forma de combinar varios elementos`);
+      throw new OperationError(ErrorKey.FIELD_COMBINE, { field: column.name });
     }
     return policy.combine(values);
   }

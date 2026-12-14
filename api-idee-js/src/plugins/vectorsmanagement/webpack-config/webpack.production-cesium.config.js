@@ -19,6 +19,9 @@ module.exports = {
     path: path.resolve(__dirname, '..', 'dist'),
     filename: '[name].js',
   },
+  externals: {
+    cesium: 'Cesium',
+  },
   resolve: {
     alias: {
       templates: path.resolve(__dirname, '../src/templates'),

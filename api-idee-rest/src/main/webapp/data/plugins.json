@@ -24,6 +24,18 @@
     "obsolete": false
   },
   {
+    "name": "bidirectionallink",
+    "plugin": "[bidirectionallink]",
+    "version": "v1.0",
+    "url_es": "bidirectionallink.jsp?language=es",
+    "url_en": "bidirectionallink.jsp?language=en",
+    "url_ca": "bidirectionallink.jsp?language=ca",
+    "url_git": "https://github.com/Desarrollos-IDEE/API-IDEE/tree/master/api-idee-js/src/plugins/bidirectionallink",
+    "image": "img/api-logo.png",
+    "description": "Muestra la normativa HTML de los GeoPackages con tablas de visor (visor_*) y vincula en ambos sentidos sus artículos con las geometrías del mapa.",
+    "obsolete": false
+  },
+  {
     "name": "buffer",
     "plugin": "[buffer]",
     "version": "v1.0",

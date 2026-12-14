@@ -543,6 +543,7 @@ export const ErrorKey = Object.freeze({
   PARAM: 'param',
   OPTION_UNAVAILABLE: 'optionUnavailable',
   UNKNOWN_FIELD: 'unknownField',
+  FIELD_COMBINE: 'fieldCombine',
   RADIUS_ZERO: 'radiusZero',
   NEGATIVE_RADIUS: 'negativeRadius',
   GEOMETRY: 'geometry',

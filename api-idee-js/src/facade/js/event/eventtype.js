@@ -384,6 +384,14 @@ export const CHANGE_PROJ = 'change:proj';
 export const CHANGE_STYLE = 'change:style';
 
 /**
+ * Evento que se produce cuando se ha cambiado la atribución de una capa.
+ * @public
+ * @type {string}
+ * @api
+ */
+export const CHANGE_ATTRIBUTION = 'change:attribution';
+
+/**
  * Evento que se produce cuando se ha cambiado el zoom.
  * @public
  * @type {string}
@@ -486,3 +494,13 @@ export const CHANGE_ROTATION = 'change:rotation';
  * @api
  */
 export const LOAD_ALL_TILES = 'load:alltiles';
+
+/**
+ * Evento de `window` que se produce al cambiar la implementación del mapa con el control
+ * ImplementationSwitcher. Su `detail` contiene el mapa nuevo (`map`), su implementación
+ * (`implementation`) y la anterior (`previous`).
+ * @public
+ * @type {string}
+ * @api
+ */
+export const IMPLEMENTATION_CHANGE = 'idee:implementationchange';

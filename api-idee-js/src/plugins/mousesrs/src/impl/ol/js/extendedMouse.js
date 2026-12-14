@@ -2,7 +2,6 @@
  * @module IDEE/impl/control/Mouse
  */
 
-import { getValue } from '../../../facade/js/i18n/language';
 import WCSLoaderManager from './wcsloadermanager';
 
 const COVERAGE_NAME = 'OGCApiCoverage';
@@ -25,21 +24,15 @@ class Mouse extends ol.control.MousePosition {
     super(vendorOptions);
 
     /**
-     * Coordinate format given in OpenLayers format.
+     * Función de la fachada que construye el HTML de la posición.
      * @private
-     * @type {Object}
+     * @type {function(Array<Number>|null, Number|null): String}
      */
-    this.coordinateFormat = vendorOptions.coordinateFormat;
-
-    this.label = vendorOptions.label;
+    this.formatPosition_ = vendorOptions.formatPosition;
 
     this.mapProjection_ = vendorOptions.projection;
 
     this.target = vendorOptions.target;
-
-    this.geoDecimalDigits = vendorOptions.geoDecimalDigits;
-
-    this.utmDecimalDigits = vendorOptions.utmDecimalDigits;
 
     this.activeZ = vendorOptions.activeZ;
 
@@ -272,18 +265,15 @@ class Mouse extends ol.control.MousePosition {
 
       const map = this.getMap();
       const coordinate = map.getCoordinateFromPixel(pixel);
+      let elevation = null;
       if (coordinate) {
         this.transform_(coordinate, coordinate);
-        html = `${this.coordinateFormat(coordinate)}`.replace('.', ',').replace('.', ',').replace(', ', '&nbsp;&nbsp;&nbsp;');
         if (this.activeZ) {
-          const value = this.mode_ === 'wcs' ? this.getZByWCS(pixel) : this.getZByTiff(pixel);
-          if (!Number.isNaN(value) && value > 0) {
-            html += `&nbsp;&nbsp;&nbsp;${value}`;
-          }
+          elevation = this.mode_ === 'wcs' ? this.getZByWCS(pixel) : this.getZByTiff(pixel);
         }
       }
 
-      html += ` | <b role="button" tabindex="${this.order}" aria-label="${getValue('accessibility.src')}" class="m-mousesrs-pointer">${this.label}</b>`;
+      html = this.formatPosition_(coordinate, elevation);
     }
 
     if (!this.renderedHTML_ || html !== this.renderedHTML_) {
