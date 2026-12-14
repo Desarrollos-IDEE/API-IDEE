@@ -33,6 +33,34 @@ const getActive = (page) => page.evaluate(() => {
   };
 });
 
+// Tooltips con el resultado de las mediciones terminadas (los que quedan fijos en el mapa)
+const FINISHED_TOOLTIPS = '.m-measure-tooltip.measure.static';
+
+/**
+ * Dibuja una geometría con clics reales sobre el mapa y la termina con doble clic en el
+ * último vértice. Los puntos son desplazamientos en píxeles respecto al centro del mapa,
+ * lejos de los paneles de controles.
+ *
+ * @param {Page} page página de Playwright
+ * @param {Array<Array<number>>} offsets desplazamientos [dx, dy] de cada vértice
+ */
+const drawGeometry = async (page, offsets) => {
+  const box = await page.locator('#map').boundingBox();
+  const points = offsets.map(([dx, dy]) => ({
+    x: box.x + (box.width / 2) + dx,
+    y: box.y + (box.height / 2) + dy,
+  }));
+  const last = points.pop();
+  // eslint-disable-next-line no-restricted-syntax
+  for (const point of points) {
+    // Se mueve el ratón antes de pulsar para que el control actualice su tooltip
+    await page.mouse.move(point.x, point.y, { steps: 3 });
+    await page.mouse.click(point.x, point.y);
+  }
+  await page.mouse.move(last.x, last.y, { steps: 3 });
+  await page.mouse.dblclick(last.x, last.y);
+};
+
 /**
  * Registra el test del control MeasureBar para una implementación.
  *
@@ -76,14 +104,30 @@ const registerMeasureBarTests = (impl, url) => {
     expect(await getActive(page), 'Al pulsar distancias solo debe estar activa esa herramienta')
       .toEqual({ length: true, area: false });
 
+    // Mide una línea de dos vértices: el resultado queda fijo en el mapa, en m o km
+    const medidas = page.locator(FINISHED_TOOLTIPS);
+    const distancias = medidas.filter({ hasText: /^\d[\d.,]*\s(m|km)$/ });
+    await drawGeometry(page, [[-150, 0], [150, 0]]);
+    await expect(medidas, 'Al terminar la línea debe quedar una medida en el mapa').toHaveCount(1);
+    await expect(distancias, 'La medida de la línea debe ser una distancia en m o km').toHaveCount(1);
+
     // Al pulsar área se activa y se desactiva distancias (solo una herramienta a la vez)
     await page.locator(SELECTORS.areaBtn).click();
     await expect(area, 'Al pulsar área el botón debe marcarse como activo').toHaveClass(/activated/);
     expect(await getActive(page), 'Al pulsar área solo debe estar activa esa herramienta')
       .toEqual({ length: false, area: true });
 
-    // Al pulsar borrar se desactivan las herramientas
+    // Mide un polígono de tres vértices (triángulo): se suma una medida, en m2, ha o km2. No se
+    // asume el orden de las medidas en el DOM, que depende de la implementación
+    const areas = medidas.filter({ hasText: /^\d[\d.,]*\s(m2|ha|km2)$/ });
+    await drawGeometry(page, [[-150, 80], [0, -80], [150, 80]]);
+    await expect(medidas, 'Al terminar el polígono debe haber dos medidas en el mapa').toHaveCount(2);
+    await expect(areas, 'La medida del polígono debe ser un área en m2, ha o km2').toHaveCount(1);
+    await expect(distancias, 'La medida de la línea debe conservarse al medir el polígono').toHaveCount(1);
+
+    // Al pulsar borrar se eliminan las medidas y se desactivan las herramientas
     await clear.locator('button').click();
+    await expect(medidas, 'Tras borrar no debe quedar ninguna medida en el mapa').toHaveCount(0);
     expect(await getActive(page), 'Tras borrar no debe haber ninguna herramienta activa')
       .toEqual({ length: false, area: false });
 
