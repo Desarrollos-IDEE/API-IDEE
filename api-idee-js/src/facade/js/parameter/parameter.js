@@ -2104,6 +2104,29 @@ export const getDisplayInLayerSwitcherWMS = (parameter) => {
 };
 
 /**
+ * Separa el valor de "extract" del de "queryable" (alias obsoleto), para que la
+ * capa solo avise del uso de "queryable" cuando el usuario lo haya indicado.
+ * En formato cadena el valor se considera siempre "extract".
+ * - ⚠️ Advertencia: Este método no debe ser llamado por el usuario.
+ *
+ * @function
+ * @param {string|Object} parameter Parámetros de la capa.
+ * @param {Function} getQueryable Analizador del tipo de capa (WMS o WMTS).
+ * @returns {{extract: (boolean|undefined), queryable: (boolean|undefined)}} Valores analizados.
+ */
+const splitExtractQueryable = (parameter, getQueryable) => {
+  if (isObject(parameter)) {
+    return {
+      extract: getQueryable({ extract: parameter.extract }),
+      queryable: isUndefined(parameter.queryable)
+        ? undefined
+        : getQueryable({ queryable: parameter.queryable }),
+    };
+  }
+  return { extract: getQueryable(parameter), queryable: undefined };
+};
+
+/**
  * Analiza el parámetro para obtener si la capa WMS es consultable.
  * - ⚠️ Advertencia: Este método no debe ser llamado por el usuario.
  *
@@ -2324,7 +2347,7 @@ export const wms = (userParameters) => {
     const version = getVersionWMS(userParam);
     const options = getOptionsWMS(userParam);
     const displayInLayerSwitcher = getDisplayInLayerSwitcherWMS(userParam);
-    const queryable = getQueryableWMS(userParam);
+    const { extract, queryable } = splitExtractQueryable(userParam, getQueryableWMS);
     const visibility = getVisibilityWMS(userParam);
     const useCapabilities = getUseCapabilitiesWMS(userParam);
     const mergeLayers = getMergeLayersWMS(userParam);
@@ -2341,6 +2364,7 @@ export const wms = (userParameters) => {
       maxExtent: maxExtentWMS,
       version,
       displayInLayerSwitcher,
+      extract,
       queryable,
       visibility,
       options,
@@ -3514,8 +3538,10 @@ export const wmts = (userParameters) => {
     // get displayInLayerSwitcher
     layerObj.displayInLayerSwitcher = getDisplayInLayerSwitcherWMTS(userParam);
 
-    // get queryable
-    layerObj.queryable = getQueryableWMTS(userParam);
+    // get extract ("queryable" solo si el usuario lo indica, por ser obsoleto)
+    const { extract, queryable } = splitExtractQueryable(userParam, getQueryableWMTS);
+    layerObj.extract = extract;
+    layerObj.queryable = queryable;
 
     // get visibility
     layerObj.visibility = getVisibilityWMTS(userParam);

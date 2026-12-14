@@ -320,6 +320,7 @@ class WMS extends LayerBase {
    *
    * @function
    * @returns {Boolean} Verdadero es consultable, falso si no.
+   * @deprecated Obsoleto, usar "isExtractable" de la fachada (IDEE.Layer).
    * @api stable
    * @expose
    */

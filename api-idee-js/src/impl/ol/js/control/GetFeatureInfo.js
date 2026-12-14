@@ -302,7 +302,7 @@ class GetFeatureInfo extends Control {
     const infos = [];
 
     geotiffLayers.forEach((layer) => {
-      if (!layer.isVisible() || !layer.extract) {
+      if (!layer.isVisible() || !layer.isExtractable()) {
         return;
       }
       const data = layer.getData(pixel);
@@ -335,7 +335,7 @@ class GetFeatureInfo extends Control {
     const pixel = evt.pixel;
     const coordinate = evt.coordinate;
     const layerResults = await Promise.all(xyzLayers.map(async (layer) => {
-      if (!layer.isVisible() || layer.extract === false) {
+      if (!layer.isVisible() || !layer.isExtractable()) {
         return null;
       }
       const displayOptions = getXyzExtractDisplayOptions(layer.extract);

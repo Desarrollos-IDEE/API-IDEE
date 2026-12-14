@@ -800,6 +800,9 @@ class LayerBase extends Base {
    * @api
    */
   get extract() {
+    if (LayerBase.EXTRACT_UNSUPPORTED_TYPES.includes(this.type)) {
+      return false;
+    }
     const { extract } = this.getImpl();
     return isUndefined(extract) || extract === null ? false : extract;
   }
