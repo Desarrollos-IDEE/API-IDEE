@@ -1,0 +1,43 @@
+/* Panzoom para Cesium: mismo aspecto que ol-zoom de OpenLayers */
+.m-panzoom-cesium {
+    display: block;
+    background-color: transparent;
+}
+
+.m-panzoom-cesium>button {
+    display: block;
+    margin: 0;
+    padding: 0;
+    width: 30px;
+    height: 30px;
+    font-family: var(--idee-font-family);
+    font-size: var(--idee-font-size-body-l);
+    font-weight: var(--idee-font-weight-bold);
+    line-height: .4em;
+    text-align: center;
+    text-decoration: none;
+    color: white;
+    background-color: var(--idee-color-primary);
+    border: 2px solid white;
+    opacity: .75;
+    cursor: pointer;
+    box-shadow: var(--idee-shape-box-shadow);
+}
+
+.m-panzoom-cesium>.m-panzoom-zoom-in {
+    border-radius: var(--idee-shape-border-radius) var(--idee-shape-border-radius) 0 0;
+}
+
+.m-panzoom-cesium>.m-panzoom-zoom-out {
+    border-radius: 0 0 var(--idee-shape-border-radius) var(--idee-shape-border-radius);
+    border-top: none;
+}
+
+.m-panzoom-cesium>button:hover,
+.m-panzoom-cesium>button:focus {
+    background-color: var(--idee-color-links);
+}
+
+.m-panzoom-cesium>button:active {
+    background-color: var(--idee-color-primary-dark);
+}

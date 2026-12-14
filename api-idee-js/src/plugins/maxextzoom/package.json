@@ -18,9 +18,11 @@
     "prebuild:ol": "node task/create-entrypoint-ol.js",
     "prebuild:cesium": "node task/create-entrypoint-cesium.js",
     "build": "webpack --config=webpack-config/webpack.production-ol.config.js && webpack --config=webpack-config/webpack.production-cesium.config.js",
-    "test-build": "npm run build && live-server --open=test/prod.html",
+    "test-build": "npm run build && live-server --open=test/prod-ol.html",
+    "test-build:cesium": "npm run build && live-server --open=test/prod-cesium.html",
     "test:playwright-ol": "playwright test /maxextzoom/test/playwright/ol/* --config=../../../playwright-config/playwright-ol.config.js",
-    "test:all": "npm run test:playwright-ol",
+    "test:playwright-cesium": "playwright test /maxextzoom/test/playwright/cesium/* --config=../../../playwright-config/playwright-cesium.config.js",
+    "test:all": "npm run test:playwright-ol; ol=$?; npm run test:playwright-cesium; ce=$?; exit $((ol || ce))",
     "check": "eslint ./src",
     "fix": "eslint --fix ./src"
   },

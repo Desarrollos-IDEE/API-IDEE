@@ -103,6 +103,9 @@ export const mockTiles = async (page) => {
 /** Tiempo máximo de la navegación, menor que el del test para que falle con su propio error. */
 const NAVIGATION_TIMEOUT = { ol: 30000, cesium: 60000 };
 
+/** Hoja de Google Fonts que importa la hoja del núcleo (idee.css). */
+const GOOGLE_FONTS = 'https://fonts.googleapis.com/**';
+
 /**
  * Abre la página de la implementación. Espera a DOMContentLoaded: los scripts del
  * núcleo y del plugin ya se han ejecutado y no hace falta esperar al resto de
@@ -113,6 +116,7 @@ const NAVIGATION_TIMEOUT = { ol: 30000, cesium: 60000 };
  * @param {String} impl 'ol' o 'cesium'.
  */
 export const openPage = async (page, impl) => {
+  await page.route(GOOGLE_FONTS, (route) => route.fulfill({ contentType: 'text/css', body: '' }));
   const pending = new Set();
   const onRequest = (request) => pending.add(request);
   const onDone = (request) => pending.delete(request);

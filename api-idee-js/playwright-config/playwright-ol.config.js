@@ -38,7 +38,13 @@ export default defineConfig({
   projects: [
     {
       name: 'Google Chrome',
-      use: { ...devices['Desktop Chrome'], channel: 'chrome' },
+      use: {
+        ...devices['Desktop Chrome'],
+        channel: 'chrome',
+        launchOptions: {
+          args: ['--enable-unsafe-swiftshader', ...(process.env.PW_SOFTWARE_GL ? ['--disable-gpu'] : [])],
+        },
+      },
     },
 
     // {

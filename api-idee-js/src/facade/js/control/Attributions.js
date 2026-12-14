@@ -951,7 +951,7 @@ class Attributions extends Control {
    *
    * @example
    * const control = new IDEE.control.Attributions({
-   *   position: 'left',
+   *   position: 'right',
    *   tooltip: 'Reconocimientos de la capa',
    *   order: 2,
    *   collapsible: false,
@@ -973,7 +973,7 @@ class Attributions extends Control {
 
     this.registry_ = new AttributionRegistry();
 
-    this.position = options.position ?? Position.LEFT;
+    this.position = options.position ?? Position.RIGHT;
 
     this.collapsible = isBoolean(options.collapsible) ? options.collapsible : true;
 
