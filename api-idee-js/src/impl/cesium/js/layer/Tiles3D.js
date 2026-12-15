@@ -82,7 +82,7 @@ class Tiles3D extends Layer {
    * - displayInLayerSwitcher: Indica si la capa se muestra en el selector de capas.
    * @param {Mx.parameters.LayerOptions} options Parámetros opcionales para la capa.
    * - style: Define el estilo de la capa.
-   * - extract: Activa la consulta por click en el objeto geográfico, por defecto, falso.
+   * - extract: Activa la consulta por click en el objeto geográfico, por defecto, verdadero.
    * - maximumScreenSpaceError: Error máximo de espacio en pantalla.
    * - clippingPlanes: Planos de recorte.
    * - ionAccessToken, ionServer, headers, queryParameters: Opciones de acceso.
