@@ -30,12 +30,12 @@
           "position": 2
         },
         {
-          "type": "Number",
+          "type": "number",
           "name": "featureCount",
           "position": 3
         },
         {
-          "type": "Number",
+          "type": "number",
           "name": "buffer",
           "position": 4
         },
