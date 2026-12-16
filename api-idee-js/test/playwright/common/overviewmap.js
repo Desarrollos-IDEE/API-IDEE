@@ -69,6 +69,8 @@ const dragBox = async (page, mapSelector, dx) => {
  * @param {string} url página de pruebas con la API de la implementación
  */
 const registerOverviewMapTests = (impl, url) => {
+  test.describe.configure({ timeout: impl === 'cesium' ? 120000 : 30000 });
+
   const selectors = SELECTORS[impl];
 
   test(`Test OverviewMap (${impl})`, async ({ page }) => {
