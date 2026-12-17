@@ -4,55 +4,74 @@
     "separator": "*!"
   },
   "constructor": "IDEE.plugin.VectorsManagement",
-  "parameters": [{
-    "type": "object",
-    "properties": [{
-      "type": "simple",
-      "name": "position",
-      "position": 0,
-      "possibleValues": ["TL", "TR", "BR", "BL"]
-    }, {
-      "type": "boolean",
-      "name": "collapsed",
-      "position": 1
-    }, {
-      "type": "boolean",
-      "name": "collapsible",
-      "position": 2
-    }, {
-      "type": "boolean",
-      "name": "selection",
-      "position": 3
-    }, {
-      "type": "boolean",
-      "name": "addlayer",
-      "position": 4
-    }, {
-      "type": "boolean",
-      "name": "analysis",
-      "position": 5
-    }, {
-      "type": "boolean",
-      "name": "creation",
-      "position": 6
-    }, {
-      "type": "boolean",
-      "name": "download",
-      "position": 7
-    }, {
-      "type": "boolean",
-      "name": "edition",
-      "position": 8
-    }, {
-      "type": "simple",
-      "name": "help",
-      "position": 9
-    }, {
-      "type": "boolean",
-      "name": "style",
-      "position": 10
-    }]
-  }],
+  "parameters": [
+    {
+      "type": "object",
+      "properties": [
+        {
+          "type": "simple",
+          "name": "position",
+          "position": 0,
+          "possibleValues": [
+            "TL",
+            "TR",
+            "BR",
+            "BL"
+          ]
+        },
+        {
+          "type": "boolean",
+          "name": "collapsed",
+          "position": 1
+        },
+        {
+          "type": "boolean",
+          "name": "collapsible",
+          "position": 2
+        },
+        {
+          "type": "boolean",
+          "name": "selection",
+          "position": 3
+        },
+        {
+          "type": "boolean",
+          "name": "addlayer",
+          "position": 4
+        },
+        {
+          "type": "boolean",
+          "name": "analysis",
+          "position": 5
+        },
+        {
+          "type": "boolean",
+          "name": "creation",
+          "position": 6
+        },
+        {
+          "type": "boolean",
+          "name": "download",
+          "position": 7
+        },
+        {
+          "type": "boolean",
+          "name": "edition",
+          "position": 8
+        },
+        {
+          "type": "simple",
+          "name": "help",
+          "position": 9
+        },
+        {
+          "type": "boolean",
+          "name": "style",
+          "position": 10
+        }
+      ]
+    }
+  ],
   "files": {
     "ol": {
       "scripts": [
@@ -75,10 +94,12 @@
     "name": "vectorsmanagement",
     "description": "Geometry drawing",
     "text": "Geometry management and downloading",
-    "version": "1.0.1",
+    "version": "1.1.0",
     "date": "3rd February 2024",
-    "author": "CNIG",
-    "org": "CNIG",
+    "author": "IDEE",
+    "org": "IDEE",
+    "homepage": " https://www.idee.es",
+    "funding": "Desarrollo financiado por los nodos participantes en el Grupo Técnico de Trabajo Desarrollos IDEE",
     "tags": "api-idee,plugin",
     "icon": "./facade/assets/icons/icons.svg"
   }
