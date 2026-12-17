@@ -62,3 +62,35 @@
     border-top: none;
 }
 /* ----------------------------------- */
+/****************
+    OVERVIEWMAP
+****************/
+
+.m-cesium-overviewmap {
+    display: block;
+    background-color: #fff;
+    border-radius: var(--idee-shape-border-radius);
+    box-shadow: var(--idee-shape-box-shadow);
+}
+
+/* El marco blanco es el margen del mapa (como en OL): el padding del
+   contenedor lo anula .m-control-panel>div.m-controls-panel>div */
+.m-cesium-overviewmap .m-cesium-overviewmap-map {
+    position: relative;
+    width: 150px;
+    height: 150px;
+    margin: 4px;
+    border: 0;
+    overflow: hidden;
+}
+
+/* Sobre el recuadro del minimapa se puede arrastrar (como en OL) */
+.m-cesium-overviewmap .m-cesium-overviewmap-map.m-cesium-overviewmap-box-hover {
+    cursor: move;
+}
+
+.m-cesium-overviewmap .m-cesium-overviewmap-map .cesium-widget,
+.m-cesium-overviewmap .m-cesium-overviewmap-map .cesium-widget canvas {
+    width: 100%;
+    height: 100%;
+}

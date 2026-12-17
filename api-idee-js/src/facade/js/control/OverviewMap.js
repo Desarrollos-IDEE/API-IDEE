@@ -5,8 +5,7 @@ import 'assets/css/controls/overviewmap';
 import myhelp from 'templates/overviewmaphelp';
 import OverviewMapImpl from 'impl/control/OverviewMap';
 import {
-  isUndefined, isNullOrEmpty, isObject, isBoolean,
-  isNumber,
+  isUndefined, isNullOrEmpty, isObject, isBoolean, isNumber,
 } from '../util/Utils';
 import Exception from '../exception/exception';
 import * as Position from '../ui/position';
@@ -28,6 +27,8 @@ import { compileSync } from '../util/Template';
  * @param {Number} [ratio] Relación del minimapa con respecto al mapa principal.
  * @param {string|IDEE.layer.WMS|IDEE.layer.WMTS|IDEE.layer.LayerGroup} [baseLayer] Capa
  * base que se mostrará en el mapa general.
+ * @param {Number} [toggleDelay=1000] Retardo en milisegundos, tras el primer renderizado
+ * completo del mapa principal, antes de encuadrar el minimapa.
 */
 
 /**
@@ -47,16 +48,19 @@ import { compileSync } from '../util/Template';
  * Por defecto es true.
  * @param {boolean} [collapsed=true] indica si el control está plegado o no por defecto.
  * Por defecto es true.
- * @param {boolean} [fixed=6] indica si el control muestra un mapa fijo.
+ * @param {boolean} [fixed=false] indica si el control muestra un mapa fijo.
  * Por defecto es false.
- * @param {Number} [zoom] Zoom del minimapa.
+ * @param {Number} [zoom=15] Zoom del minimapa.
  * @param {Number} [maxZoom] Zoom máximo del minimapa.
  * @param {Number} [minZoom] Zoom mínimo del minimapa.
  * @param {Number} [ratio] Relación del minimapa con respecto al mapa principal.
  * @param {string|IDEE.layer.WMS|IDEE.layer.WMTS|IDEE.layer.LayerGroup} [baseLayer] Capa
  * base que se mostrará en el mapa general.
  * El valor predeterminado es:
- * 'WMTS*http://www.ign.es/wmts/ign-base?*IGNBaseTodo*GoogleMapsCompatible*Mapa IGN*false*image/jpeg*false*'
+ * 'WMTS*http://www.ign.es/wmts/ign-base?*IGNBaseTodo*GoogleMapsCompatible*Mapa IGN*false*image/jpeg*false*false*true'
+ *
+ * @param {Number} [toggleDelay=1000] Retardo en milisegundos, tras el primer renderizado
+ * completo del mapa principal, antes de encuadrar el minimapa.
  *
  * @api
  * @extends {IDEE.Control}
@@ -211,12 +215,7 @@ class OverviewMap extends Control {
   * @api stable
   */
   createView(map) {
-    this.element = new Promise((success, fail) => {
-      const html = this.getImpl().getView();
-      // const html = IDEE.template.compileSync(template);
-      success(html);
-    });
-    return this.element;
+    this.element = this.getImpl().getView();
   }
 
   /**
