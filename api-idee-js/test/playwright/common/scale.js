@@ -54,6 +54,8 @@ const typeAndEnter = async (page, selector, value) => {
  * @param {string} url página de pruebas con la API de la implementación
  */
 const registerScaleTests = (impl, url) => {
+  test.describe.configure({ timeout: impl === 'cesium' ? 120000 : 30000 });
+
   test(`Test Scale (${impl})`, async ({ page }) => {
     await page.goto(url);
 

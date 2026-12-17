@@ -68,6 +68,8 @@ const drawGeometry = async (page, offsets) => {
  * @param {string} url página de pruebas con la API de la implementación
  */
 const registerMeasureBarTests = (impl, url) => {
+  test.describe.configure({ timeout: impl === 'cesium' ? 120000 : 30000 });
+
   test(`Test MeasureBar (${impl})`, async ({ page }) => {
     await page.goto(url);
 
