@@ -17,6 +17,8 @@ entry-points-plugins.json
 package-lock.json
 *~
 chromedriver.log
+# Vulnerabilities report
+/reports
 # Playwright
 /test-results/
 /playwright-report/
