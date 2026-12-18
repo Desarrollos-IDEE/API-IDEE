@@ -358,8 +358,8 @@ test.describe('IDEE.control.ImplementationSwitcher', () => {
     const in3D = await summary(page);
     expect(in3D.implementation).toBe('cesium');
     expect(await page.evaluate(() => window.changes[0].previous)).toBe('ol');
-    // La escala no existe en Cesium: queda aparcada y vuelve en 2D
-    expect(in3D.controls).toEqual(['implementationswitcher']);
+    // La escala también existe en Cesium: se mantiene al cambiar de motor
+    expect(in3D.controls).toEqual(['implementationswitcher', 'scale']);
     expect({ ...in3D, implementation: 'ol', controls: before.controls }).toEqual(before);
     await expect(page.locator('div.m-dialog')).toHaveCount(0);
 
