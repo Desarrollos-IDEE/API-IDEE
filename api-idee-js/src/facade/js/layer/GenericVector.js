@@ -4,7 +4,7 @@
 import GenericVectorImpl from 'impl/layer/GenericVector';
 import Utils from 'impl/util/Utils';
 import {
-  isUndefined, isArray, isNullOrEmpty, isFunction, isObject, isString, normalize,
+  isUndefined, isArray, isNullOrEmpty, isFunction, isObject, isString,
 } from '../util/Utils';
 import Exception from '../exception/exception';
 import Vector from './Vector';
@@ -57,7 +57,6 @@ class GenericVector extends Vector {
    * - styles: Estilos de la capa.
    * - minZoom: Zoom mínimo aplicable a la capa.
    * - maxZoom: Zoom máximo aplicable a la capa.
-   * - queryable: Indica si la capa es consultable.
    * - minScale: Escala mínima.
    * - maxScale: Escala máxima.
    * - minResolution: Resolución mínima.
@@ -235,42 +234,6 @@ class GenericVector extends Vector {
    */
   set url(newUrl) {
     this.getImpl().setURLService(newUrl);
-  }
-
-  /**
-   * Devuelve el valor de la propiedad "extract". La propiedad "extract" tiene la
-   * siguiente función: Activa la consulta al hacer clic en la característica,
-   * por defecto verdadero.
-   *
-   * @function
-   * @getter
-   * @returns {IDEE.LayerType.KML} Valor de la propiedad "extract".
-   * @api
-   */
-  get extract() {
-    return this.getImpl().extract;
-  }
-
-  /**
-   * Sobrescribe el valor de la propiedad "extract". La propiedad "extract" tiene la
-   * siguiente función: Activa la consulta al hacer clic en la característica,
-   * por defecto verdadero.
-   *
-   * @function
-   * @setter
-   * @param {Boolean} newExtract Nuevo valor para sobreescribir la propiedad "extract".
-   * @api
-   */
-  set extract(newExtract) {
-    if (!isNullOrEmpty(newExtract)) {
-      if (isString(newExtract)) {
-        this.getImpl().extract = (normalize(newExtract) === 'true');
-      } else {
-        this.getImpl().extract = newExtract;
-      }
-    } else {
-      this.getImpl().extract = true;
-    }
   }
 
   /**

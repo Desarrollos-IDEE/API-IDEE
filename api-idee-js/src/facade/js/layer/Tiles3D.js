@@ -7,7 +7,6 @@ import {
   isNullOrEmpty,
   isUndefined,
   isString,
-  normalize,
   isObject,
   escapeXSS,
 } from '../util/Utils';
@@ -218,42 +217,6 @@ class Tiles3D extends LayerBase {
    */
   getMaxExtent() {
     return this.getImpl().getMaxExtent();
-  }
-
-  /**
-   * Devuelve el valor de la propiedad "extract". La propiedad "extract" tiene la
-   * siguiente función: Activa la consulta al hacer clic en la característica,
-   * por defecto verdadero.
-   *
-   * @function
-   * @getter
-   * @return {Boolean} Valor de la propiedad "extract".
-   * @api
-   */
-  get extract() {
-    return this.getImpl().extract;
-  }
-
-  /**
-     * Sobrescribe el valor de la propiedad "extract". La propiedad "extract" tiene la
-     * siguiente función: Activa la consulta al hacer clic en la característica,
-     * por defecto verdadero.
-     *
-     * @function
-     * @setter
-     * @param {Boolean|String} newExtract Nuevo valor para sobreescribir la propiedad "extract".
-     * @api
-  */
-  set extract(newExtract) {
-    if (!isNullOrEmpty(newExtract)) {
-      if (isString(newExtract)) {
-        this.getImpl().extract = (normalize(newExtract) === 'true');
-      } else {
-        this.getImpl().extract = newExtract;
-      }
-    } else {
-      this.getImpl().extract = true;
-    }
   }
 
   /**

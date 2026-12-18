@@ -1,16 +1,25 @@
 /**
  * @module IDEE/impl/layer/XYZ
  */
-import { isNullOrEmpty, extend } from 'IDEE/util/Utils';
 import {
   getValue,
 } from 'IDEE/i18n/language';
+import { extend, isNullOrEmpty } from 'IDEE/util/Utils';
 import {
+  Cartographic,
+  GeographicTilingScheme,
   ImageryLayer,
-  UrlTemplateImageryProvider,
   Rectangle,
+  UrlTemplateImageryProvider,
 } from 'cesium';
 import Layer from './Layer';
+
+/**
+ * Zoom mínimo por defecto para consultar elevación Terrain-RGB.
+ * @constant
+ * @type {number}
+ */
+const ELEVATION_QUERY_MIN_ZOOM = 15;
 
 /**
  * @classdesc
@@ -227,6 +236,198 @@ class XYZ extends Layer {
    */
   getTileSize() {
     return this.tileSize_;
+  }
+
+  /**
+   * Índice de tesela como en la petición HTTP ({y} o {-y} en la plantilla URL).
+   * Cesium numera las filas desde arriba (como {y}); con {-y} se invierte.
+   *
+   * @private
+   * @function
+   * @param {number} tileRow Fila de la tesela en Cesium.
+   * @param {number} z Nivel de zoom de la tesela.
+   * @returns {number} Valor y sustituido en la URL.
+   */
+  getTileYForUrlTemplate_(tileRow, z) {
+    // addTo sustituye {-y} por {reverseY}
+    if (!isNullOrEmpty(this.url) && /\{(-y|reverseY)\}/.test(this.url)) {
+      if (tileRow < 0) {
+        return (-tileRow) - 1;
+      }
+      // Hay que invertir la fila respecto al zoom
+      return ((1 << z) - 1) - tileRow;
+    }
+    return tileRow;
+  }
+
+  /**
+   * Proveedor de imágenes de la capa y su esquema de teselas.
+   *
+   * @private
+   * @function
+   * @returns {Cesium.ImageryProvider|null} Proveedor, o null si la capa no está en el mapa.
+   */
+  getProvider_() {
+    return this.cesiumLayer?.imageryProvider ?? null;
+  }
+
+  /**
+   * Nivel de tesela del mapa: el zoom del mapa limitado al zoom mínimo y máximo de la
+   * rejilla (el equivalente de `tileGrid.getZForResolution` con la resolución de la vista en OL).
+   *
+   * @private
+   * @function
+   * @returns {number|null} Nivel de zoom de tesela.
+   */
+  getMapTileLevel_() {
+    const provider = this.getProvider_();
+    if (isNullOrEmpty(provider) || isNullOrEmpty(this.map)) return null;
+    // Como OL (getZForResolution de la vista): el zoom del mapa, limitado al zoom
+    // mínimo y máximo de la rejilla
+    const level = Math.round(this.map.getZoom());
+    const maxLevel = typeof provider.maximumLevel === 'number' ? provider.maximumLevel : level;
+    return Math.min(maxLevel, Math.max(provider.minimumLevel || 0, level));
+  }
+
+  /**
+   * Obtiene z/x/y de tesela como en la URL ({y} o {-y} según la plantilla).
+   *
+   * @public
+   * @function
+   * @param {Array<number>} coordinate Coordenada [lon, lat] en grados.
+   * @param {number} [zoom] Nivel de zoom de tesela; si se omite, el del mapa.
+   * @returns {{z: number, x: number, y: number}|null} Índice z/x/y o null.
+   * @api
+   */
+  getTileIndexAtCoordinate(coordinate, zoom) {
+    const provider = this.getProvider_();
+    if (isNullOrEmpty(provider)) return null;
+    const z = isNullOrEmpty(zoom) ? this.getMapTileLevel_() : zoom;
+    if (isNullOrEmpty(z)) return null;
+    const tile = provider.tilingScheme.positionToTileXY(
+      Cartographic.fromDegrees(coordinate[0], coordinate[1]),
+      z,
+    );
+    if (isNullOrEmpty(tile)) return null;
+    return { z, x: tile.x, y: this.getTileYForUrlTemplate_(tile.y, z) };
+  }
+
+  /**
+   * Obtiene los componentes de color del píxel de la capa bajo un píxel de pantalla.
+   * Cesium no permite leer lo renderizado de una capa, así que se lee la tesela
+   * que se está pintando en ese punto, igual que `ol.layer.Tile#getData`: la posición
+   * dentro de la tesela se calcula con el tamaño de tesela de la capa (`tileSize`).
+   *
+   * @public
+   * @function
+   * @param {Cesium.Cartesian2|Array<number>} pixel Píxel del visor.
+   * @returns {Promise<Uint8ClampedArray|null>} Datos RGBA del píxel.
+   * @api
+   */
+  async getData(pixel) {
+    const [x, y] = Array.isArray(pixel) ? pixel : [pixel?.x, pixel?.y];
+    // eslint-disable-next-line no-underscore-dangle
+    const coordinate = this.map?.getImpl().pickCoordinate_({ x, y });
+    if (isNullOrEmpty(coordinate)) return null;
+    const level = this.getMapTileLevel_();
+    if (isNullOrEmpty(level)) return null;
+    return (await this.sampleTilePixelAtCoordinate_(coordinate, level, true))?.data ?? null;
+  }
+
+  /**
+   * Índice de tesela y color de píxel para GetFeatureInfo con elevación.
+   * Si el zoom del mapa es menor que el mínimo de consulta, lee la tesela
+   * a ese zoom (p. ej. 15); si no, usa el píxel de la tesela que se pinta (como OL).
+   *
+   * @public
+   * @function
+   * @param {Array<number>} coordinate Coordenada [lon, lat] del clic.
+   * @param {Cesium.Cartesian2|Array<number>} pixel Píxel del visor.
+   * @param {number} [minQueryZoom] Zoom mínimo de tesela para la consulta.
+   * @returns {Promise<{tileIndex: Object|null, data: Uint8ClampedArray|null}|null>}
+   * @api
+   */
+  async getFeatureInfoPixelData(coordinate, pixel, minQueryZoom) {
+    const provider = this.getProvider_();
+    const mapLevel = this.getMapTileLevel_();
+    if (isNullOrEmpty(provider) || isNullOrEmpty(mapLevel)) return null;
+    let minZoom = ELEVATION_QUERY_MIN_ZOOM;
+    if (typeof minQueryZoom === 'number' && !Number.isNaN(minQueryZoom)) minZoom = minQueryZoom;
+    let queryLevel = Math.max(mapLevel, minZoom);
+    if (typeof provider.maximumLevel === 'number') {
+      queryLevel = Math.min(queryLevel, provider.maximumLevel);
+    }
+    // Como en OL: al zoom del mapa se usa getData; a otro zoom se lee la tesela entera
+    return this.sampleTilePixelAtCoordinate_(coordinate, queryLevel, queryLevel === mapLevel);
+  }
+
+  /**
+   * Muestrea el RGBA del píxel de una tesela concreta en una coordenada.
+   * Reproduce los dos modos de OL:
+   * - `useTileSize` (getData de OL): la columna y la fila se calculan con el tamaño de
+   *   tesela de la capa y se leen en la imagen tal cual; si caen fuera, devuelve 0,0,0,0.
+   * - Si no (tesela leída a otro zoom en OL): se usa el tamaño real de la imagen.
+   *
+   * @private
+   * @function
+   * @param {Array<number>} coordinate Coordenada [lon, lat] en grados.
+   * @param {number} level Nivel de tesela a consultar.
+   * @param {boolean} [useTileSize=false] Calcular la posición con el tamaño de tesela.
+   * @returns {Promise<{tileIndex: Object|null, data: Uint8ClampedArray|null}>}
+   */
+  async sampleTilePixelAtCoordinate_(coordinate, level, useTileSize = false) {
+    const provider = this.getProvider_();
+    const tileIndex = this.getTileIndexAtCoordinate(coordinate, level);
+    const result = { tileIndex, data: null };
+    if (isNullOrEmpty(tileIndex)) return result;
+    const { tilingScheme } = provider;
+    const position = Cartographic.fromDegrees(coordinate[0], coordinate[1]);
+    const tile = tilingScheme.positionToTileXY(position, level);
+    let image;
+    try {
+      image = await provider.requestImage(tile.x, tile.y, level);
+    } catch (e) {
+      return result;
+    }
+    const width = image?.naturalWidth || image?.width;
+    const height = image?.naturalHeight || image?.height;
+    if (!(width > 0) || !(height > 0)) return result;
+
+    // Posición del punto dentro de la tesela, en el sistema nativo del esquema de teselas
+    const rectangle = tilingScheme.tileXYToNativeRectangle(tile.x, tile.y, level);
+    const projected = tilingScheme instanceof GeographicTilingScheme
+      ? { x: coordinate[0], y: coordinate[1] }
+      : tilingScheme.projection.project(position);
+    const fx = (projected.x - rectangle.west) / rectangle.width;
+    const fy = (rectangle.north - projected.y) / rectangle.height;
+    let px;
+    let py;
+    if (useTileSize) {
+      px = Math.floor(fx * provider.tileWidth);
+      py = Math.floor(fy * provider.tileHeight);
+      if (px < 0 || py < 0 || px >= width || py >= height) {
+        // OL lee fuera de la imagen y obtiene un píxel transparente
+        result.data = new Uint8ClampedArray(4);
+        return result;
+      }
+    } else {
+      px = Math.min(width - 1, Math.max(0, Math.floor(fx * width)));
+      py = Math.min(height - 1, Math.max(0, Math.floor(fy * height)));
+    }
+    // Cesium carga las teselas como ImageBitmap con flipY (convención de textura WebGL):
+    // la imagen llega volteada en vertical, así que se lee la fila opuesta.
+    if (typeof window.ImageBitmap !== 'undefined' && image instanceof window.ImageBitmap) {
+      py = height - 1 - py;
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (isNullOrEmpty(ctx)) return result;
+    ctx.drawImage(image, 0, 0);
+    result.data = ctx.getImageData(px, py, 1, 1).data;
+    return result;
   }
 
   /**

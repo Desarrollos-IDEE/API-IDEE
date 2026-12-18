@@ -4,7 +4,7 @@
 import MapLibreImpl from 'impl/layer/MapLibre';
 import LayerBase from './Layer';
 import {
-  isUndefined, isNullOrEmpty, isString, normalize, isObject,
+  isUndefined, isNullOrEmpty, isString, isObject,
 } from '../util/Utils';
 import Exception from '../exception/exception';
 import { MapLibre as MapLibreType } from './Type';
@@ -150,17 +150,6 @@ class MapLibre extends LayerBase {
   }
 
   /**
-   * Devuelve el valor de la propiedad "extract". La propiedad "extract"
-   * activa la consulta al hacer clic sobre un objeto geográfico, por defecto verdadero.
-   * @function
-   * @return {IDEE.layer.MapLibre.impl.extract} Devuelve valor del "extract".
-   * @api
-   */
-  get extract() {
-    return this.getImpl().extract;
-  }
-
-  /**
    * Devuelve el valor de la propiedad "template". La propiedad "template" tiene la
    * siguiente función: Especifica una plantilla que se mostrará al consultar
    * un objeto geográfico.
@@ -224,25 +213,6 @@ class MapLibre extends LayerBase {
    * @api
    */
   setFilter(filter) {}
-
-  /**
-   * Sobrescribe el valor de la propiedad "extract". La propiedad "extract"
-   * activa la consulta al hacer clic sobre un objeto geográfico, por defecto verdadero.
-   * @function
-   * @param {Boolean} newExtract Nuevo valor para el "extract".
-   * @api
-   */
-  set extract(newExtract) {
-    if (!isNullOrEmpty(newExtract)) {
-      if (isString(newExtract)) {
-        this.getImpl().extract = (normalize(newExtract) === 'true');
-      } else {
-        this.getImpl().extract = newExtract;
-      }
-    } else {
-      this.getImpl().extract = true;
-    }
-  }
 
   /**
    * Este método establece el estilo en capa.

@@ -326,6 +326,7 @@ class LayerBase extends MObject {
    *
    * @function
    * @returns {Boolean} Devuelve falso.
+   * @deprecated Obsoleto, usar "isExtractable" de la fachada (IDEE.Layer).
    * @api stable
    * @expose
    *

@@ -122,7 +122,6 @@ class GeoTIFF extends LayerBase {
       ...options,
       blob: parameters.blob,
       visibility: parameters.visibility,
-      queryable: parameters.queryable,
       displayInLayerSwitcher: parameters.displayInLayerSwitcher,
       projection: parameters.projection,
       maxExtent: userParameters.maxExtent,

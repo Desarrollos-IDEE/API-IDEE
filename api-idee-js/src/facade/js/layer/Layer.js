@@ -10,6 +10,7 @@ import {
 } from '../util/Utils';
 import { getValue } from '../i18n/language';
 import * as EventType from '../event/eventtype';
+import * as LayerType from './Type';
 
 // No copia estado a diferencia de Base.clone()
 const autoRefreshTimers = new WeakMap();
@@ -751,20 +752,121 @@ class LayerBase extends Base {
   }
 
   /**
+   * Tipos de capa que no soportan "extract".
+   *
+   * @function
+   * @return {Array<String>} Tipos de capa sin soporte de "extract".
+   * @api
+   */
+  static get EXTRACT_UNSUPPORTED_TYPES() {
+    return [
+      LayerType.OSM,
+      LayerType.MBTiles,
+      LayerType.GeoPackageTile,
+      LayerType.WMC,
+      LayerType.LayerGroup,
+      LayerType.Terrain,
+    ];
+  }
+
+  /**
+   * Resuelve el valor de "extract" a partir de varios candidatos (el primero
+   * definido gana). Sirve para admitir "queryable" como alias de "extract".
+   * Los candidatos se pasan por parejas (extract, queryable, extract, queryable...):
+   * si el valor resuelto ocupa una posición de "queryable" se avisa por consola
+   * de que ese parámetro está obsoleto.
+   *
+   * @function
+   * @param {...(Boolean|String|undefined)} candidates Candidatos por orden de prioridad.
+   * @return {Boolean|String|undefined} Primer valor definido.
+   * @api
+   */
+  static resolveExtract(...candidates) {
+    const index = candidates.findIndex((value) => !isUndefined(value) && value !== null);
+    if (index % 2 === 1) {
+      // eslint-disable-next-line no-console
+      console.warn(getValue('exception').queryable_deprecated);
+    }
+    return candidates[index];
+  }
+
+  /**
+   * Devuelve el valor de la propiedad "extract", que indica si la capa es
+   * consultable. Las capas que no soportan "extract" devuelven siempre falso.
+   *
+   * @function
+   * @getter
+   * @return {Boolean|String} Valor de la propiedad "extract".
+   * @api
+   */
+  get extract() {
+    if (LayerBase.EXTRACT_UNSUPPORTED_TYPES.includes(this.type)) {
+      return false;
+    }
+    const { extract } = this.getImpl();
+    return isUndefined(extract) || extract === null ? false : extract;
+  }
+
+  /**
+   * Sobrescribe el valor de la propiedad "extract". Las cadenas "true"
+   * y "false" se convierten a booleano; cualquier otro valor se conserva
+   * (p. ej. las opciones de visualización de XYZ/TMS).
+   *
+   * Las capas que no soportan "extract" (OSM, MBTiles, GeoPackageTile, WMC,
+   * LayerGroup y Terrain) ignoran la asignación y siguen devolviendo falso.
+   *
+   * @function
+   * @setter
+   * @param {Boolean|String} newExtract Nuevo valor.
+   * @api
+   */
+  set extract(newExtract) {
+    if (LayerBase.EXTRACT_UNSUPPORTED_TYPES.includes(this.type)) {
+      return;
+    }
+    let value = newExtract;
+    if (isNullOrEmpty(value)) {
+      value = true;
+    } else if (isString(value)) {
+      const norm = normalize(value);
+      if (norm === 'true' || norm === 'false') {
+        value = (norm === 'true');
+      }
+    }
+    this.getImpl().extract = value;
+    // Retrocompatibilidad: "options.queryable" se mantiene sincronizado con "extract".
+    if (isObject(this.options) && !isUndefined(this.options.queryable)) {
+      this.options.queryable = value;
+    }
+  }
+
+  /**
    * Este método indica si la capa es consultable.
    *
    * @function
-   * @return {Boolean} Devuelve si la capa es consultable.
+   * @deprecated Este método ha quedado obsoleto, se recomienda usar "isExtractable".
+   * @return {Boolean} Igual que "isExtractable".
    * @api
    * @export
    */
   isQueryable() {
-    // checks if the implementation can manage this method
-    if (isUndefined(this.getImpl().isQueryable)) {
-      Exception(getValue('exception').isqueryable_method);
-    }
+    // eslint-disable-next-line no-console
+    console.warn(getValue('exception').isQueryable_deprecated);
+    return this.isExtractable();
+  }
 
-    return this.getImpl().isQueryable();
+  /**
+   * Este método indica si la capa es consultable (su propiedad "extract" no es
+   * falsa). Las capas que no soportan "extract" devuelven falso. Sustituye al
+   * método obsoleto "isQueryable".
+   *
+   * @function
+   * @return {Boolean} Verdadero si la capa es consultable.
+   * @api
+   * @export
+   */
+  isExtractable() {
+    return this.extract !== false;
   }
 
   /**

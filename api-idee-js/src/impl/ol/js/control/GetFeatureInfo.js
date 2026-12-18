@@ -302,7 +302,7 @@ class GetFeatureInfo extends Control {
     const infos = [];
 
     geotiffLayers.forEach((layer) => {
-      if (!layer.isVisible() || !layer.extract) {
+      if (!layer.isVisible() || !layer.isExtractable()) {
         return;
       }
       const data = layer.getData(pixel);
@@ -335,7 +335,7 @@ class GetFeatureInfo extends Control {
     const pixel = evt.pixel;
     const coordinate = evt.coordinate;
     const layerResults = await Promise.all(xyzLayers.map(async (layer) => {
-      if (!layer.isVisible() || layer.extract === false) {
+      if (!layer.isVisible() || !layer.isExtractable()) {
         return null;
       }
       const displayOptions = getXyzExtractDisplayOptions(layer.extract);
@@ -699,7 +699,7 @@ class GetFeatureInfo extends Control {
       let param = null;
 
       // Verificar que la capa existe y su implementación de OL
-      if (layer.isVisible() && layer.isQueryable() && olLayer && olLayer.getSource()) {
+      if (layer.isVisible() && layer.isExtractable() && olLayer && olLayer.getSource()) {
         // const getFeatureInfoParams = {
         //   INFO_FORMAT: this.userFormats[this.currentFormat],
         //   FEATURE_COUNT: this.featureCount,
@@ -740,7 +740,7 @@ class GetFeatureInfo extends Control {
   buildWMTSInfoURL(wmtsLayers) {
     return wmtsLayers.map((layer) => {
       let param;
-      if (layer.isVisible() && layer.isQueryable()) {
+      if (layer.isVisible() && layer.isExtractable()) {
         param = {};
         const infoFormat = this.userFormats[this.currentFormat];
         const coord = this.evt.coordinate;

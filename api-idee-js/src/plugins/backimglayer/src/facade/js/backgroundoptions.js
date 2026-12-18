@@ -37,7 +37,7 @@ const readSafely = (read) => {
 };
 
 const layerField = (layer, field) => (field === 'queryable'
-  ? readSafely(() => layer.isQueryable())
+  ? readSafely(() => layer.isExtractable())
   : layer[field]);
 
 const positionalFields = (options, field) => {

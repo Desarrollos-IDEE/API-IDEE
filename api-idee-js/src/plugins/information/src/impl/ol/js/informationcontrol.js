@@ -202,7 +202,7 @@ export default class InformationControl extends IDEE.impl.Control {
     return wmsLayers.map((layer) => {
       const olLayer = layer.getImpl().getLayer();
       let param;
-      if (layer.isVisible() && layer.isQueryable() && !IDEE.utils.isNullOrEmpty(olLayer)) {
+      if (layer.isVisible() && layer.isExtractable() && !IDEE.utils.isNullOrEmpty(olLayer)) {
         param = {};
         const informationParams = {
           INFO_FORMAT: this.format_,
@@ -233,7 +233,7 @@ export default class InformationControl extends IDEE.impl.Control {
   buildWMTSInfoURL(wmtsLayers) {
     return wmtsLayers.map((layer) => {
       let param;
-      if (layer.isVisible() && layer.isQueryable() && !IDEE.utils.isNullOrEmpty(layer)) {
+      if (layer.isVisible() && layer.isExtractable() && !IDEE.utils.isNullOrEmpty(layer)) {
         param = {};
         const infoFormat = this.format_;
         const coord = this.evt.coordinate;

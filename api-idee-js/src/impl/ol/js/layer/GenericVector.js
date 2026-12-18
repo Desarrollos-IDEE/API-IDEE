@@ -35,7 +35,6 @@ class GenericVector extends Vector {
    * - styles: Estilos de la capa.
    * - minZoom: Zoom mínimo aplicable a la capa.
    * - maxZoom: Zoom máximo aplicable a la capa.
-   * - queryable: Indica si la capa es consultable.
    * - minScale: Escala mínima.
    * - maxScale: Escala máxima.
    * - minResolution: Resolución mínima.

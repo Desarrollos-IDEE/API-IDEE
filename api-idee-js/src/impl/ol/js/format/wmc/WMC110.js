@@ -81,11 +81,14 @@ class WMC110 extends XML {
       params: this.layerParams || {},
       options: {
         visibility: (node.getAttribute('hidden') !== '1'),
-        queryable: (node.getAttribute('queryable') === '1'),
       },
       formats: [],
       styles: [],
     };
+    // Solo se aplica si el atributo existe; si no, la capa conserva el valor por defecto.
+    if (node.hasAttribute('queryable')) {
+      layerInfo.options.extract = (node.getAttribute('queryable') === '1');
+    }
     this.runChildNodes(layerInfo, node);
     // set properties common to multiple objects on layer options/params
     layerInfo.params.isWMC = 'ok';

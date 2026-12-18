@@ -250,7 +250,11 @@ export default class LyrCompareControl extends IDEE.Control {
         tiled: false,
         version: '1.3.0',
         displayInLayerSwitcher: false,
-      }, { visibility: true, displayInLayerSwitcher: false, queryable: false });
+      }, {
+        visibility: true,
+        displayInLayerSwitcher: false,
+        extract: false,
+      });
 
       this.layers.push(emptyLayer);
 

@@ -42,7 +42,7 @@ const mpBIL = new IDEE.plugin.BackImgLayer({
         name: 'OI.OrthoimageCoverage',
         legend: 'Imagen (PNOA)',
         isBase: false,
-        matrixSet: 'EPSG:4326', displayInLayerSwitcher: false, queryable: false, visible: true,
+        matrixSet: 'EPSG:4326', displayInLayerSwitcher: false, extract: false, visible: true,
         format: 'image/jpeg',
       }),
       new IDEE.layer.WMTS({
@@ -50,7 +50,7 @@ const mpBIL = new IDEE.plugin.BackImgLayer({
         name: 'IGNBaseOrto',
         legend: 'Mapa IGN',
         isBase: true,
-        matrixSet: 'EPSG:4326', displayInLayerSwitcher: false, queryable: false, visible: true,
+        matrixSet: 'EPSG:4326', displayInLayerSwitcher: false, extract: false, visible: true,
         format: 'image/png',
       })],
     },
@@ -63,7 +63,7 @@ const mpBIL = new IDEE.plugin.BackImgLayer({
         name: 'EL.GridCoverageDSM',
         legend: 'Modelo Digital de Superficies LiDAR',
         isBase: false,
-        matrixSet: 'EPSG:4326', displayInLayerSwitcher: false, queryable: false, visible: true,
+        matrixSet: 'EPSG:4326', displayInLayerSwitcher: false, extract: false, visible: true,
         format: 'image/png',
       }),
       new IDEE.layer.WMTS({
@@ -71,7 +71,7 @@ const mpBIL = new IDEE.plugin.BackImgLayer({
         name: 'IGNBaseOrto',
         legend: 'Mapa IGN',
         isBase: false,
-        matrixSet: 'EPSG:4326', displayInLayerSwitcher: false, queryable: false, visible: true,
+        matrixSet: 'EPSG:4326', displayInLayerSwitcher: false, extract: false, visible: true,
         format: 'image/png',
       })],
     },
@@ -84,7 +84,7 @@ const mpBIL = new IDEE.plugin.BackImgLayer({
         name: 'IGNBaseTodo',
         legend: 'Mapa IGN',
         isBase: true,
-        matrixSet: 'EPSG:4326', displayInLayerSwitcher: false, queryable: false, visible: true,
+        matrixSet: 'EPSG:4326', displayInLayerSwitcher: false, extract: false, visible: true,
         format: 'image/jpeg',
       })],
     },
@@ -97,7 +97,7 @@ const mpBIL = new IDEE.plugin.BackImgLayer({
         name: 'OI.OrthoimageCoverage',
         legend: 'Imagen (PNOA)',
         isBase: true,
-        matrixSet: 'EPSG:4326', displayInLayerSwitcher: false, queryable: false, visible: true,
+        matrixSet: 'EPSG:4326', displayInLayerSwitcher: false, extract: false, visible: true,
         format: 'image/jpeg',
       })],
     },
@@ -110,7 +110,7 @@ const mpBIL = new IDEE.plugin.BackImgLayer({
         name: 'EL.GridCoverageDSM',
         legend: 'Modelo Digital de Superficies LiDAR',
         isBase: true,
-        matrixSet: 'EPSG:4326', displayInLayerSwitcher: false, queryable: false, visible: true,
+        matrixSet: 'EPSG:4326', displayInLayerSwitcher: false, extract: false, visible: true,
         format: 'image/png',
       })],
     },
@@ -131,13 +131,13 @@ const mpBIL = new IDEE.plugin.BackImgLayer({
 );
 map.addPlugin(mpBIL); // */
 
-// addWMSLayer('AU.AdministrativeUnit', 'Líneas límite', 'https://www.ign.es/wms-inspire/unidades-administrativas?', '1.3.0', true, { visibility: false, displayInLayerSwitcher: true, queryable: false, zIndex: 501 });
-// addWMSLayer('Catastro', 'Catastro', 'https://ovc.catastro.meh.es/Cartografia/WMS/ServidorWMS.aspx?', '1.1.1', false, { visibility: false, displayInLayerSwitcher: true, queryable: false, zIndex: 502 });
-// addWMSLayer('Grid-ETRS89-lonlat-50k', 'Distribuidor MTN50', 'https://www.ign.es/wms-inspire/cuadriculas?', '1.3.0', false, { visibility: false, displayInLayerSwitcher: true, queryable: false, zIndex: 503 });
-// addWMSLayer('Grid-ETRS89-lonlat-25k', 'Distribuidor MTN25', 'https://www.ign.es/wms-inspire/cuadriculas?', '1.3.0', false, { visibility: false, displayInLayerSwitcher: true, queryable: false, zIndex: 504 });
-// addWMSLayer('GN.GeographicalNames', 'Topónimos', 'https://www.ign.es/wms-inspire/ign-base?', '1.3.0', true, { visibility: false, displayInLayerSwitcher: true, queryable: false, zIndex: 505 });
-// addWMSLayer('TN.RoadTransportNetwork.RoadLink', 'Vías de comunicación por carretera', 'https://www.ign.es/wms-inspire/ign-base?', '1.3.0', true, { visibility: false, displayInLayerSwitcher: true, queryable: false, zIndex: 506 });
-// addWMSLayer('TN.RailTransportNetwork.RailwayLink', 'Vías de comunicación ferroviarias', 'https://www.ign.es/wms-inspire/ign-base?', '1.3.0', true, { visibility: false, displayInLayerSwitcher: true, queryable: fals
+// addWMSLayer('AU.AdministrativeUnit', 'Líneas límite', 'https://www.ign.es/wms-inspire/unidades-administrativas?', '1.3.0', true, { visibility: false, displayInLayerSwitcher: true, extract: false, zIndex: 501 });
+// addWMSLayer('Catastro', 'Catastro', 'https://ovc.catastro.meh.es/Cartografia/WMS/ServidorWMS.aspx?', '1.1.1', false, { visibility: false, displayInLayerSwitcher: true, extract: false, zIndex: 502 });
+// addWMSLayer('Grid-ETRS89-lonlat-50k', 'Distribuidor MTN50', 'https://www.ign.es/wms-inspire/cuadriculas?', '1.3.0', false, { visibility: false, displayInLayerSwitcher: true, extract: false, zIndex: 503 });
+// addWMSLayer('Grid-ETRS89-lonlat-25k', 'Distribuidor MTN25', 'https://www.ign.es/wms-inspire/cuadriculas?', '1.3.0', false, { visibility: false, displayInLayerSwitcher: true, extract: false, zIndex: 504 });
+// addWMSLayer('GN.GeographicalNames', 'Topónimos', 'https://www.ign.es/wms-inspire/ign-base?', '1.3.0', true, { visibility: false, displayInLayerSwitcher: true, extract: false, zIndex: 505 });
+// addWMSLayer('TN.RoadTransportNetwork.RoadLink', 'Vías de comunicación por carretera', 'https://www.ign.es/wms-inspire/ign-base?', '1.3.0', true, { visibility: false, displayInLayerSwitcher: true, extract: false, zIndex: 506 });
+// addWMSLayer('TN.RailTransportNetwork.RailwayLink', 'Vías de comunicación ferroviarias', 'https://www.ign.es/wms-inspire/ign-base?', '1.3.0', true, { visibility: false, displayInLayerSwitcher: true, extract: fals
 
 /* / PRUEBA con capas WMS
 const objLyrREDNAP = new IDEE.layer.WMS({ url: 'https://www.ign.es/wms-inspire/redes-geodesicas?',

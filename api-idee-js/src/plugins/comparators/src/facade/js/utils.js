@@ -76,7 +76,7 @@ export const transformToLayers = (layers, index) => {
       legend: urlLayer[4],
       matrixSet: urlLayer[3],
       isBase: false, // Es una capa Overlay -> zIndex > 0
-      queryable: false, // No GetFeatureInfo
+      extract: false, // No GetFeatureInfo
       visibility: false, // Visible a false por defecto
       format: urlLayer[5],
       useCapabilities: urlLayer[6] === 'true' || false,
@@ -201,7 +201,7 @@ function getMVT(layer) {
  * @function
  */
 function getWMS(layer) {
-  return `WMS*${normalizeString(layer.legend || layer.name)}*${layer.url}*${layer.name}*${layer.transparent}*${layer.tiled}*${layer.userMaxExtent || ''}*${layer.version}*${layer.displayInLayerSwitcher}*${layer.isQueryable()}*${layer.isVisible()}`;
+  return `WMS*${normalizeString(layer.legend || layer.name)}*${layer.url}*${layer.name}*${layer.transparent}*${layer.tiled}*${layer.userMaxExtent || ''}*${layer.version}*${layer.displayInLayerSwitcher}*${layer.isExtractable()}*${layer.isVisible()}`;
 }
 
 /**
@@ -229,7 +229,7 @@ function getWMTS(layer, map) {
   } catch (err) {
     legend = layer.legend;
   }
-  return `WMTS*${layer.url}*${layer.name}*${layer.matrixSet || code}*${normalizeString(legend)}*${layer.transparent}*${layer.options.format || 'image/png'}*${layer.displayInLayerSwitcher}*${layer.isQueryable()}*${layer.isVisible()}`;
+  return `WMTS*${layer.url}*${layer.name}*${layer.matrixSet || code}*${normalizeString(legend)}*${layer.transparent}*${layer.options.format || 'image/png'}*${layer.displayInLayerSwitcher}*${layer.isExtractable()}*${layer.isVisible()}`;
 }
 
 function getXYZ(layer) {

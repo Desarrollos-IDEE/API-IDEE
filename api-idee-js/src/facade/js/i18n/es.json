@@ -519,6 +519,8 @@
     "id_exists": "El ID indicado ya existe.",
     "transparent_deprecated": "El parámetro 'transparent' ha quedado obsoleto, se recomienda usar en su lugar 'isBase'.",
     "getOL3Layer_deprecated": "El método getOL3Layer ha quedado obsoleto, se recomienda usar en su lugar getLayer.",
+    "isQueryable_deprecated": "El método isQueryable ha quedado obsoleto, se recomienda usar en su lugar isExtractable.",
+    "queryable_deprecated": "El parámetro 'queryable' ha quedado obsoleto, se recomienda usar en su lugar 'extract'.",
     "setOL3Layer_deprecated": "El método setOL3Layer ha quedado obsoleto, se recomienda usar en su lugar setLayer.",
     "webgl_not_supported": "El navegador no soporta WebGL, la capa se renderizará con Canvas.",
     "webgl_fallback_cors": "El origen de la capa no permite CORS (crossOrigin), la capa se renderizará con Canvas.",
