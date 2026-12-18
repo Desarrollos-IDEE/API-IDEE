@@ -29,6 +29,9 @@ import { extend, isNullOrEmpty, isNumber } from '../../../../facade/js/util/Util
   * @param {Number} [maxZoom] Zoom máximo del minimapa.
   * @param {Number} [minZoom] Zoom mínimo del minimapa.
   * @param {Number} [ratio] Ratio del minimapa respecto al mapa principal.
+  * @param {Boolean} [fixed] Si es verdadero el minimapa muestra un zoom fijo (zoom).
+  * @param {Number} [toggleDelay=1000] Retardo en milisegundos, tras el primer renderizado
+  * completo del mapa principal, antes de encuadrar el minimapa.
    * @param {String|IDEE.layer.WMS|IDEE.layer.WMTS|IDEE.layer.LayerGroup} [baseLayer] Capa
    * base del minimapa, como instancia IDEE o en formato tipo*url*layer*matrixSet*format.
   * @param {VendorOptions} [vendorOptions]
@@ -75,8 +78,9 @@ class OverviewMap extends OlControlOverviewMap {
      * @type {Number}
      */
     this.toggleDelay_ = 1000;
-    if (!isNullOrEmpty(options.toggleDelay)) {
-      this.toggleDelay_ = options.toggleDelay;
+    const toggleDelay = Number(options.toggleDelay);
+    if (!isNullOrEmpty(options.toggleDelay) && Number.isFinite(toggleDelay) && toggleDelay >= 0) {
+      this.toggleDelay_ = toggleDelay;
     }
 
     this.zoom_ = 15;
@@ -101,12 +105,11 @@ class OverviewMap extends OlControlOverviewMap {
      * @private
      * @type {number | null}
      */
-    // eslint-disable-next-line no-nested-ternary
-    this.ratio_ = (isNullOrEmpty(options.ratio) || options.ratio === 0)
-      ? null : options.ratio > 1
-        ? 1 : options.ratio;
+    const ratio = Number(options.ratio);
+    this.ratio_ = (!isNullOrEmpty(options.ratio) && Number.isFinite(ratio) && ratio > 0)
+      ? Math.min(ratio, 1) : null;
 
-    this.fixed_ = options.fixed ?? false;
+    this.fixed_ = options.fixed === true || options.fixed === 'true';
 
     this.baseLayer_ = options.baseLayer || 'WMTS*http://www.ign.es/wmts/ign-base?*IGNBaseTodo*GoogleMapsCompatible*Mapa IGN*false*image/jpeg*false*false*true';
 
