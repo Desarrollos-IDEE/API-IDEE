@@ -1,0 +1,39 @@
+{
+  "exception": {
+    "impl": "The implementation used cannot create AIAssistantControl controls."
+  },
+  "tooltip": "AI Assistant",
+  "title": "AI Assistant",
+  "placeholder": "Type your message...",
+  "newConversation": "New conversation",
+  "streamMode": "Stream Mode",
+  "send": "Send",
+  "close": "Close",
+  "thinking": "Thinking",
+  "fetchingMeta": "Fetching additional data",
+  "checkingHealth": "Checking service health",
+  "healthOk": "Service is up ({service} v{version})",
+  "error": {
+    "generic": "Couldn't get a response. Please try again.",
+    "network": "Couldn't reach the service. Check your connection.",
+    "unauthorized": "You don't have access to the AI service.",
+    "validation": "The question couldn't be understood. Try rephrasing it.",
+    "server": "The AI service is currently unavailable."
+  },
+  "meta": {
+    "defaultTitle": "Query result",
+    "count": "Results",
+    "created": "Generated",
+    "download": "Add to map",
+    "downloading": "Downloading...",
+    "added": "Added to map",
+    "downloadError": "Couldn't download. Retry",
+    "detailsShow": "Show details",
+    "detailsHide": "Hide details",
+    "detailsLoading": "Loading..."
+  },
+  "textHelp": {
+    "help1": "This tool opens a chat panel with an artificial intelligence assistant.",
+    "help2": "You can ask it, in natural language, about the information available on the map."
+  }
+}

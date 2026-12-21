@@ -20,6 +20,7 @@ const REFACTOR_PLUGINS = [
   'locator',
   'layerswitcher',
   'stylemanager',
+  'aiassistant',
 ];
 
 test('Probamos añadir controles y plugins desde API 2.0', async ({ page }) => {

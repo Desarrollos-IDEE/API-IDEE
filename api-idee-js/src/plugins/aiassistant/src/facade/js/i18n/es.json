@@ -1,0 +1,39 @@
+{
+  "exception": {
+    "impl": "La implementación usada no puede crear controles AIAssistantControl."
+  },
+  "tooltip": "Asistente IA",
+  "title": "Asistente IA",
+  "placeholder": "Escribe tu mensaje...",
+  "newConversation": "Nueva conversación",
+  "streamMode": "Modo Stream",
+  "send": "Enviar",
+  "close": "Cerrar",
+  "thinking": "Pensando",
+  "fetchingMeta": "Obteniendo datos adicionales",
+  "checkingHealth": "Comprobando estado de servicio",
+  "healthOk": "Servicio operativo ({service} v{version})",
+  "error": {
+    "generic": "No se ha podido obtener respuesta. Inténtalo de nuevo.",
+    "network": "No se ha podido contactar con el servicio. Comprueba tu conexión.",
+    "unauthorized": "No tienes acceso al servicio de IA.",
+    "validation": "No se ha entendido la pregunta. Prueba a reformularla.",
+    "server": "El servicio de IA no está disponible en este momento."
+  },
+  "meta": {
+    "defaultTitle": "Resultado de la consulta",
+    "count": "Resultados",
+    "created": "Generado",
+    "download": "Añadir al mapa",
+    "downloading": "Descargando...",
+    "added": "Añadido al mapa",
+    "downloadError": "No se ha podido descargar. Reintentar",
+    "detailsShow": "Ver detalle",
+    "detailsHide": "Ocultar detalle",
+    "detailsLoading": "Cargando..."
+  },
+  "textHelp": {
+    "help1": "Esta herramienta abre un panel de chat con un asistente de inteligencia artificial.",
+    "help2": "Puedes preguntarle en lenguaje natural sobre la información disponible en el mapa."
+  }
+}

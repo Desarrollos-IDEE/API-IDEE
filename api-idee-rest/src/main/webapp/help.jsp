@@ -32,6 +32,7 @@
     <link href="plugins/timeline/timeline.ol.min.css" rel="stylesheet" />
     <link href="plugins/queryattributes/queryattributes.ol.min.css" rel="stylesheet" />
     <link href="plugins/printviewmanagement/printviewmanagement.ol.min.css" rel="stylesheet" />
+    <link href="plugins/aiassistant/aiassistant.ol.min.css" rel="stylesheet" />
     </link>
     <style type="text/css">
         html,
@@ -168,6 +169,7 @@
     <script type="text/javascript" src="plugins/timeline/timeline.ol.min.js"></script>
     <script type="text/javascript" src="plugins/queryattributes/queryattributes.ol.min.js"></script>
     <script type="text/javascript" src="plugins/printviewmanagement/printviewmanagement.ol.min.js"></script>
+    <script type="text/javascript" src="plugins/aiassistant/aiassistant.ol.min.js"></script>
     <%
       String[] jsfiles = PluginsManager.getJSFiles(parameterMap);
       for (int i = 0; i < jsfiles.length; i++) {
@@ -353,6 +355,9 @@
 
         let mp22 = new IDEE.plugin.PrintViewManagement({});
         map.addPlugin(mp22);
+
+        let mp23 = new IDEE.plugin.AIAssistant({});
+        map.addPlugin(mp23);
 
         const selectPosition = document.getElementById("selectPosition");
         const selectExtend = document.getElementById("selectExtend");

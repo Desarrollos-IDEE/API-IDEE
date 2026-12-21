@@ -52,6 +52,7 @@ export const addTranslation = (lang, json) => {
  */
 export const getTranslation = (lang) => {
   if (lang in configuration.translations) {
+    configuration.translations[lang].aiassistant = pluginsLanguage.aiassistant[`${lang}Aiassistant`];
     configuration.translations[lang].backimglayer = pluginsLanguage.backimglayer[`${lang}Backimglayer`];
     configuration.translations[lang].comparators = pluginsLanguage.comparators[`${lang}Comparators`];
     configuration.translations[lang].contactlink = pluginsLanguage.contactlink[`${lang}Contactlink`];
