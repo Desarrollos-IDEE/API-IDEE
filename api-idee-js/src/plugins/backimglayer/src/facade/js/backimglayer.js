@@ -274,11 +274,11 @@ export default class BackImgLayer extends IDEE.Plugin {
 
       l.layers.forEach((layer) => {
         const isFirstLayer = l.layers.indexOf(layer) === 0;
-        const visible = layer.options.visibility === undefined ? true : layer.options.visibility;
+        const visible = layer.options?.visibility === undefined ? true : layer.options.visibility;
 
         if (!isFirstLayer) layersUrl += 'sumar';
 
-        if (Object.keys(layer.options).length > 0) {
+        if (layer.options && Object.keys(layer.options).length > 0) {
           layersUrl += `${layer.options.type}`;
           layersUrl += `*${layer.options.url}`;
           layersUrl += `*${layer.options.name}`;
