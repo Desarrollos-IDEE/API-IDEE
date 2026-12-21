@@ -468,12 +468,44 @@ export default class HistogramControl {
       return;
     }
 
-    const data = this.impl_.getRasterDataAtCoordinate(map, layer, geometry.coordinates);
-    if (!data || data.length === 0) {
-      this.showError_(getValue('histogramPointNoData'));
-      return;
-    }
+    const requestId = this.requestId_ + 1;
+    this.requestId_ = requestId;
+    this.isLoading_ = true;
+    this.showState_('loading');
 
+    // Se consulta sobre una capa temporal sin normalizar para obtener el valor real.
+    this.impl_.getRawRasterDataAtCoordinate(map, layer, geometry.coordinates)
+      .then((data) => {
+        if (requestId !== this.requestId_) {
+          return;
+        }
+        this.isLoading_ = false;
+        if (!data || data.length === 0) {
+          this.showError_(getValue('histogramPointNoData'));
+          return;
+        }
+        this.renderPointData_(feature, data);
+      })
+      .catch((err) => {
+        if (requestId !== this.requestId_) {
+          return;
+        }
+        this.isLoading_ = false;
+        // eslint-disable-next-line no-console
+        console.error(err);
+        this.showError_(getValue('histogramPointNoData'));
+      });
+  }
+
+  /**
+   * Pinta los valores obtenidos en un punto y los guarda como atributos.
+   *
+   * @private
+   * @function
+   * @param {IDEE.Feature} feature Feature del punto.
+   * @param {TypedArray|Array<number>} data Valores por banda.
+   */
+  renderPointData_(feature, data) {
     const values = [];
     const attributes = {};
     for (let i = 0; i < data.length; i += 1) {
