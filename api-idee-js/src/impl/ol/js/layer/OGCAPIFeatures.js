@@ -247,7 +247,7 @@ class OGCAPIFeatures extends Vector {
         const clickFn = feature.getAttribute('vendor.api_idee.click');
         if (isFunction(clickFn)) {
           clickFn(evt, feature);
-        } else {
+        } else if (this.isGetFeatureInfoActive()) {
           const popupTemplate = !isNullOrEmpty(this.template)
             ? this.template : geojsonPopupTemplate;
           let htmlAsText = compileTemplate(popupTemplate, {

@@ -217,7 +217,8 @@ class GenericVector extends Vector {
    */
   selectFeatures(features, coord, evt) {
     const feature = features[0];
-    if (!(feature instanceof ClusteredFeature) && (this.extract === true)) {
+    if (!(feature instanceof ClusteredFeature) && this.extract === true
+      && this.isGetFeatureInfoActive()) {
       this.unselectFeatures();
       if (!isNullOrEmpty(feature)) {
         const htmlAsText = compileTemplate(geojsonPopupTemplate, {

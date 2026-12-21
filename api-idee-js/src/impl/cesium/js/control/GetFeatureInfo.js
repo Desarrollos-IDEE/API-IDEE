@@ -26,6 +26,7 @@ import {
 import getfeatureinfoLayers from 'templates/getfeatureinfo_layers';
 import getfeatureinfoPopupTemplate from 'templates/getfeatureinfo_popup';
 import Control from './Control';
+import LayerBase from '../layer/Layer';
 
 /**
  * Zoom mínimo por defecto para consultar elevación Terrain-RGB en XYZ.
@@ -192,6 +193,7 @@ class GetFeatureInfo extends Control {
    */
   activate() {
     this.activated = true;
+    this.clearSelectedFeatures_();
     this.addOnClickEvent_();
   }
 
@@ -206,6 +208,24 @@ class GetFeatureInfo extends Control {
     this.activated = false;
     this.deleteOnClickEvent_();
     this.facadeMap_.removePopup();
+    this.clearSelectedFeatures_();
+  }
+
+  /**
+   * Este método olvida los objetos geográficos seleccionados en el mapa. Si no,
+   * un objeto pulsado con el control desactivado (sin popup) seguiría contando
+   * como seleccionado y no mostraría su información al volver a pulsarlo.
+   * - ⚠️ Advertencia: Este método no debe ser llamado por el usuario.
+   *
+   * @private
+   * @function
+   * @api stable
+   */
+  clearSelectedFeatures_() {
+    const featureHandler = this.facadeMap_?.getFeatureHandler();
+    if (featureHandler) {
+      featureHandler.clearSelectedFeatures();
+    }
   }
 
   /**
@@ -266,6 +286,11 @@ class GetFeatureInfo extends Control {
       }
     });
 
+    const hasQueryableVectorLayers = allLayers.some((layer) => layer.name !== '__draw__'
+      && layer.isVisible()
+      && layer.isExtractable() === true
+      && layer.getImpl().selectFeatures !== LayerBase.prototype.selectFeatures);
+
     const wmsInfoURLS = this.buildWMSInfoURL([...wms, ...urlsWMS]);
     const wmtsInfoURLS = this.buildWMTSInfoURL([...wmts, ...urlsWMTS]);
     const layerNamesUrls = [...wmtsInfoURLS, ...wmsInfoURLS]
@@ -279,7 +304,7 @@ class GetFeatureInfo extends Control {
         const clientLayerInfos = [...geotiffInfos, ...xyzInfos];
         if (layerNamesUrls.length > 0 || clientLayerInfos.length > 0) {
           this.showInfoFromURL_(layerNamesUrls, evt.coord, cesiumMap, clientLayerInfos);
-        } else {
+        } else if (!hasQueryableVectorLayers) {
           dialogParam.info('No existen capas consultables');
         }
       }).catch((err) => {
@@ -288,7 +313,7 @@ class GetFeatureInfo extends Control {
         if (this.activated !== true) return;
         if (layerNamesUrls.length > 0 || geotiffInfos.length > 0) {
           this.showInfoFromURL_(layerNamesUrls, evt.coord, cesiumMap, geotiffInfos);
-        } else {
+        } else if (!hasQueryableVectorLayers) {
           dialogParam.info('No existen capas consultables');
         }
       });

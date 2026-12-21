@@ -43,6 +43,11 @@ class MaxExtZoomControl extends IDEE.Control {
     if (!IDEE.utils.isNullOrEmpty(this.activationBtn)) {
       this.activationBtn.addEventListener('click', (evt) => {
         evt.preventDefault();
+        if (this._buttonObj) {
+          this._buttonObj.deactivate();
+        } else if (this.element) {
+          this.element.classList.remove('active');
+        }
         if (this.map) {
           this.map.zoomToMaxExtent();
         }

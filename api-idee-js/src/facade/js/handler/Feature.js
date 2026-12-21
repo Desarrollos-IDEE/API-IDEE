@@ -316,7 +316,11 @@ class Features extends Base {
       this.prevHoverFeatures_[layer.idLayer] = this.prevHoverFeatures_[layer.idLayer]
         .concat(features);
       layer.fire(EventType.HOVER_FEATURES, [features, evt]);
-      this.getImpl().addCursorPointer(evt);
+      const layerImpl = layer.getImpl();
+      if (layer.isExtractable() === true && isFunction(layerImpl.isGetFeatureInfoActive)
+        && layerImpl.isGetFeatureInfoActive()) {
+        this.getImpl().addCursorPointer(evt);
+      }
     }
   }
 
