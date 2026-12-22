@@ -749,13 +749,13 @@ export default class HistogramControl {
     }
 
     this.setStatValue_('pixels', stats.pixels, 0);
-    this.setStatValue_('min', stats.min, 0);
-    this.setStatValue_('max', stats.max, 0);
-    this.setStatValue_('mean', stats.mean, 1);
-    this.setStatValue_('median', stats.median, 1);
-    this.setStatValue_('stddev', stats.stdDev, 1);
-    this.setStatValue_('p25', stats.percentile25, 1);
-    this.setStatValue_('p75', stats.percentile75, 1);
+    this.setStatValue_('min', stats.min, 3);
+    this.setStatValue_('max', stats.max, 3);
+    this.setStatValue_('mean', stats.mean, 3);
+    this.setStatValue_('median', stats.median, 3);
+    this.setStatValue_('stddev', stats.stdDev, 3);
+    this.setStatValue_('p25', stats.percentile25, 3);
+    this.setStatValue_('p75', stats.percentile75, 3);
     this.renderChart_(bandHistogram);
   }
 
@@ -895,7 +895,7 @@ export default class HistogramControl {
       lang = 'en-US';
     }
     return value.toLocaleString(lang, {
-      minimumFractionDigits: decimals,
+      minimumFractionDigits: 0,
       maximumFractionDigits: decimals,
     });
   }
