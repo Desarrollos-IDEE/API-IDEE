@@ -15,39 +15,8 @@
                     <link type="text/css" rel="stylesheet" href="assets/css/apiidee.ol.min.css">
                         <link href="plugins/comparators/comparators.ol.min.css" rel="stylesheet" />
                         <!-- Necesario para compartir los plugins en el mapa -->
-                        <link href="plugins/beautytoc/beautytoc.ol.min.css" rel="stylesheet" />
-                        <link href="plugins/topographicprofile/topographicprofile.ol.min.css" rel="stylesheet" />
-                        <link href="plugins/toc/toc.ol.min.css" rel="stylesheet" />
-                        <link href="plugins/viewshed/viewshed.ol.min.css" rel="stylesheet" />
-                        <link href="plugins/ignsearchlocator/ignsearchlocator.ol.min.css" rel="stylesheet" />
-                        <link href="plugins/incicarto/incicarto.ol.min.css" rel="stylesheet" />
-                        <link href="plugins/geometrydraw/geometrydraw.ol.min.css" rel="stylesheet" />
-                        <link href="plugins/infocoordinates/infocoordinates.ol.min.css" rel="stylesheet" />
-                        <link href="plugins/queryattributes/queryattributes.ol.min.css" rel="stylesheet" />
-                        <link href="plugins/printermap/printermap.ol.min.css" rel="stylesheet" />
-                        <link href="plugins/selectionzoom/selectionzoom.ol.min.css" rel="stylesheet" />
-                        <link href="plugins/buffer/buffer.ol.min.css" rel="stylesheet" />
-                        <link href="plugins/xylocator/xylocator.ol.min.css" rel="stylesheet" />
-                        <link href="plugins/calendar/calendar.ol.min.css" rel="stylesheet" />
-                        <link href="plugins/contactlink/contactlink.ol.min.css" rel="stylesheet" />
-                        <link href="plugins/ignsearch/ignsearch.ol.min.css" rel="stylesheet" />
-                        <link href="plugins/georefimage2/georefimage2.ol.min.css" rel="stylesheet" />
-                        <link href="plugins/selectiondraw/selectiondraw.ol.min.css" rel="stylesheet" />
-                        <link href="plugins/mousesrs/mousesrs.ol.min.css" rel="stylesheet" />
-                        <link href="plugins/popup/popup.ol.min.css" rel="stylesheet" />
-                        <link href="plugins/vectors/vectors.ol.min.css" rel="stylesheet" />
                         <link href="plugins/sharemap/sharemap.ol.min.css" rel="stylesheet" />
-                        <link href="plugins/georefimage/georefimage.ol.min.css" rel="stylesheet" />
-                        <link href="plugins/infocatastro/infocatastro.ol.min.css" rel="stylesheet" />
                         <link href="plugins/backimglayer/backimglayer.ol.min.css" rel="stylesheet" />
-                        <link href="plugins/information/information.ol.min.css" rel="stylesheet" />
-                        <link href="plugins/viewhistory/viewhistory.ol.min.css" rel="stylesheet" />
-                        <link href="plugins/zoompanel/zoompanel.ol.min.css" rel="stylesheet" />
-                        <link href="plugins/locator/locator.ol.min.css" rel="stylesheet" />
-                        <link href="plugins/zoomextent/zoomextent.ol.min.css" rel="stylesheet" />
-                        <link href="plugins/attributions/attributions.ol.min.css" rel="stylesheet" />
-                        <link href="plugins/predefinedzoom/predefinedzoom.ol.min.css" rel="stylesheet" />
-                        <link href="plugins/stylemanager/stylemanager.ol.min.css" rel="stylesheet" />
                         <link href="plugins/layerswitcher/layerswitcher.ol.min.css" rel="stylesheet" />
                     </link>
                     <% Map<String, String[]> parameterMap = request.getParameterMap();
@@ -156,43 +125,8 @@
                     <script type="text/javascript" src="js/configuration.js"></script>
                     <script type="text/javascript" src="plugins/comparators/comparators.ol.min.js"></script>
                     <!-- Necesario para compartir los plugins en el mapa -->
-                    <script type="text/javascript" src="plugins/beautytoc/beautytoc.ol.min.js"></script>
-                    <script type="text/javascript"
-                        src="plugins/topographicprofile/topographicprofile.ol.min.js"></script>
-                    <script type="text/javascript" src="plugins/toc/toc.ol.min.js"></script>
-                    <script type="text/javascript" src="plugins/viewshed/viewshed.ol.min.js"></script>
-                    <script type="text/javascript" src="plugins/ignsearchlocator/ignsearchlocator.ol.min.js"></script>
-                    <script type="text/javascript" src="plugins/incicarto/incicarto.ol.min.js"></script>
-                    <script type="text/javascript" src="plugins/geometrydraw/geometrydraw.ol.min.js"></script>
-                    <script type="text/javascript" src="plugins/infocoordinates/infocoordinates.ol.min.js"></script>
-                    <script type="text/javascript" src="plugins/measurebar/measurebar.ol.min.js"></script>
-                    <script type="text/javascript" src="plugins/queryattributes/queryattributes.ol.min.js"></script>
-                    <script type="text/javascript" src="plugins/printermap/printermap.ol.min.js"></script>
-                    <script type="text/javascript" src="plugins/selectionzoom/selectionzoom.ol.min.js"></script>
-                    <script type="text/javascript" src="plugins/buffer/buffer.ol.min.js"></script>
-                    <script type="text/javascript" src="plugins/xylocator/xylocator.ol.min.js"></script>
-                    <script type="text/javascript" src="plugins/overviewmap/overviewmap.ol.min.js"></script>
-                    <script type="text/javascript" src="plugins/calendar/calendar.ol.min.js"></script>
-                    <script type="text/javascript" src="plugins/contactlink/contactlink.ol.min.js"></script>
-                    <script type="text/javascript" src="plugins/ignsearch/ignsearch.ol.min.js"></script>
-                    <script type="text/javascript" src="plugins/georefimage2/georefimage2.ol.min.js"></script>
-                    <script type="text/javascript" src="plugins/selectiondraw/selectiondraw.ol.min.js"></script>
-                    <script type="text/javascript" src="plugins/mousesrs/mousesrs.ol.min.js"></script>
-                    <script type="text/javascript" src="plugins/popup/popup.ol.min.js"></script>
-                    <script type="text/javascript" src="plugins/vectors/vectors.ol.min.js"></script>
                     <script type="text/javascript" src="plugins/sharemap/sharemap.ol.min.js"></script>
-                    <script type="text/javascript" src="plugins/georefimage/georefimage.ol.min.js"></script>
-                    <script type="text/javascript" src="plugins/infocatastro/infocatastro.ol.min.js"></script>
-                    <script type="text/javascript" src="plugins/timeline/timeline.ol.min.js"></script>
                     <script type="text/javascript" src="plugins/backimglayer/backimglayer.ol.min.js"></script>
-                    <script type="text/javascript" src="plugins/information/information.ol.min.js"></script>
-                    <script type="text/javascript" src="plugins/viewhistory/viewhistory.ol.min.js"></script>
-                    <script type="text/javascript" src="plugins/zoompanel/zoompanel.ol.min.js"></script>
-                    <script type="text/javascript" src="plugins/locator/locator.ol.min.js"></script>
-                    <script type="text/javascript" src="plugins/zoomextent/zoomextent.ol.min.js"></script>
-                    <script type="text/javascript" src="plugins/attributions/attributions.ol.min.js"></script>
-                    <script type="text/javascript" src="plugins/predefinedzoom/predefinedzoom.ol.min.js"></script>
-                    <script type="text/javascript" src="plugins/stylemanager/stylemanager.ol.min.js"></script>
                     <script type="text/javascript" src="plugins/layerswitcher/layerswitcher.ol.min.js"></script>
                     
                     <% String[] jsfiles=PluginsManager.getJSFiles(parameterMap); for (int i=0; i < jsfiles.length; i++)
