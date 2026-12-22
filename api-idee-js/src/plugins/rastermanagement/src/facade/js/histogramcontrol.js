@@ -468,12 +468,44 @@ export default class HistogramControl {
       return;
     }
 
-    const data = this.impl_.getRasterDataAtCoordinate(map, layer, geometry.coordinates);
-    if (!data || data.length === 0) {
-      this.showError_(getValue('histogramPointNoData'));
-      return;
-    }
+    const requestId = this.requestId_ + 1;
+    this.requestId_ = requestId;
+    this.isLoading_ = true;
+    this.showState_('loading');
 
+    // Se consulta sobre una capa temporal sin normalizar para obtener el valor real.
+    this.impl_.getRawRasterDataAtCoordinate(map, layer, geometry.coordinates)
+      .then((data) => {
+        if (requestId !== this.requestId_) {
+          return;
+        }
+        this.isLoading_ = false;
+        if (!data || data.length === 0) {
+          this.showError_(getValue('histogramPointNoData'));
+          return;
+        }
+        this.renderPointData_(feature, data);
+      })
+      .catch((err) => {
+        if (requestId !== this.requestId_) {
+          return;
+        }
+        this.isLoading_ = false;
+        // eslint-disable-next-line no-console
+        console.error(err);
+        this.showError_(getValue('histogramPointNoData'));
+      });
+  }
+
+  /**
+   * Pinta los valores obtenidos en un punto y los guarda como atributos.
+   *
+   * @private
+   * @function
+   * @param {IDEE.Feature} feature Feature del punto.
+   * @param {TypedArray|Array<number>} data Valores por banda.
+   */
+  renderPointData_(feature, data) {
     const values = [];
     const attributes = {};
     for (let i = 0; i < data.length; i += 1) {
@@ -556,6 +588,7 @@ export default class HistogramControl {
     });
     this.drawLayer_.displayInLayerSwitcher = false;
     this.parentControl_.map.addLayers(this.drawLayer_);
+    this.drawLayer_.setZIndex(9999);
   }
 
   /**
@@ -716,13 +749,13 @@ export default class HistogramControl {
     }
 
     this.setStatValue_('pixels', stats.pixels, 0);
-    this.setStatValue_('min', stats.min, 0);
-    this.setStatValue_('max', stats.max, 0);
-    this.setStatValue_('mean', stats.mean, 1);
-    this.setStatValue_('median', stats.median, 1);
-    this.setStatValue_('stddev', stats.stdDev, 1);
-    this.setStatValue_('p25', stats.percentile25, 1);
-    this.setStatValue_('p75', stats.percentile75, 1);
+    this.setStatValue_('min', stats.min, 3);
+    this.setStatValue_('max', stats.max, 3);
+    this.setStatValue_('mean', stats.mean, 3);
+    this.setStatValue_('median', stats.median, 3);
+    this.setStatValue_('stddev', stats.stdDev, 3);
+    this.setStatValue_('p25', stats.percentile25, 3);
+    this.setStatValue_('p75', stats.percentile75, 3);
     this.renderChart_(bandHistogram);
   }
 
@@ -862,7 +895,7 @@ export default class HistogramControl {
       lang = 'en-US';
     }
     return value.toLocaleString(lang, {
-      minimumFractionDigits: decimals,
+      minimumFractionDigits: 0,
       maximumFractionDigits: decimals,
     });
   }
