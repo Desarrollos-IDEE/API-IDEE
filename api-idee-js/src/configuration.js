@@ -42,25 +42,42 @@ const implementationSwitcherOpts = [{
   css: 'assets/css/apiidee.cesium.min.css',
 }];
 
-const params = new URLSearchParams(window.location.search);
-const getParam = (name) => params.getAll(name).pop() || '';
-const center = getParam('center') ? getParam('center').split(',').map((value) => parseFloat(value)) : '';
-const zoom = getParam('zoom') ? parseInt(getParam('zoom'), 10) : '';
-const srs = getParam('srs');
-const zoomConstrains = getParam('zoomConstrains');
-const extentConstrains = getParam('extentConstrains');
-let layers = getParam('layers');
-if (layers) {
-  let layerGroups = [];
-  const regex = /LayerGroup\*.*?!/g;
-  const layerGroupMatches = layers.match(regex);
-  if (layerGroupMatches !== null) {
-    layerGroups = layerGroupMatches.map((item) => item.slice(0, -1));
-    layers = layers.replace(regex, '');
-  }
+const params = window.location.search.split('&');
+let center = '';
+let zoom = '';
+let srs = '';
+let layers = '';
+let zoomConstrains = '';
+let extentConstrains = '';
+params.forEach((param) => {
+  if (param.indexOf('center') > -1) {
+    const values = param.split('=')[1].split(',');
+    center = [parseFloat(values[0]), parseFloat(values[1])];
+  } else if (param.indexOf('zoomConstrains') > -1) {
+    const value = param.split('=')[1];
+    zoomConstrains = value;
+  } else if (param.indexOf('extentConstrains') > -1) {
+    const value = param.split('=')[1];
+    extentConstrains = value;
+  } else if (param.indexOf('zoom') > -1) {
+    const value = param.split('=')[1];
+    zoom = parseInt(value, 10);
+  } else if (param.indexOf('srs') > -1) {
+    const value = param.split('=')[1];
+    srs = value;
+  } else if (param.indexOf('layers') > -1) {
+    let value = param.substring(param.indexOf('=') + 1, param.length);
 
-  layers = layers.split(',').filter((item) => item !== '').concat(layerGroups);
-}
+    let layerGroups = [];
+    const regex = /LayerGroup\*.*?!/g;
+    if (value.match(regex) !== null) {
+      layerGroups = value.match(regex).map((item) => item.slice(0, -1));
+      value = value.replace(regex, '');
+    }
+
+    layers = value.split(',').filter((item) => item !== '').concat(layerGroups);
+  }
+});
 
 (function (IDEE) {
   /**
