@@ -12,32 +12,18 @@
     <meta name="idee" content="yes">
     <title>Visor base</title>
     <link type="text/css" rel="stylesheet" href="assets/css/apiidee.ol.min.css">
-    <link href="plugins/ignsearch/ignsearch.ol.min.css" rel="stylesheet" />
-    <link href="plugins/attributions/attributions.ol.min.css" rel="stylesheet" />
-    <link href="plugins/xylocator/xylocator.ol.min.css" rel="stylesheet" />
     <link href="plugins/sharemap/sharemap.ol.min.css" rel="stylesheet" />
     <link href="plugins/mousesrs/mousesrs.ol.min.css" rel="stylesheet" />
-    <link href="plugins/zoomextent/zoomextent.ol.min.css" rel="stylesheet" />
-    <link href="plugins/toc/toc.ol.min.css" rel="stylesheet" />
     <link href="plugins/backimglayer/backimglayer.ol.min.css" rel="stylesheet" />
     <link href="plugins/selectionzoom/selectionzoom.ol.min.css" rel="stylesheet" />
-    <link href="plugins/zoompanel/zoompanel.ol.min.css" rel="stylesheet" />
-    <link href="plugins/beautytoc/beautytoc.ol.min.css" rel="stylesheet" />
     <link href="plugins/contactlink/contactlink.ol.min.css" rel="stylesheet" />
-    <link href="plugins/fototecahelp/fototecahelp.ol.min.css" rel="stylesheet" />
-    <link href="plugins/geometrydraw/geometrydraw.ol.min.css" rel="stylesheet" />
-    <link href="plugins/georefimage/georefimage.ol.min.css" rel="stylesheet" />
-    <link href="plugins/iberpixhelp/iberpixhelp.ol.min.css" rel="stylesheet" />
-    <link href="plugins/ignsearchlocator/ignsearchlocator.ol.min.css" rel="stylesheet" />
-    <link href="plugins/infocatastro/infocatastro.ol.min.css" rel="stylesheet" />
-    <link href="plugins/information/information.ol.min.css" rel="stylesheet" />
-    <link href="plugins/measurebar/measurebar.ol.min.css" rel="stylesheet" />
-    <link href="plugins/overviewmap/overviewmap.ol.min.css" rel="stylesheet" />
-    <link href="plugins/predefinedzoom/predefinedzoom.ol.min.css" rel="stylesheet" />
-    <link href="plugins/printermap/printermap.ol.min.css" rel="stylesheet" />
-    <link href="plugins/selectiondraw/selectiondraw.ol.min.css" rel="stylesheet" />
-    <link href="plugins/viewhistory/viewhistory.ol.min.css" rel="stylesheet" />
-    <link href="plugins/transparency/transparency.ol.min.css" rel="stylesheet" />
+    <link href="plugins/locator/locator.ol.min.css" rel="stylesheet" />
+    <link href="plugins/layerswitcher/layerswitcher.ol.min.css" rel="stylesheet" />
+    <link href="plugins/viewmanagement/viewmanagement.ol.min.css" rel="stylesheet" />
+    <link href="plugins/help/help.ol.min.css" rel="stylesheet" />
+    <link href="plugins/vectorsmanagement/vectorsmanagement.ol.min.css" rel="stylesheet" />
+    <link href="plugins/printviewmanagement/printviewmanagement.ol.min.css" rel="stylesheet" />
+    <link href="plugins/comparators/comparators.ol.min.css" rel="stylesheet" />
 
 
     </link>
@@ -68,32 +54,18 @@
     <script type="text/javascript" src="vendor/browser-polyfill.js"></script>
     <script type="text/javascript" src="js/apiidee.ol.min.js"></script>
     <script type="text/javascript" src="js/configuration.js"></script>
-    <script type="text/javascript" src="plugins/ignsearch/ignsearch.ol.min.js"></script>
-    <script type="text/javascript" src="plugins/attributions/attributions.ol.min.js"></script>
-    <script type="text/javascript" src="plugins/xylocator/xylocator.ol.min.js"></script>
     <script type="text/javascript" src="plugins/sharemap/sharemap.ol.min.js"></script>
-    <script type="text/javascript" src="plugins/zoomextent/zoomextent.ol.min.js"></script>
     <script type="text/javascript" src="plugins/mousesrs/mousesrs.ol.min.js"></script>
-    <script type="text/javascript" src="plugins/toc/toc.ol.min.js"></script>
     <script type="text/javascript" src="plugins/backimglayer/backimglayer.ol.min.js"></script>
     <script type="text/javascript" src="plugins/selectionzoom/selectionzoom.ol.min.js"></script>
-    <script type="text/javascript" src="plugins/zoompanel/zoompanel.ol.min.js"></script>
-    <script type="text/javascript" src="plugins/beautytoc/beautytoc.ol.min.js"></script>
     <script type="text/javascript" src="plugins/contactlink/contactlink.ol.min.js"></script>
-    <script type="text/javascript" src="plugins/fototecahelp/fototecahelp.ol.min.js"></script>
-    <script type="text/javascript" src="plugins/geometrydraw/geometrydraw.ol.min.js"></script>
-    <script type="text/javascript" src="plugins/georefimage/georefimage.ol.min.js"></script>
-    <script type="text/javascript" src="plugins/iberpixhelp/iberpixhelp.ol.min.js"></script>
-    <script type="text/javascript" src="plugins/ignsearchlocator/ignsearchlocator.ol.min.js"></script>
-    <script type="text/javascript" src="plugins/infocatastro/infocatastro.ol.min.js"></script>
-    <script type="text/javascript" src="plugins/information/information.ol.min.js"></script>
-    <script type="text/javascript" src="plugins/measurebar/measurebar.ol.min.js"></script>
-    <script type="text/javascript" src="plugins/overviewmap/overviewmap.ol.min.js"></script>
-    <script type="text/javascript" src="plugins/predefinedzoom/predefinedzoom.ol.min.js"></script>
-    <script type="text/javascript" src="plugins/printermap/printermap.ol.min.js"></script>
-    <script type="text/javascript" src="plugins/selectiondraw/selectiondraw.ol.min.js"></script>
-    <script type="text/javascript" src="plugins/viewhistory/viewhistory.ol.min.js"></script>
-    <script type="text/javascript" src="plugins/transparency/transparency.ol.min.js"></script>
+    <script type="text/javascript" src="plugins/locator/locator.ol.min.js"></script>
+    <script type="text/javascript" src="plugins/layerswitcher/layerswitcher.ol.min.js"></script>
+    <script type="text/javascript" src="plugins/viewmanagement/viewmanagement.ol.min.js"></script>
+    <script type="text/javascript" src="plugins/help/help.ol.min.js"></script>
+    <script type="text/javascript" src="plugins/vectorsmanagement/vectorsmanagement.ol.min.js"></script>
+    <script type="text/javascript" src="plugins/printviewmanagement/printviewmanagement.ol.min.js"></script>
+    <script type="text/javascript" src="plugins/comparators/comparators.ol.min.js"></script>
     <%
       String[] jsfiles = PluginsManager.getJSFiles(parameterMap);
       for (int i = 0; i < jsfiles.length; i++) {
@@ -115,14 +87,14 @@
         });
 
         let wmts = new IDEE.layer.WMTS({
-            url: "http://www.ideandalucia.es/geowebcache/service/wmts",
-            name: "toporaster",
-            matrixSet: "EPSG:25830",
-            legend: "Toporaster"
+            url: "https://www.ign.es/wmts/mapa-raster?",
+            name: "MTN",
+            matrixSet: "GoogleMapsCompatible",
+            legend: "Mapa ráster"
         }, {
             format: 'image/png'
         });
-        map.addWMTS(wmts);
+        // map.addWMTS(wmts);
 
         const wms = new IDEE.layer.WMS({
             url: 'http://www.ign.es/wms-inspire/unidades-administrativas?',
@@ -148,32 +120,44 @@
 
         map.addLayers([layerinicial, layerUA]);
 
-        const mp = new IDEE.plugin.IGNSearch({
-            servicesToSearch: 'gn',
-            maxResults: 10,
-            noProcess: 'poblacion',
-            countryCode: 'es',
-            isCollapsed: false,
-            position: 'TL',
-            reverse: true,
-
-            urlCandidates: 'http://servicios-de-busqueda-publico.desarrollo.guadaltel.es/geocoder/api/geocoder/candidatesJsonp',
-            urlFind: 'http://servicios-de-busqueda-publico.desarrollo.guadaltel.es/geocoder/api/geocoder/findJsonp',
-            urlReverse: 'http://servicios-de-busqueda-publico.desarrollo.guadaltel.es/geocoder/api/geocoder/reverseGeocode',
+        // IGNSearch, XYLocator, IGNSearchLocator e InfoCatastro (obsoletos) -> Locator
+        const mp = new IDEE.plugin.Locator({
+            collapsed: false,
+            position: 'left',
+            byPlaceAddressPostal: {
+                maxResults: 10,
+                noProcess: 'poblacion',
+                countryCode: 'es',
+                reverse: true,
+                urlCandidates: 'http://servicios-de-busqueda-publico.desarrollo.guadaltel.es/geocoder/api/geocoder/candidatesJsonp',
+                urlFind: 'http://servicios-de-busqueda-publico.desarrollo.guadaltel.es/geocoder/api/geocoder/findJsonp',
+                urlReverse: 'http://servicios-de-busqueda-publico.desarrollo.guadaltel.es/geocoder/api/geocoder/reverseGeocode',
+            },
+            byCoordinates: true,
+            byParcelCadastre: true,
         });
-        const mp2 = new IDEE.plugin.Attributions({
-            mode: 1,
+        // Attributions (obsoleto como plugin) -> control del núcleo
+        const mp2 = new IDEE.control.Attributions({
             scale: 10000,
         });
 
         const mp3 = new IDEE.plugin.ShareMap({
-            baseUrl: window.location.href.substring(0, window.location.href.indexOf('api-idee')) + "api-idee/",,
+            baseUrl: window.location.href.substring(0, window.location.href.indexOf('api-idee')) + "api-idee/",
             position: 'BR',
         });
-        const mp4 = new IDEE.plugin.XYLocator({
-            position: 'TL',
+        // ZoomExtent, ZoomPanel, PredefinedZoom y ViewHistory (obsoletos) -> ViewManagement
+        const mp6 = new IDEE.plugin.ViewManagement({
+            position: 'left',
+            collapsible: true,
+            collapsed: true,
+            predefinedZoom: [{
+                name: 'Zoom a la extensión del mapa',
+                bbox: [-2563852.2025329857, 3178130.5783665525, 567008.4760278338, 5443112.600512895],
+            }],
+            zoomExtent: true,
+            zoompanel: true,
+            viewhistory: true,
         });
-        const mp6 = new IDEE.plugin.ZoomExtent();
         const mp7 = new IDEE.plugin.MouseSRS({
             srs: 'EPSG:4326',
             label: 'WGS84',
@@ -182,7 +166,8 @@
             utmDecimalDigits: 2,
         });
 
-        const mp8 = new IDEE.plugin.TOC({
+        // TOC y BeautyTOC (obsoletos) -> Layerswitcher
+        const mp8 = new IDEE.plugin.Layerswitcher({
             collapsed: true,
         });
 
@@ -361,127 +346,79 @@
         });
 
 
-        const mp11 = new IDEE.plugin.ZoomPanel({
-            position: 'TL',
-            collapsible: true,
-            collapsed: true,
-            layerId: 0,
-            layerVisibility: true,
-            projection: 'EPSG:4326'
-        });
-
-        const mp22 = new IDEE.plugin.BeautyTOC({
-            collapsed: true,
-            position: 'TR',
-        });
-
         const mp23 = new IDEE.plugin.ContactLink({
             position: 'BR',
         });
 
-        const mp24 = new IDEE.plugin.FototecaHelp({
-            position: 'TR',
-            helpLink: 'http://fototeca.cnig.es/help_es.pdf',
-            contactEmail: 'fototeca@cnig.es',
+        // FototecaHelp e IberpixHelp (obsoletos) -> Help, con sus enlaces de ayuda como contenido extra
+        const mp24 = new IDEE.plugin.Help({
+            position: 'right',
+            finalExtraContents: [
+                {
+                    title: 'Ayuda de Fototeca',
+                    content: '<p><a href="http://fototeca.cnig.es/help_es.pdf" target="_blank">Manual de ayuda de Fototeca</a></p><p>Contacto: <a href="mailto:fototeca@cnig.es">fototeca@cnig.es</a></p>',
+                },
+                {
+                    title: 'Ayuda de Iberpix',
+                    content: '<p><a href="https://www.ign.es/iberpix2/visor/help/Manual%20de%20Usuario.html?1Introduccion.html" target="_blank">Manual de usuario de Iberpix</a></p>',
+                },
+            ],
         });
 
-        const mp25 = new IDEE.plugin.GeometryDraw({
+        // GeometryDraw y SelectionDraw (obsoletos) -> VectorsManagement
+        const mp25 = new IDEE.plugin.VectorsManagement({
             collapsed: true,
             collapsible: true,
-            position: 'TR',
+            position: 'right',
         });
 
-        const mp26 = new IDEE.plugin.Georefimage({
-            collapsed: true,
-            collapsible: true,
-            position: 'TR',
-        });
+        // MeasureBar y OverviewMap (obsoletos como plugin) -> controles del núcleo
+        const mp31 = new IDEE.control.MeasureBar();
 
-        const mp27 = new IDEE.plugin.IberpixHelp({
-            position: 'TR',
-            helpLink: 'https://www.ign.es/iberpix2/visor/help/Manual%20de%20Usuario.html?1Introduccion.html',
-        });
-
-        const mp28 = new IDEE.plugin.IGNSearchLocator({
-            position: 'TL'
-        });
-
-        const mp29 = new IDEE.plugin.InfoCatastro({
-            position: 'TR',
-            tooltip: 'Consultar Catastro',
-        });
-
-        const mp30 = new IDEE.plugin.Information({
-            position: 'TR',
-        });
-
-        const mp31 = new IDEE.plugin.MeasureBar();
-
-        const mp32 = new IDEE.plugin.OverviewMap({
-            position: 'BR',
+        const mp32 = new IDEE.control.OverviewMap({
+            position: 'right',
             fixed: true,
             zoom: 4,
             baseLayer: 'WMTS*http://www.ign.es/wmts/ign-base?*IGNBaseTodo*GoogleMapsCompatible*Mapa IGN*false*image/jpeg*false*false*true',
-
-        }, {
             collapsed: false,
             collapsible: true,
-
         });
 
-        const mp33 = new IDEE.plugin.PredefinedZoom({
-            position: 'TL',
-            savedZooms: [{
-                name: 'Zoom a la extensión del mapa',
-                bbox: [-2563852.2025329857, 3178130.5783665525, 567008.4760278338, 5443112.600512895],
-            }],
-        });
-
-        const mp34 = new IDEE.plugin.PrinterMap({
+        // PrinterMap y Georefimage (obsoletos) -> PrintViewManagement
+        const mp34 = new IDEE.plugin.PrintViewManagement({
             collapsed: true,
             collapsible: true,
-            position: 'TR',
+            position: 'right',
+            printermap: true,
+            georefImage: true,
+            georefImageEpsg: false,
         });
 
-        const mp36 = new IDEE.plugin.SelectionDraw({
-            projection: 'EPSG:4326'
-        });
-
-        const mp37 = new IDEE.plugin.ViewHistory({
-            position: 'TL',
-        });
-
-        const mp38 = new IDEE.plugin.Transparency({
-            position: 'TL',
-            layers: ['toporaster', 'AU.AdministrativeBoundary'],
-            collapsible: false
+        // Transparency (obsoleto) -> Comparators, solo con el comparador zonal y las mismas capas
+        const mp38 = new IDEE.plugin.Comparators({
+            position: 'left',
+            collapsible: false,
+            listLayers: [wmts, wms],
+            transparencyParams: {},
+            lyrcompareParams: false,
+            mirrorpanelParams: false,
+            windowsyncParams: false,
         });
 
         map.addPlugin(mp);
-        map.addPlugin(mp2);
+        map.addControls(mp2);
         map.addPlugin(mp3);
-        map.addPlugin(mp4);
         map.addPlugin(mp6);
         map.addPlugin(mp7);
         map.addPlugin(mp8);
         map.addPlugin(mp9);
         map.addPlugin(mp10);
-        map.addPlugin(mp11);
-        map.addPlugin(mp22);
         map.addPlugin(mp23);
         map.addPlugin(mp24);
         map.addPlugin(mp25);
-        map.addPlugin(mp26);
-        map.addPlugin(mp27);
-        map.addPlugin(mp28);
-        map.addPlugin(mp29);
-        map.addPlugin(mp30);
-        map.addPlugin(mp31);
-        map.addPlugin(mp32);
-        map.addPlugin(mp33);
+        map.addControls(mp31);
+        map.addControls(mp32);
         map.addPlugin(mp34);
-        map.addPlugin(mp36);
-        map.addPlugin(mp37);
         map.addPlugin(mp38);
     </script>
 </body>

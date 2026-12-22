@@ -213,7 +213,7 @@
     "url_git": "https://github.com/Desarrollos-IDEE/API-IDEE/tree/master/api-idee-js/src/plugins/information",
     "image": "img/api-logo.png",
     "description": "Muestra información GetFeatureInfo mediante activación de plugin.",
-    "obsolete": false
+    "obsolete": true
   },
   {
     "name": "layerswitcher",
