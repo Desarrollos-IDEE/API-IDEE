@@ -18,6 +18,7 @@ import {
 import { getValue } from 'IDEE/i18n/language';
 import * as LayerType from 'IDEE/layer/Type';
 import Control from './Control';
+import LayerBase from '../layer/Layer';
 
 /**
  * Zoom mínimo por defecto para consultar elevación Terrain-RGB en XYZ.
@@ -187,6 +188,7 @@ class GetFeatureInfo extends Control {
    */
   activate() {
     this.activated = true;
+    this.clearSelectedFeatures_();
     this.addOnClickEvent_();
   }
 
@@ -201,6 +203,24 @@ class GetFeatureInfo extends Control {
     this.activated = false;
     this.deleteOnClickEvent_();
     this.facadeMap_.removePopup();
+    this.clearSelectedFeatures_();
+  }
+
+  /**
+   * Este método olvida los objetos geográficos seleccionados en el mapa. Si no,
+   * un objeto pulsado con el control desactivado (sin popup) seguiría contando
+   * como seleccionado y no mostraría su información al volver a pulsarlo.
+   * - ⚠️ Advertencia: Este método no debe ser llamado por el usuario.
+   *
+   * @private
+   * @function
+   * @api stable
+   */
+  clearSelectedFeatures_() {
+    const featureHandler = this.facadeMap_?.getFeatureHandler();
+    if (featureHandler) {
+      featureHandler.clearSelectedFeatures();
+    }
   }
 
   /**
@@ -262,6 +282,11 @@ class GetFeatureInfo extends Control {
       }
     });
 
+    const hasQueryableVectorLayers = allLayers.some((layer) => layer.name !== '__draw__'
+      && layer.isVisible()
+      && layer.isExtractable() === true
+      && layer.getImpl().selectFeatures !== LayerBase.prototype.selectFeatures);
+
     const wmsInfoURLS = this.buildWMSInfoURL([...wms, ...urlsWMS]);
     const wmtsInfoURLS = this.buildWMTSInfoURL([...wmts, ...urlsWMTS]);
     const geotiffInfos = this.buildGeoTIFFInfo(geotiff, evt);
@@ -274,7 +299,7 @@ class GetFeatureInfo extends Control {
       const clientLayerInfos = [...geotiffInfos, ...xyzInfos];
       if (layerNamesUrls.length > 0 || clientLayerInfos.length > 0) {
         this.showInfoFromURL_(layerNamesUrls, evt.coordinate, olMap, clientLayerInfos);
-      } else {
+      } else if (!hasQueryableVectorLayers) {
         dialogParam.info('No existen capas consultables');
       }
     }).catch((err) => {
@@ -283,7 +308,7 @@ class GetFeatureInfo extends Control {
       if (this.activated !== true) return;
       if (layerNamesUrls.length > 0 || geotiffInfos.length > 0) {
         this.showInfoFromURL_(layerNamesUrls, evt.coordinate, olMap, geotiffInfos);
-      } else {
+      } else if (!hasQueryableVectorLayers) {
         dialogParam.info('No existen capas consultables');
       }
     });
@@ -302,7 +327,7 @@ class GetFeatureInfo extends Control {
     const infos = [];
 
     geotiffLayers.forEach((layer) => {
-      if (!layer.isVisible() || !layer.extract) {
+      if (!layer.isVisible() || !layer.isExtractable()) {
         return;
       }
       const data = layer.getData(pixel);
@@ -335,7 +360,7 @@ class GetFeatureInfo extends Control {
     const pixel = evt.pixel;
     const coordinate = evt.coordinate;
     const layerResults = await Promise.all(xyzLayers.map(async (layer) => {
-      if (!layer.isVisible() || layer.extract === false) {
+      if (!layer.isVisible() || !layer.isExtractable()) {
         return null;
       }
       const displayOptions = getXyzExtractDisplayOptions(layer.extract);
@@ -699,7 +724,7 @@ class GetFeatureInfo extends Control {
       let param = null;
 
       // Verificar que la capa existe y su implementación de OL
-      if (layer.isVisible() && layer.isQueryable() && olLayer && olLayer.getSource()) {
+      if (layer.isVisible() && layer.isExtractable() && olLayer && olLayer.getSource()) {
         // const getFeatureInfoParams = {
         //   INFO_FORMAT: this.userFormats[this.currentFormat],
         //   FEATURE_COUNT: this.featureCount,
@@ -740,7 +765,7 @@ class GetFeatureInfo extends Control {
   buildWMTSInfoURL(wmtsLayers) {
     return wmtsLayers.map((layer) => {
       let param;
-      if (layer.isVisible() && layer.isQueryable()) {
+      if (layer.isVisible() && layer.isExtractable()) {
         param = {};
         const infoFormat = this.userFormats[this.currentFormat];
         const coord = this.evt.coordinate;

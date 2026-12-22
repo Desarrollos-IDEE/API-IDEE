@@ -83,6 +83,7 @@ export default class Layer extends MObject {
    * This function indicates if the layer is queryable
    *
    * @function
+   * @deprecated Obsoleto, usar "isExtractable" de la fachada (IDEE.Layer).
    * @api stable
    * @expose
    */

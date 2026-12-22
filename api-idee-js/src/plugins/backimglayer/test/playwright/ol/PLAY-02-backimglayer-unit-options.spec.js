@@ -116,6 +116,7 @@ test('una WMTS real completa con sus propios datos los campos que no están en o
     transparent: false,
     displayInLayerSwitcher: false,
     isQueryable: () => false,
+    isExtractable: () => false,
     useCapabilities: false,
   };
   const { layers } = toRestOptions([{

@@ -137,7 +137,7 @@ const baseMapaBaseIGNBaseTodoWMTS = () => {
     }, {
       format: 'image/jpeg',
       displayInLayerSwitcher: false,
-      queryable: false,
+      extract: false,
       visible: true,
     });
   } catch (err) {

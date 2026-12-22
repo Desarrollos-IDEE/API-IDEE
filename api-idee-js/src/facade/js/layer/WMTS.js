@@ -138,6 +138,17 @@ class WMTS extends LayerBase {
     this.constructorParameters = { userParameters, options, vendorOptions };
 
     /**
+     * WMTS extract: indicador común de capa consultable (GetFeatureInfo).
+     * "queryable" se admite como alias, en el 1º o en el 2º objeto. Por defecto, verdadero.
+     */
+    this.extract = LayerBase.resolveExtract(
+      options.extract,
+      options.queryable,
+      parameters.extract,
+      parameters.queryable,
+    ) ?? true;
+
+    /**
      * WMTS matrixSet: "MatrixSet" definido por los metadatos del servicio.
      */
     this.matrixSet = parameters.matrixSet;
@@ -151,6 +162,8 @@ class WMTS extends LayerBase {
      * WMTS options: Opciones de capas de WMTS.
      */
     this.options = optionsVar;
+    // Retrocompatibilidad: "options.queryable" refleja el valor resuelto de "extract".
+    this.options.queryable = this.extract;
 
     /**
      * WMTS options: Define si se realiza la petición GetCapabilities.
@@ -360,7 +373,7 @@ class WMTS extends LayerBase {
   getRestLayer() {
     let queryable;
     try {
-      queryable = this.isQueryable();
+      queryable = this.extract !== false;
     } catch (error) {
       queryable = undefined;
     }

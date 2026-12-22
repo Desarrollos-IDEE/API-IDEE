@@ -269,7 +269,7 @@ class MVT extends Vector {
         const selector = this.map.getContainer().parentElement.parentElement.id;
         document.getElementById(selector).style.cursor = 'inherit';
         this.map.getMapImpl().forEachFeatureAtPixel(e.pixel, (feature) => {
-          if (feature) {
+          if (feature && this.extract === true && this.isGetFeatureInfoActive()) {
             document.getElementById(selector).style.cursor = 'pointer';
           }
         });

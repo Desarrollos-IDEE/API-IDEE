@@ -183,7 +183,8 @@ class KML extends Vector {
   selectFeatures(features, coord, evt) {
     // TODO: manage multiples features
     const feature = features[0];
-    if (!(feature instanceof ClusteredFeature) && (this.extract === true)) {
+    if (!(feature instanceof ClusteredFeature) && this.extract === true
+      && this.isGetFeatureInfoActive()) {
       if (!isNullOrEmpty(feature)) {
         const featureName = feature.getAttribute('name');
         const featureDesc = feature.getAttribute('description');

@@ -241,6 +241,7 @@ class LayerBase extends MObject {
    *
    * @function
    * @returns {Boolean} Devuelve falso.
+   * @deprecated Obsoleto, usar "isExtractable" de la fachada (IDEE.Layer).
    * @api stable
    * @expose
    *
@@ -658,6 +659,24 @@ class LayerBase extends MObject {
    * @expose
    */
   selectFeatures(features, coord, evt) {}
+
+  /**
+   * Este método indica si el mapa tiene añadido y activado el control
+   * GetFeatureInfo. La consulta de información de las capas ("extract")
+   * solo se realiza a través de este control.
+   * - ⚠️ Advertencia: Este método no debe ser llamado por el usuario.
+   *
+   * @function
+   * @returns {Boolean} Verdadero si el control GetFeatureInfo está activado.
+   * @api stable
+   */
+  isGetFeatureInfoActive() {
+    if (isNullOrEmpty(this.map)) {
+      return false;
+    }
+    return this.map.getControls('getfeatureinfo')
+      .some((control) => control.getImpl().activated === true);
+  }
 }
 
 export default LayerBase;

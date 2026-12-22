@@ -444,7 +444,7 @@ class GeoJSON extends Vector {
         const clickFn = feature.getAttribute('vendor.api_idee.click');
         if (isFunction(clickFn)) {
           clickFn(evt, feature);
-        } else {
+        } else if (this.isGetFeatureInfoActive()) {
           const htmlAsText = compileTemplate(geojsonPopupTemplate, {
             vars: this.parseFeaturesForTemplate_(features),
             parseToHtml: false,

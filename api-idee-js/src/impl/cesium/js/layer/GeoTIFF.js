@@ -278,13 +278,53 @@ class GeoTIFF extends LayerBase {
   getBandRoles() {
     return this.whenLoaded_().then(() => {
       if (isNullOrEmpty(this.provider_)) return null;
+      if (this.bandRoles_) return this.bandRoles_;
       const roles = {};
       for (let sample = 0; sample < this.provider_.getBandCount(); sample += 1) {
         const role = roleFromCommonName(this.provider_.getGDALMetadata(sample));
         if (role && roles[role] === undefined) roles[role] = sample + 1;
       }
-      return Object.keys(roles).length === 0 ? null : roles;
+      this.bandRoles_ = Object.keys(roles).length === 0 ? null : roles;
+      return this.bandRoles_;
     });
+  }
+
+  /**
+   * Devuelve los roles espectrales ya resueltos en caché, sin leer el GeoTIFF.
+   *
+   * @public
+   * @function
+   * @returns {Object<String, Number>|null} Papel de cada banda (número desde 1).
+   * @api
+   */
+  getCachedBandRoles() {
+    return this.bandRoles_ || null;
+  }
+
+  /**
+   * Obtiene los valores del ráster bajo un píxel de pantalla. Cesium no permite leer
+   * lo renderizado, así que se lee el GeoTIFF en la coordenada de ese píxel, con el
+   * mismo resultado que `getData` de OL (nivel de la pirámide según el zoom y valores
+   * normalizados si la capa usa `normalize`).
+   *
+   * @public
+   * @function
+   * @param {Cesium.Cartesian2|Array<Number>} pixel Píxel del visor.
+   * @returns {Promise<Array<Number>|null>} Valor de cada banda.
+   * @api
+   */
+  async getData(pixel) {
+    await this.whenLoaded_();
+    if (isNullOrEmpty(this.provider_) || isNullOrEmpty(this.map)) return null;
+    const [x, y] = Array.isArray(pixel) ? pixel : [pixel?.x, pixel?.y];
+    // eslint-disable-next-line no-underscore-dangle
+    const coordinate = this.map?.getImpl().pickCoordinate_({ x, y });
+    if (isNullOrEmpty(coordinate)) return null;
+    // Resolución de la vista de OL a este zoom (metros de EPSG:3857 por píxel), llevada al
+    // terreno, para elegir el nivel de la pirámide igual que OL
+    const resolution = 156543.03392804097 / (2 ** this.map.getZoom());
+    const metersPerPixel = resolution * Math.cos((coordinate[1] * Math.PI) / 180);
+    return this.provider_.getValuesAtCoordinate(coordinate, metersPerPixel);
   }
 
   /**
@@ -399,6 +439,7 @@ class GeoTIFF extends LayerBase {
     this.provider_ = null;
     this.cesiumLayer = null;
     this.loaded_ = false;
+    this.bandRoles_ = null;
     this.map = null;
   }
 

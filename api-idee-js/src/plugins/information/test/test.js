@@ -69,7 +69,7 @@ const wmtsLayer = new IDEE.layer.WMTS({
 });
 const generic_001 = new IDEE.layer.GenericRaster(
   {name: 'Nombre de prueba', legend: 'capaGenericRaster'},
-  {visibility: true, displayInLayerSwitcher: true, opacity: 0.5, queryable: true},
+  {visibility: true, displayInLayerSwitcher: true, opacity: 0.5, extract: true},
   new ol.layer.Image({source: new ol.source.ImageWMS({
     url: 'http://geostematicos-sigc.juntadeandalucia.es/geoserver/tematicos/wms?',
     params: { LAYERS: 'tematicos:Municipios' }
@@ -88,7 +88,7 @@ const testLayer = new IDEE.layer.WMTS({
   url: 'https://www.ign.es/wmts/primera-edicion-mtn?',
   name: 'catastrones', legend: 'catastrones',
   matrixSet: 'GoogleMapsCompatible', isBase: false,
-  displayInLayerSwitcher: false, queryable: true,
+  displayInLayerSwitcher: false, extract: true,
   visible: true, format: 'image/jpeg',
 });
 map.addLayers([testLayer]); // */

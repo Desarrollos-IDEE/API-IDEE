@@ -18,6 +18,13 @@ import proj4 from 'proj4';
 const TILE_SIZE = 256;
 
 /**
+ * Metros por grado de longitud en el ecuador (WGS84).
+ * @const
+ * @type {Number}
+ */
+const METERS_PER_DEGREE = 111319.49079327357;
+
+/**
  * Divisiones de la malla de puntos que se reproyectan por tesela; el resto de
  * píxeles se interpolan dentro de cada celda.
  * @const
@@ -270,6 +277,13 @@ class GeoTIFFImageryProvider extends UrlTemplateImageryProvider {
     this.toSource_ = inDegrees
       ? (coord) => coord
       : (coord) => proj4('EPSG:4326', sourceProjection, coord);
+
+    /**
+     * Indica si el GeoTIFF está en coordenadas geográficas (grados).
+     * @private
+     * @type {Boolean}
+     */
+    this.inDegrees_ = inDegrees;
 
     const samplesPerPixel = base.getSamplesPerPixel();
     const useRGB = !this.renderer_ && isEmpty(options.bands) && (options.convertToRGB === true
@@ -626,6 +640,135 @@ class GeoTIFFImageryProvider extends UrlTemplateImageryProvider {
    */
   getGDALMetadata(sample) {
     return this.images_[0].getGDALMetadata(sample);
+  }
+
+  /**
+   * Valores de las bandas en una coordenada, igual que los devuelve `getData` de la capa
+   * GeoTIFF de OL (ol/source/GeoTIFF):
+   * - Se lee la imagen de la pirámide cuya resolución es la más cercana a la de la vista.
+   * - Con `normalize` (por defecto) los valores se escalan a 0-255 con el mínimo y máximo de
+   *   la capa, las estadísticas GDAL de la banda 1 o el rango del tipo de dato.
+   * - Las bandas con el valor sin datos devuelven 0.
+   * - Con `bands`, cada banda es una fuente con su `min`/`max` (salvo con convertToRGB: true).
+   *
+   * @public
+   * @function
+   * @param {Array<Number>} coordinate Coordenada [lon, lat] en grados.
+   * @param {Number} [metersPerPixel] Metros por píxel de la vista en el punto; si se omite,
+   * se lee la imagen de máxima resolución.
+   * @returns {Promise<Uint8Array|Float32Array|null>} Valor de cada banda, o null si el punto
+   * está fuera del GeoTIFF.
+   * @api
+   */
+  async getValuesAtCoordinate(coordinate, metersPerPixel) {
+    const [minX, minY, maxX, maxY] = this.bbox_;
+    const [sx, sy] = this.toSource_(coordinate);
+    if (!Number.isFinite(sx) || !Number.isFinite(sy)
+      || sx < minX || sx >= maxX || sy <= minY || sy > maxY) {
+      return null;
+    }
+
+    // Imagen de la pirámide con la resolución más cercana a la de la vista (como OL)
+    let image = this.images_[0];
+    if (Number.isFinite(metersPerPixel) && metersPerPixel > 0) {
+      const target = this.inDegrees_
+        ? metersPerPixel / (METERS_PER_DEGREE * Math.cos(CesiumMath.toRadians(coordinate[1])))
+        : metersPerPixel;
+      image = this.images_.reduce((best, candidate) => {
+        const res = (maxX - minX) / candidate.getWidth();
+        const bestRes = (maxX - minX) / best.getWidth();
+        return Math.abs(res - target) < Math.abs(bestRes - target) ? candidate : best;
+      }, this.images_[0]);
+    }
+    const width = image.getWidth();
+    const height = image.getHeight();
+    const col = Math.min(width - 1, Math.floor(((sx - minX) / (maxX - minX)) * width));
+    const row = Math.min(height - 1, Math.floor(((maxY - sy) / (maxY - minY)) * height));
+    const window = [col, row, col + 1, row + 1];
+
+    // Fuentes como las crea la capa GeoTIFF de OL
+    const {
+      bands = [], min, max, nodata, convertToRGB,
+    } = this.sourceOptions_;
+    const normalize = this.sourceOptions_.normalize !== false;
+    let sources = [{}];
+    if (!isEmpty(bands)) {
+      if (convertToRGB === true) {
+        sources = [{ bands }];
+      } else {
+        sources = bands.map((band) => (min && max
+          ? { bands: [band], min: min[band - 1], max: max[band - 1] }
+          : { bands: [band] }));
+      }
+    }
+    const base = this.images_[0];
+    const stats = base.getGDALMetadata(0) || {};
+    // OL añade la banda alfa (y deja a 0 los valores sin datos) si hay nodata
+    const imageNodata = this.images_.map((img) => img.getGDALNoData());
+    const addAlpha = isNumber(nodata) || sources.some((source) => (source.bands
+      ? source.bands.some((band) => imageNodata[band - 1] !== null
+        && imageNodata[band - 1] !== undefined)
+      : imageNodata.some((value) => value !== null)));
+
+    // Bandas convertidas a RGB: siempre con convertToRGB: true y, en modo automático,
+    // con 3 bandas en CMYK, YCbCr o CIELab
+    const useRGB = convertToRGB === true || (!!convertToRGB && image.getSamplesPerPixel() === 3
+      && AUTO_RGB_PHOTOMETRICS.includes(image.fileDirectory.PhotometricInterpretation));
+    // Rango de cada tipo de dato, para normalizar si no hay mínimo/máximo ni estadísticas
+    const dataTypeRanges = [
+      [Int8Array, -128, 127], [Uint8Array, 0, 255], [Uint8ClampedArray, 0, 255],
+      [Int16Array, -32768, 32767], [Uint16Array, 0, 65535],
+      [Int32Array, -2147483648, 2147483647], [Uint32Array, 0, 4294967295],
+      [Float32Array, 1.2e-38, 3.4e38],
+    ];
+
+    const values = [];
+    await sources.reduce(async (previous, source) => {
+      await previous;
+      const samples = source.bands ? source.bands.map((band) => band - 1) : undefined;
+      const rasters = useRGB
+        ? await image.readRGB({ window, interleave: false })
+        : await image.readRasters({ window, samples });
+      const count = source.bands ? source.bands.length : image.getSamplesPerPixel();
+      let gain;
+      let bias;
+      if (normalize) {
+        const [, typeMin, typeMax] = dataTypeRanges
+          .find(([Type]) => rasters[0] instanceof Type) || [null, 0, 255];
+        let sourceMin = source.min;
+        let sourceMax = source.max;
+        if (sourceMin === undefined) {
+          sourceMin = 'STATISTICS_MINIMUM' in stats
+            ? parseFloat(stats.STATISTICS_MINIMUM) : typeMin;
+        }
+        if (sourceMax === undefined) {
+          sourceMax = 'STATISTICS_MAXIMUM' in stats
+            ? parseFloat(stats.STATISTICS_MAXIMUM) : typeMax;
+        }
+        gain = 255 / (sourceMax - sourceMin);
+        bias = -sourceMin * gain;
+      }
+      for (let sampleIndex = 0; sampleIndex < count; sampleIndex += 1) {
+        const value = rasters[sampleIndex][0];
+        let noValue = false;
+        if (addAlpha) {
+          let nodataValue = nodata;
+          if (!isNumber(nodataValue)) {
+            const bandIndex = source.bands ? source.bands[sampleIndex] - 1 : sampleIndex;
+            nodataValue = imageNodata[bandIndex];
+          }
+          const nodataIsNaN = Number.isNaN(Number(nodataValue));
+          noValue = nodataIsNaN ? Number.isNaN(value) : value === nodataValue;
+        }
+        if (noValue) {
+          values.push(0);
+        } else {
+          values.push(normalize ? clamp(gain * value + bias, 0, 255) : value);
+        }
+      }
+    }, Promise.resolve());
+    // Mismo tipo de dato que la tesela de OL (Uint8Array normaliza truncando)
+    return normalize ? Uint8Array.from(values) : Float32Array.from(values);
   }
 
   /**

@@ -484,11 +484,12 @@ class WMTS extends LayerBase {
    *
    * @function
    * @returns {Boolean} Verdadera es consultable, falsa si no.
+   * @deprecated Obsoleto, usar "isExtractable" de la fachada (IDEE.Layer).
    * @api stable
    * @expose
    */
   isQueryable() {
-    return this.options.queryable !== false;
+    return this.extract !== false;
   }
 
   /**

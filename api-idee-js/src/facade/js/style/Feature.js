@@ -44,7 +44,16 @@ class Feature extends StyleBase {
    */
   applyToFeature(feature) {
     this.feature_ = feature;
-    const style = feature.getStyle() ? feature.getStyle() : this.layer_.getStyle();
+    // Si el estilo aún no está ligado a una capa (p. ej. el estilo por defecto que
+    // devuelve GenericVector.getStyle() antes de cargar), se usa el propio estilo.
+    let style = feature.getStyle();
+    if (!style) {
+      if (this.layer_) {
+        style = this.layer_.getStyle();
+      } else {
+        style = this;
+      }
+    }
     let options = style.getOptions();
     if (options.point) {
       options = options.point;

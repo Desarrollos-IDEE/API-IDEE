@@ -389,7 +389,7 @@ class MapLibre extends LayerBase {
    * @api stable
    */
   selectFeatures(features, coord, evt) {
-    if (this.extract === true) {
+    if (this.extract === true && this.isGetFeatureInfoActive()) {
       const feature = features[0];
       this.unselectFeatures();
       if (!isNullOrEmpty(feature)) {
