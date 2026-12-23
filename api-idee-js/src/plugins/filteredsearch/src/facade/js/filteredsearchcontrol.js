@@ -1,5 +1,5 @@
 /**
- * @module M/control/FilteredSearchControl
+ * @module IDEE/control/FilteredSearchControl
  */
 
 import FilteredSearchImplControl from 'impl/filteredsearchcontrol';

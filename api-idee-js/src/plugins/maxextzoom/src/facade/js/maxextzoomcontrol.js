@@ -1,5 +1,5 @@
 /**
- * @module M/control/MaxExtZoomControl
+ * @module IDEE/control/MaxExtZoomControl
  */
 
 import MaxExtZoomImplControl from 'impl/maxextzoomcontrol';
