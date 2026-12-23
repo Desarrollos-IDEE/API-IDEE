@@ -1,5 +1,5 @@
 /**
- * @module M/plugin/MaxExtZoom
+ * @module IDEE/plugin/MaxExtZoom
  */
 import 'assets/css/maxextzoom';
 import api from '../../api';

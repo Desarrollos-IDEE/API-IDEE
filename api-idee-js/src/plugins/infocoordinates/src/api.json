@@ -73,7 +73,7 @@
     "name": "Infocoordinates",
     "description": "Mostrar puntos de coordenadas al hacer clic en el mapa",
     "text": "Mostrar puntos de coordenadas al hacer clic en el mapa. Cambiar su origen y formato decimal o DMS.",
-    "version": "1.0.1",
+    "version": "1.0.3",
     "date": "May, 2020",
     "author": "IDEE",
     "org": "IDEE",

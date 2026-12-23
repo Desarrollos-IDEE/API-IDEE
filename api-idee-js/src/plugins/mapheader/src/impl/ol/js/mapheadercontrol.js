@@ -1,5 +1,5 @@
 /**
- * @module M/impl/control/MapheaderControl
+ * @module IDEE/impl/control/MapheaderControl
  */
 export default class MapheaderControl extends IDEE.impl.Control {
   /**

@@ -1,5 +1,5 @@
 /**
- * @module M/plugin/Mapheader
+ * @module IDEE/plugin/Mapheader
  */
 import 'assets/css/mapheader';
 import api from '../../api';

@@ -1,6 +1,6 @@
 /* eslint-disable no-console */
 /**
- * @module M/control/MapheaderControl
+ * @module IDEE/control/MapheaderControl
  */
 
 import MapheaderImplControl from 'impl/mapheadercontrol';
