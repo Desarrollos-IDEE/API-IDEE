@@ -5,6 +5,11 @@
       "obsolete": "false",
       "versions": [
         {
+          "api-idee": "1.2.1",
+          "js": "${api-idee.url}plugins/backimglayer/backimglayer-1.0.2.ol.min.js",
+          "css": "${api-idee.url}plugins/backimglayer/backimglayer-1.0.2.ol.min.css"
+        },
+        {
           "api-idee": "1.2.0",
           "js": "${api-idee.url}plugins/backimglayer/backimglayer-1.0.1.ol.min.js",
           "css": "${api-idee.url}plugins/backimglayer/backimglayer-1.0.1.ol.min.css"
@@ -30,6 +35,11 @@
       "name": "basic",
       "obsolete": "false",
       "versions": [
+        {
+          "api-idee": "1.2.1",
+          "js": "${api-idee.url}plugins/basic/basic-1.0.2.ol.min.js",
+          "css": "${api-idee.url}plugins/basic/basic-1.0.2.ol.min.css"
+        },
         {
           "api-idee": "1.2.0",
           "js": "${api-idee.url}plugins/basic/basic-1.0.1.ol.min.js",
@@ -57,6 +67,11 @@
       "obsolete": "false",
       "versions": [
         {
+          "api-idee": "1.2.1",
+          "js": "${api-idee.url}plugins/catalogmanager/catalogmanager-1.0.1.ol.min.js",
+          "css": "${api-idee.url}plugins/catalogmanager/catalogmanager-1.0.1.ol.min.css"
+        },
+        {
           "api-idee": "1.2.0",
           "js": "${api-idee.url}plugins/catalogmanager/catalogmanager-1.0.0.ol.min.js",
           "css": "${api-idee.url}plugins/catalogmanager/catalogmanager-1.0.0.ol.min.css"
@@ -67,6 +82,11 @@
       "name": "comparators",
       "obsolete": "false",
       "versions": [
+        {
+          "api-idee": "1.2.1",
+          "js": "${api-idee.url}plugins/comparators/comparators-1.0.3.ol.min.js",
+          "css": "${api-idee.url}plugins/comparators/comparators-1.0.3.ol.min.css"
+        },
         {
           "api-idee": "1.2.0",
           "js": "${api-idee.url}plugins/comparators/comparators-1.0.2.ol.min.js",
@@ -94,6 +114,11 @@
       "obsolete": "false",
       "versions": [
         {
+          "api-idee": "1.2.1",
+          "js": "${api-idee.url}plugins/contactlink/contactlink-1.0.3.ol.min.js",
+          "css": "${api-idee.url}plugins/contactlink/contactlink-1.0.3.ol.min.css"
+        },
+        {
           "api-idee": "1.2.0",
           "js": "${api-idee.url}plugins/contactlink/contactlink-1.0.2.ol.min.js",
           "css": "${api-idee.url}plugins/contactlink/contactlink-1.0.2.ol.min.css"
@@ -120,6 +145,11 @@
       "obsolete": "false",
       "versions": [
         {
+          "api-idee": "1.2.1",
+          "js": "${api-idee.url}plugins/filteredsearch/filteredsearch-1.0.1.ol.min.js",
+          "css": "${api-idee.url}plugins/filteredsearch/filteredsearch-1.0.1.ol.min.css"
+        },
+        {
           "api-idee": "1.2.0",
           "js": "${api-idee.url}plugins/filteredsearch/filteredsearch-1.0.0.ol.min.js",
           "css": "${api-idee.url}plugins/filteredsearch/filteredsearch-1.0.0.ol.min.css"
@@ -140,6 +170,11 @@
       "name": "help",
       "obsolete": "false",
       "versions": [
+        {
+          "api-idee": "1.2.1",
+          "js": "${api-idee.url}plugins/help/help-1.0.3.ol.min.js",
+          "css": "${api-idee.url}plugins/help/help-1.0.3.ol.min.css"
+        },
         {
           "api-idee": "1.2.0",
           "js": "${api-idee.url}plugins/help/help-1.0.2.ol.min.js",
@@ -167,6 +202,11 @@
       "obsolete": "false",
       "versions": [
         {
+          "api-idee": "1.2.1",
+          "js": "${api-idee.url}plugins/incicarto/incicarto-1.0.3.ol.min.js",
+          "css": "${api-idee.url}plugins/incicarto/incicarto-1.0.3.ol.min.css"
+        },
+        {
           "api-idee": "1.2.0",
           "js": "${api-idee.url}plugins/incicarto/incicarto-1.0.2.ol.min.js",
           "css": "${api-idee.url}plugins/incicarto/incicarto-1.0.2.ol.min.css"
@@ -192,6 +232,11 @@
       "name": "infocoordinates",
       "obsolete": "false",
       "versions": [
+        {
+          "api-idee": "1.2.1",
+          "js": "${api-idee.url}plugins/infocoordinates/infocoordinates-1.0.3.ol.min.js",
+          "css": "${api-idee.url}plugins/infocoordinates/infocoordinates-1.0.3.ol.min.css"
+        },
         {
           "api-idee": "1.2.0",
           "js": "${api-idee.url}plugins/infocoordinates/infocoordinates-1.0.2.ol.min.js",
@@ -219,6 +264,11 @@
       "obsolete": "false",
       "versions": [
         {
+          "api-idee": "1.2.1",
+          "js": "${api-idee.url}plugins/information/information-1.0.3.ol.min.js",
+          "css": "${api-idee.url}plugins/information/information-1.0.3.ol.min.css"
+        },
+        {
           "api-idee": "1.2.0",
           "js": "${api-idee.url}plugins/information/information-1.0.2.ol.min.js",
           "css": "${api-idee.url}plugins/information/information-1.0.2.ol.min.css"
@@ -244,6 +294,11 @@
       "name": "layerswitcher",
       "obsolete": "false",
       "versions": [
+        {
+          "api-idee": "1.2.1",
+          "js": "${api-idee.url}plugins/layerswitcher/layerswitcher-1.1.1.ol.min.js",
+          "css": "${api-idee.url}plugins/layerswitcher/layerswitcher-1.1.1.ol.min.css"
+        },
         {
           "api-idee": "1.2.0",
           "js": "${api-idee.url}plugins/layerswitcher/layerswitcher-1.1.0.ol.min.js",
@@ -271,6 +326,11 @@
       "obsolete": "false",
       "versions": [
         {
+          "api-idee": "1.2.1",
+          "js": "${api-idee.url}plugins/locator/locator-1.0.3.ol.min.js",
+          "css": "${api-idee.url}plugins/locator/locator-1.0.3.ol.min.css"
+        },
+        {
           "api-idee": "1.2.0",
           "js": "${api-idee.url}plugins/locator/locator-1.0.2.ol.min.js",
           "css": "${api-idee.url}plugins/locator/locator-1.0.2.ol.min.css"
@@ -296,6 +356,11 @@
       "name": "locatorscn",
       "obsolete": "false",
       "versions": [
+        {
+          "api-idee": "1.2.1",
+          "js": "${api-idee.url}plugins/locatorscn/locatorscn-1.0.2.ol.min.js",
+          "css": "${api-idee.url}plugins/locatorscn/locatorscn-1.0.2.ol.min.css"
+        },
         {
           "api-idee": "1.2.0",
           "js": "${api-idee.url}plugins/locatorscn/locatorscn-1.0.1.ol.min.js",
@@ -323,6 +388,11 @@
       "obsolete": "false",
       "versions": [
         {
+          "api-idee": "1.2.1",
+          "js": "${api-idee.url}plugins/magnify/magnify-1.0.1.ol.min.js",
+          "css": "${api-idee.url}plugins/magnify/magnify-1.0.1.ol.min.css"
+        },
+        {
           "api-idee": "1.2.0",
           "js": "${api-idee.url}plugins/magnify/magnify-1.0.0.ol.min.js",
           "css": "${api-idee.url}plugins/magnify/magnify-1.0.0.ol.min.css"
@@ -343,6 +413,11 @@
       "name": "mapheader",
       "obsolete": "false",
       "versions": [
+        {
+          "api-idee": "1.2.1",
+          "js": "${api-idee.url}plugins/mapheader/mapheader-1.0.1.ol.min.js",
+          "css": "${api-idee.url}plugins/mapheader/mapheader-1.0.1.ol.min.css"
+        },
         {
           "api-idee": "1.2.0",
           "js": "${api-idee.url}plugins/mapheader/mapheader-1.0.0.ol.min.js",
@@ -365,6 +440,11 @@
       "obsolete": "false",
       "versions": [
         {
+          "api-idee": "1.2.1",
+          "js": "${api-idee.url}plugins/mapfooter/mapfooter-1.0.1.ol.min.js",
+          "css": "${api-idee.url}plugins/mapfooter/mapfooter-1.0.1.ol.min.css"
+        },
+        {
           "api-idee": "1.2.0",
           "js": "${api-idee.url}plugins/mapfooter/mapfooter-1.0.0.ol.min.js",
           "css": "${api-idee.url}plugins/mapfooter/mapfooter-1.0.0.ol.min.css"
@@ -386,6 +466,11 @@
       "obsolete": "false",
       "versions": [
         {
+          "api-idee": "1.2.1",
+          "js": "${api-idee.url}plugins/maxextzoom/maxextzoom-1.0.1.ol.min.js",
+          "css": "${api-idee.url}plugins/maxextzoom/maxextzoom-1.0.1.ol.min.css"
+        },
+        {
           "api-idee": "1.2.0",
           "js": "${api-idee.url}plugins/maxextzoom/maxextzoom-1.0.0.ol.min.js",
           "css": "${api-idee.url}plugins/maxextzoom/maxextzoom-1.0.0.ol.min.css"
@@ -406,6 +491,11 @@
       "name": "measurebar",
       "obsolete": "false",
       "versions": [
+        {
+          "api-idee": "1.2.1",
+          "js": "${api-idee.url}plugins/measurebar/measurebar-1.0.3.ol.min.js",
+          "css": "${api-idee.url}plugins/measurebar/measurebar-1.0.3.ol.min.css"
+        },
         {
           "api-idee": "1.2.0",
           "js": "${api-idee.url}plugins/measurebar/measurebar-1.0.2.ol.min.js",
@@ -433,6 +523,11 @@
       "obsolete": "false",
       "versions": [
         {
+          "api-idee": "1.2.1",
+          "js": "${api-idee.url}plugins/modal/modal-1.0.3.ol.min.js",
+          "css": "${api-idee.url}plugins/modal/modal-1.0.3.ol.min.css"
+        },
+        {
           "api-idee": "1.2.0",
           "js": "${api-idee.url}plugins/modal/modal-1.0.2.ol.min.js",
           "css": "${api-idee.url}plugins/modal/modal-1.0.2.ol.min.css"
@@ -459,7 +554,12 @@
       "obsolete": "false",
       "versions": [
         {
-          "api-idee": "1.120",
+          "api-idee": "1.2.1",
+          "js": "${api-idee.url}plugins/mousesrs/mousesrs-1.0.3.ol.min.js",
+          "css": "${api-idee.url}plugins/mousesrs/mousesrs-1.0.3.ol.min.css"
+        },
+        {
+          "api-idee": "1.2.0",
           "js": "${api-idee.url}plugins/mousesrs/mousesrs-1.0.2.ol.min.js",
           "css": "${api-idee.url}plugins/mousesrs/mousesrs-1.0.2.ol.min.css"
         },
@@ -484,6 +584,11 @@
       "name": "overviewmap",
       "obsolete": "false",
       "versions": [
+        {
+          "api-idee": "1.2.1",
+          "js": "${api-idee.url}plugins/overviewmap/overviewmap-1.0.3.ol.min.js",
+          "css": "${api-idee.url}plugins/overviewmap/overviewmap-1.0.3.ol.min.css"
+        },
         {
           "api-idee": "1.2.0",
           "js": "${api-idee.url}plugins/overviewmap/overviewmap-1.0.2.ol.min.js",
@@ -511,6 +616,11 @@
       "obsolete": "false",
       "versions": [
         {
+          "api-idee": "1.2.1",
+          "js": "${api-idee.url}plugins/printviewmanagement/printviewmanagement-1.1.1.ol.min.js",
+          "css": "${api-idee.url}plugins/printviewmanagement/printviewmanagement-1.1.1.ol.min.css"
+        },
+        {
           "api-idee": "1.2.0",
           "js": "${api-idee.url}plugins/printviewmanagement/printviewmanagement-1.1.0.ol.min.js",
           "css": "${api-idee.url}plugins/printviewmanagement/printviewmanagement-1.1.0.ol.min.css"
@@ -536,6 +646,11 @@
       "name": "queryattributes",
       "obsolete": "false",
       "versions": [
+        {
+          "api-idee": "1.2.1",
+          "js": "${api-idee.url}plugins/queryattributes/queryattributes-1.0.3.ol.min.js",
+          "css": "${api-idee.url}plugins/queryattributes/queryattributes-1.0.3.ol.min.css"
+        },
         {
           "api-idee": "1.2.0",
           "js": "${api-idee.url}plugins/queryattributes/queryattributes-1.0.2.ol.min.js",
@@ -563,6 +678,11 @@
       "obsolete": "false",
       "versions": [
         {
+          "api-idee": "1.2.1",
+          "js": "${api-idee.url}plugins/rastermanagement/rastermanagement-1.0.1.ol.min.js",
+          "css": "${api-idee.url}plugins/rastermanagement/rastermanagement-1.0.1.ol.min.css"
+        },
+        {
           "api-idee": "1.2.0",
           "js": "${api-idee.url}plugins/rastermanagement/rastermanagement-1.0.0.ol.min.js",
           "css": "${api-idee.url}plugins/rastermanagement/rastermanagement-1.0.0.ol.min.css"
@@ -573,6 +693,11 @@
       "name": "selectionzoom",
       "obsolete": "false",
       "versions": [
+        {
+          "api-idee": "1.2.1",
+          "js": "${api-idee.url}plugins/selectionzoom/selectionzoom-1.0.3.ol.min.js",
+          "css": "${api-idee.url}plugins/selectionzoom/selectionzoom-1.0.3.ol.min.css"
+        },
         {
           "api-idee": "1.2.0",
           "js": "${api-idee.url}plugins/selectionzoom/selectionzoom-1.0.2.ol.min.js",
@@ -600,6 +725,11 @@
       "obsolete": "false",
       "versions": [
         {
+          "api-idee": "1.2.1",
+          "js": "${api-idee.url}plugins/sharemap/sharemap-1.0.3.ol.min.js",
+          "css": "${api-idee.url}plugins/sharemap/sharemap-1.0.3.ol.min.css"
+        },
+        {
           "api-idee": "1.2.0",
           "js": "${api-idee.url}plugins/sharemap/sharemap-1.0.2.ol.min.js",
           "css": "${api-idee.url}plugins/sharemap/sharemap-1.0.2.ol.min.css"
@@ -625,6 +755,11 @@
       "name": "storymap",
       "obsolete": "false",
       "versions": [
+        {
+          "api-idee": "1.2.1",
+          "js": "${api-idee.url}plugins/storymap/storymap-1.0.3.ol.min.js",
+          "css": "${api-idee.url}plugins/storymap/storymap-1.0.3.ol.min.css"
+        },
         {
           "api-idee": "1.2.0",
           "js": "${api-idee.url}plugins/storymap/storymap-1.0.2.ol.min.js",
@@ -652,6 +787,11 @@
       "obsolete": "false",
       "versions": [
         {
+          "api-idee": "1.2.1",
+          "js": "${api-idee.url}plugins/stylemanager/stylemanager-1.0.3.ol.min.js",
+          "css": "${api-idee.url}plugins/stylemanager/stylemanager-1.0.3.ol.min.css"
+        },
+        {
           "api-idee": "1.2.0",
           "js": "${api-idee.url}plugins/stylemanager/stylemanager-1.0.2.ol.min.js",
           "css": "${api-idee.url}plugins/stylemanager/stylemanager-1.0.2.ol.min.css"
@@ -677,6 +817,11 @@
       "name": "timeline",
       "obsolete": "false",
       "versions": [
+        {
+          "api-idee": "1.2.1",
+          "js": "${api-idee.url}plugins/timeline/timeline-1.0.3.ol.min.js",
+          "css": "${api-idee.url}plugins/timeline/timeline-1.0.3.ol.min.css"
+        },
         {
           "api-idee": "1.2.0",
           "js": "${api-idee.url}plugins/timeline/timeline-1.0.2.ol.min.js",
@@ -704,6 +849,11 @@
       "obsolete": "false",
       "versions": [
         {
+          "api-idee": "1.2.1",
+          "js": "${api-idee.url}plugins/vectorsmanagement/vectorsmanagement-1.1.1.ol.min.js",
+          "css": "${api-idee.url}plugins/vectorsmanagement/vectorsmanagement-1.1.1.ol.min.css"
+        },
+        {
           "api-idee": "1.2.0",
           "js": "${api-idee.url}plugins/vectorsmanagement/vectorsmanagement-1.1.0.ol.min.js",
           "css": "${api-idee.url}plugins/vectorsmanagement/vectorsmanagement-1.1.0.ol.min.css"
@@ -729,6 +879,11 @@
       "name": "viewmanagement",
       "obsolete": "false",
       "versions": [
+        {
+          "api-idee": "1.2.1",
+          "js": "${api-idee.url}plugins/viewmanagement/viewmanagement-1.0.3.ol.min.js",
+          "css": "${api-idee.url}plugins/viewmanagement/viewmanagement-1.0.3.ol.min.css"
+        },
         {
           "api-idee": "1.2.0",
           "js": "${api-idee.url}plugins/viewmanagement/viewmanagement-1.0.2.ol.min.js",
@@ -756,14 +911,19 @@
       "obsolete": "false",
       "versions": [
         {
+          "api-idee": "1.2.1",
+          "js": "${api-idee.url}plugins/wfstcontrols/wfstcontrols-1.0.1.ol.min.js",
+          "css": "${api-idee.url}plugins/wfstcontrols/wfstcontrols-1.0.1.ol.min.css"
+        },
+        {
           "api-idee": "1.2.0",
-          "js": "${api-idee.url}plugins/wfstcontrols/wfstcontrols-1.0.2.ol.min.js",
-          "css": "${api-idee.url}plugins/wfstcontrols/wfstcontrols-1.0.2.ol.min.css"
+          "js": "${api-idee.url}plugins/wfstcontrols/wfstcontrols-1.0.0.ol.min.js",
+          "css": "${api-idee.url}plugins/wfstcontrols/wfstcontrols-1.0.0.ol.min.css"
         },
         {
           "api-idee": "1.1.0",
-          "js": "${api-idee.url}plugins/wfstcontrols/wfstcontrols-1.0.1.ol.min.js",
-          "css": "${api-idee.url}plugins/wfstcontrols/wfstcontrols-1.0.1.ol.min.css"
+          "js": "${api-idee.url}plugins/wfstcontrols/wfstcontrols-1.0.0.ol.min.js",
+          "css": "${api-idee.url}plugins/wfstcontrols/wfstcontrols-1.0.0.ol.min.css"
         },
         {
           "api-idee": "latest",

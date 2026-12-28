@@ -1,6 +1,6 @@
 /* eslint-disable no-console */
 /**
- * @module M/control/MapfooterControl
+ * @module IDEE/control/MapfooterControl
  */
 
 import MapfooterImplControl from 'impl/mapfootercontrol';

@@ -1,5 +1,5 @@
 /**
- * @module M/impl/control/MaxExtZoomControl
+ * @module IDEE/impl/control/MaxExtZoomControl
  */
 export default class MaxExtZoomControl extends IDEE.impl.Control {
   /**

@@ -1,5 +1,5 @@
 /**
- * @module M/plugin/Mapfooter
+ * @module IDEE/plugin/Mapfooter
  */
 import 'assets/css/mapfooter';
 import api from '../../api';

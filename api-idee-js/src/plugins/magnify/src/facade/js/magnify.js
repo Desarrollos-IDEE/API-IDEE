@@ -1,6 +1,6 @@
 /* eslint-disable no-console */
 /**
- * @module M/plugin/Magnify
+ * @module IDEE/plugin/Magnify
  */
 import 'assets/css/magnify';
 import api from '../../api';

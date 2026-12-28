@@ -1,3 +1,3 @@
 /**
- * @module M/impl/control/MaxExtZoomControl
+ * @module IDEE/impl/control/MaxExtZoomControl
  */

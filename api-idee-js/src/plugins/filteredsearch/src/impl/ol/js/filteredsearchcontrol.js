@@ -1,5 +1,5 @@
 /**
- * @module M/impl/control/FilteredSearchControl
+ * @module IDEE/impl/control/FilteredSearchControl
  */
 export default class FilteredSearchControl extends IDEE.impl.Control {
   /**

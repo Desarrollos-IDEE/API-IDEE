@@ -1,6 +1,6 @@
 {
   "name": "RasterManagement",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Plugin de edición de estilos de capas raster (GeoTIFF).",
   "keywords": [
     "map",
@@ -40,7 +40,7 @@
     "eslint-plugin-react": "7.37.4",
     "eslint-webpack-plugin": "^4.0.1",
     "fs-extra": "11.2.0",
-    "handlebars": "^4.1.2",
+    "handlebars": "4.7.10",
     "html-loader": "^0.5.5",
     "live-server": "^1.2.1",
     "mini-css-extract-plugin": "2.7.6",
@@ -48,16 +48,16 @@
     "slash": "^3.0.0",
     "style-loader": "3.3.3",
     "terser-webpack-plugin": "5.3.9",
-    "webpack": "5.88.2",
+    "webpack": "5.113.0",
     "webpack-cli": "5.1.4",
-    "webpack-dev-server": "4.15.1"
+    "webpack-dev-server": "6.4.1"
   },
   "dependencies": {
     "@babel/compat-data": "^7.14.7",
     "chart.js": "^4.5.1"
   },
   "overrides": {
-    "webpack": "5.88.2",
+    "webpack": "5.113.0",
     "eslint": "8.51.0"
   }
 }

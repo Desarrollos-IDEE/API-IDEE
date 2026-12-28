@@ -1,5 +1,5 @@
 /**
- * @module M/plugin/FilteredSearch
+ * @module IDEE/plugin/FilteredSearch
  */
 import 'assets/css/filteredsearch';
 import 'assets/css/fonts';

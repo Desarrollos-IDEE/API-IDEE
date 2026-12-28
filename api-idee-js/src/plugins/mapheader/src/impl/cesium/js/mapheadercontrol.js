@@ -1,3 +1,3 @@
 /**
- * @module M/impl/control/MapheaderControl
+ * @module IDEE/impl/control/MapheaderControl
  */

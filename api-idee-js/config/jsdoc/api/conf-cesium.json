@@ -1,7 +1,7 @@
 {
   "custom": {
     "titleApp": "API IDEE Core",
-    "versionApp": "1.2.0"
+    "versionApp": "1.2.1"
   },
   "opts": {
     "recurse": true,

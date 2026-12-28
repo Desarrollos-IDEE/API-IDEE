@@ -1,6 +1,6 @@
 /* eslint-disable no-console */
 /**
- * @module M/impl/control/MagnifyControl
+ * @module IDEE/impl/control/MagnifyControl
  */
 import ZoomInteraction from 'impl/ZoomInteraction';
 

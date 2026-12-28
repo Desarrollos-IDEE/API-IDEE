@@ -74,7 +74,7 @@
     "name": "RasterManagement",
     "description": "Gestión de estilos de capas raster (GeoTIFF)",
     "text": "Plugin de gestión de estilos de capas raster (GeoTIFF)",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "date": "Julio 2026",
     "author": "IDEE",
     "org": "IDEE",

@@ -1,5 +1,5 @@
 /**
- * @module M/control/MagnifyControl
+ * @module IDEE/control/MagnifyControl
  */
 
 import MagnifyImplControl from 'impl/magnifycontrol';
