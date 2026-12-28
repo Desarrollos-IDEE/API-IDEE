@@ -7,6 +7,10 @@ test.describe('Vector layers', () => {
     await page.evaluate(() => {
       const map = IDEE.map({ container: 'map' });
       window.map = map;
+
+      // Las capas vectoriales solo muestran su información si el control getfeatureinfo está activo
+      map.addControls('getfeatureinfo');
+      map.getControls('getfeatureinfo').forEach((control) => control.activate());
     });
   });
 

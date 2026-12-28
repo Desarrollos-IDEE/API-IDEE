@@ -367,7 +367,15 @@ export const readStyleSelector = async (page) => {
  */
 export const openStyleSelector = async (page, target) => {
   const row = typeof target === 'string' ? layerRow(page, target) : target;
-  await row.locator('.m-layerswitcher-icons-style').click();
+  const select = page.locator('#m-layerswitcher-style-select');
+  // Con la página muy cargada (Cesium en Firefox) el click puede perderse: se repite
+  // solo si el selector aún no está abierto, para no cerrarlo si ya apareció
+  await expect(async () => {
+    if ((await select.count()) === 0) {
+      await row.locator('.m-layerswitcher-icons-style').click({ timeout: 5000 });
+    }
+    await expect(select).toHaveCount(1, { timeout: 5000 });
+  }).toPass({ timeout: 30000, intervals: [500, 1000, 2000] });
   return readStyleSelector(page);
 };
 
