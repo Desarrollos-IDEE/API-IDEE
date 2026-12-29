@@ -11,7 +11,7 @@
     <meta http-equiv="X-UA-Compatible" content="IE=edge" />
     <meta name="idee" content="yes">
     <title>Visor base</title>
-    <link type="text/css" rel="stylesheet" href="assets/css/apiidee.ol.min.css">
+    <link type="text/css" rel="stylesheet" href="assets/css/apiidee-1.0.0.ol.min.css">
     <link href="plugins/fulltoc/fulltoc.ol.min.css" rel="stylesheet" />
     <link href="plugins/vectors/vectors.ol.min.css" rel="stylesheet" />
     </link>
@@ -41,8 +41,8 @@
 
     <div id="mapjs" class="m-container"></div>
     <script type="text/javascript" src="vendor/browser-polyfill.js"></script>
-    <script type="text/javascript" src="js/apiidee.ol.min.js"></script>
-    <script type="text/javascript" src="js/configuration.js"></script>
+    <script type="text/javascript" src="js/apiidee-1.0.0.ol.min.js"></script>
+    <script type="text/javascript" src="js/configuration-1.0.0.js"></script>
     <script type="text/javascript" src="plugins/fulltoc/fulltoc.ol.min.js"></script>
     <script type="text/javascript" src="plugins/vectors/vectors.ol.min.js"></script>
     <%
@@ -119,7 +119,7 @@
             map.addPlugin(mp);
 
             const ocupacionSuelo = new IDEE.layer.WMTS({
-                url: 'http://wmts-mapa-lidar.idee.es/lidar',
+                url: 'https://wmts-mapa-lidar.idee.es/lidar',
                 name: 'EL.GridCoverageDSM',
                 legend: 'Modelo Digital de Superficies LiDAR',
                 matrixSet: 'GoogleMapsCompatible',

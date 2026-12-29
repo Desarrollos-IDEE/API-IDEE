@@ -11,11 +11,11 @@
     <meta http-equiv="X-UA-Compatible" content="IE=edge" />
     <meta name="idee" content="yes">
     <title>Visor base</title>
-    <link type="text/css" rel="stylesheet" href="assets/css/apiidee.ol.min.css">
-    <link href="plugins/backimglayer/backimglayer.ol.min.css" rel="stylesheet" />
+    <link type="text/css" rel="stylesheet" href="assets/css/apiidee-1.0.0.ol.min.css">
+    <link href="plugins/backimglayer/backimglayer-1.0.0.ol.min.css" rel="stylesheet" />
     <link href="plugins/fulltoc/fulltoc.ol.min.css" rel="stylesheet" />
     <link href="plugins/mirrorpanel/mirrorpanel.ol.min.css" rel="stylesheet" />
-    <link href="plugins/sharemap/sharemap.ol.min.css" rel="stylesheet" />
+    <link href="plugins/sharemap/sharemap-1.0.0.ol.min.css" rel="stylesheet" />
     </link>
     <style type="text/css">
         html,
@@ -203,12 +203,12 @@
     </div>
     <div id="mapjs" class="m-container"></div>
     <script type="text/javascript" src="vendor/browser-polyfill.js"></script>
-    <script type="text/javascript" src="js/apiidee.ol.min.js"></script>
-    <script type="text/javascript" src="js/configuration.js"></script>
-    <script type="text/javascript" src="plugins/backimglayer/backimglayer.ol.min.js"></script>
+    <script type="text/javascript" src="js/apiidee-1.0.0.ol.min.js"></script>
+    <script type="text/javascript" src="js/configuration-1.0.0.js"></script>
+    <script type="text/javascript" src="plugins/backimglayer/backimglayer-1.0.0.ol.min.js"></script>
     <script type="text/javascript" src="plugins/fulltoc/fulltoc.ol.min.js"></script>
     <script type="text/javascript" src="plugins/mirrorpanel/mirrorpanel.ol.min.js"></script>
-    <script type="text/javascript" src="plugins/sharemap/sharemap.ol.min.js"></script>
+    <script type="text/javascript" src="plugins/sharemap/sharemap-1.0.0.ol.min.js"></script>
     <%
       String[] jsfiles = PluginsManager.getJSFiles(parameterMap);
       for (int i = 0; i < jsfiles.length; i++) {
@@ -232,10 +232,10 @@
             zoom: 15,
         });
         const capasPNOA = [
-            'WMS*PNOA 2015*https://www.ign.es/wms/pnoa-historico*PNOA2015',
-            'WMS*PNOA 2016*https://www.ign.es/wms/pnoa-historico*PNOA2016',
-            'WMS*PNOA 2017*https://www.ign.es/wms/pnoa-historico*PNOA2017',
-            'WMS*PNOA 2018*https://www.ign.es/wms/pnoa-historico*PNOA2018',
+            'WMS*PNOA 2015*https://www.ign.es/wms/pnoa-historico*PNOA2015*true*false**1.3.0*true*true*true*false',
+            'WMS*PNOA 2016*https://www.ign.es/wms/pnoa-historico*PNOA2016*true*false**1.3.0*true*true*true*false',
+            'WMS*PNOA 2017*https://www.ign.es/wms/pnoa-historico*PNOA2017*true*false**1.3.0*true*true*true*false',
+            'WMS*PNOA 2018*https://www.ign.es/wms/pnoa-historico*PNOA2018*true*false**1.3.0*true*true*true*false',
         ];
         let backImgLayerParams = {
     position: 'TR',
@@ -266,7 +266,7 @@
       },
       {
         id: 'imagen',
-        preview: 'https://www.ign.es/iberpix/static/media/image.44c5b451.png',
+        preview: '${api-idee.static_resources.url}/imagenes/pre_visualizacion/image.png',
         title: 'Imagen',
         layers: [
           new IDEE.layer.TMS({
@@ -284,7 +284,7 @@
       },
       {
         id: 'mapa',
-        preview: 'https://www.ign.es/iberpix/static/media/mapa.98d45f00.png',
+        preview: '${api-idee.static_resources.url}/imagenes/pre_visualizacion/mapa.png',
         title: 'Callejero',
         layers: [
           new IDEE.layer.TMS({
@@ -303,7 +303,7 @@
       {
         id: 'hibrido',
         title: 'Híbrido',
-        preview: 'https://www.ign.es/iberpix/static/media/hibrido.485e957e.png',
+        preview: '${api-idee.static_resources.url}/imagenes/pre_visualizacion/hibrido.png',
         layers: [
           new IDEE.layer.TMS({
             url: 'https://tms-pnoa-ma.idee.es/1.0.0/pnoa-ma/{z}/{x}/{-y}.jpeg',

@@ -14,11 +14,8 @@
     <link type="text/css" rel="stylesheet" href="assets/css/apiidee.ol.min.css">
     <link href="plugins/help/help.ol.min.css" rel="stylesheet" />
     <link href="plugins/backimglayer/backimglayer.ol.min.css" rel="stylesheet" />
-    <link href="plugins/measurebar/measurebar.ol.min.css" rel="stylesheet" />
-    <link href="plugins/information/information.ol.min.css" rel="stylesheet" />
     <link href="plugins/infocoordinates/infocoordinates.ol.min.css" rel="stylesheet" />
     <link href="plugins/mousesrs/mousesrs.ol.min.css" rel="stylesheet" />
-    <link href="plugins/overviewmap/overviewmap.ol.min.css" rel="stylesheet" />
     <link href="plugins/contactlink/contactlink.ol.min.css" rel="stylesheet" />
     <link href="plugins/selectionzoom/selectionzoom.ol.min.css" rel="stylesheet" />
     <link href="plugins/sharemap/sharemap.ol.min.css" rel="stylesheet" />
@@ -29,8 +26,6 @@
     <link href="plugins/layerswitcher/layerswitcher.ol.min.css" rel="stylesheet" />
     <link href="plugins/stylemanager/stylemanager.ol.min.css" rel="stylesheet" />
     <link href="plugins/incicarto/incicarto.ol.min.css" rel="stylesheet" />
-    <link href="plugins/timeline/timeline.ol.min.css" rel="stylesheet" />
-    <link href="plugins/queryattributes/queryattributes.ol.min.css" rel="stylesheet" />
     <link href="plugins/printviewmanagement/printviewmanagement.ol.min.css" rel="stylesheet" />
     </link>
     <style type="text/css">
@@ -60,10 +55,13 @@
     <div>
         <label for="selectPosition">Selector de posición del plugin</label>
         <select name="position" id="selectPosition">
-            <option value="TL">Arriba Izquierda (TL)</option>
-            <option value="TR" selected="selected">Arriba Derecha (TR)</option>
-            <option value="BR">Abajo Derecha (BR)</option>
-            <option value="BL">Abajo Izquierda (BL)</option>
+            <option value="left">Izquierda (left)</option>
+            <option value="right" selected="selected">Derecha (right)</option>
+            <option value="center-top-left">Centro superior izquierdo (center-top-left)</option>
+            <option value="center-top-right">Centro superior derecho (center-top-right)</option>
+            <option value="center-bottom-left">Centro inferior izquierdo (center-bottom-left)</option>
+            <option value="center-bottom-right">Centro inferior derecho (center-bottom-right)</option>
+            <option value="down">Abajo (down)</option>
         </select>
         <label for="inputTooltip">Tooltip</label>
         <input type="text" name="tooltip" id="inputTooltip">
@@ -150,11 +148,8 @@
     <script type="text/javascript" src="js/configuration.js"></script>
     <script type="text/javascript" src="plugins/help/help.ol.min.js"></script>
     <script type="text/javascript" src="plugins/backimglayer/backimglayer.ol.min.js"></script>
-    <script type="text/javascript" src="plugins/measurebar/measurebar.ol.min.js"></script>
-    <script type="text/javascript" src="plugins/information/information.ol.min.js"></script>
     <script type="text/javascript" src="plugins/infocoordinates/infocoordinates.ol.min.js"></script>
     <script type="text/javascript" src="plugins/mousesrs/mousesrs.ol.min.js"></script>
-    <script type="text/javascript" src="plugins/overviewmap/overviewmap.ol.min.js"></script>
     <script type="text/javascript" src="plugins/contactlink/contactlink.ol.min.js"></script>
     <script type="text/javascript" src="plugins/selectionzoom/selectionzoom.ol.min.js"></script>
     <script type="text/javascript" src="plugins/sharemap/sharemap.ol.min.js"></script>
@@ -165,8 +160,6 @@
     <script type="text/javascript" src="plugins/layerswitcher/layerswitcher.ol.min.js"></script>
     <script type="text/javascript" src="plugins/stylemanager/stylemanager.ol.min.js"></script>
     <script type="text/javascript" src="plugins/incicarto/incicarto.ol.min.js"></script>
-    <script type="text/javascript" src="plugins/timeline/timeline.ol.min.js"></script>
-    <script type="text/javascript" src="plugins/queryattributes/queryattributes.ol.min.js"></script>
     <script type="text/javascript" src="plugins/printviewmanagement/printviewmanagement.ol.min.js"></script>
     <%
       String[] jsfiles = PluginsManager.getJSFiles(parameterMap);
@@ -188,34 +181,25 @@
             maxZoom: 20,
             minZoom: 2,
             center: [-467062.8225, 4783459.6216],
-	        controls: ['scale', 'panzoom', 'attributions', 'backgroundlayers', 'getfeatureinfo', 'location', 'panzoombar', 'rotate', 'scaleline', 'implementationswitcher']
+	        controls: ['scale', 'panzoom', 'attributions', 'backgroundlayers', 'getfeatureinfo', 'location', 'panzoombar', 'rotate', 'scaleline', 'implementationswitcher', 'measurebar', 'overviewmap']
         });
 
         let mp = null;
 
         let mp2 = new IDEE.plugin.ShareMap({
             baseUrl: window.location.href.substring(0, window.location.href.indexOf('api-idee')) + "api-idee/",
-            position: "TR",
+            position: "right",
         });
         map.addPlugin(mp2);
 
         let mp3 = new IDEE.plugin.BackImgLayer({});
         map.addPlugin(mp3);
 
-        let mp4 = new IDEE.plugin.MeasureBar({});
-        map.addPlugin(mp4);
-
-        let mp5 = new IDEE.plugin.Information({});
-        map.addPlugin(mp5);
-
         let mp6 = new IDEE.plugin.Infocoordinates({});
         map.addPlugin(mp6);
 
         let mp7 = new IDEE.plugin.MouseSRS({});
         map.addPlugin(mp7);
-
-        let mp8 = new IDEE.plugin.OverviewMap({});
-        map.addPlugin(mp8);
 
         let mp9 = new IDEE.plugin.ContactLink({});
         map.addPlugin(mp9);
@@ -327,8 +311,7 @@
         let mp18 = new IDEE.plugin.Incicarto({});
         map.addPlugin(mp18);
 
-        let mp19 = new IDEE.plugin.Timeline({
-            position: 'TR',
+        const timeline = new IDEE.control.Timeline({
             timelineType: 'absolute',
             intervals : [
                 {
@@ -346,10 +329,7 @@
             sizeWidthDinamic: 'sizeWidthDinamic_medium',
             formatMove: 'continuous'
         });
-        map.addPlugin(mp19);
-
-        let mp20 = new IDEE.plugin.QueryAttributes({});
-        map.addPlugin(mp20);
+        map.addControls(timeline);
 
         let mp22 = new IDEE.plugin.PrintViewManagement({});
         map.addPlugin(mp22);

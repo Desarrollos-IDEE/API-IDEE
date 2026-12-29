@@ -176,7 +176,7 @@
                                 controls: ['rotate', 'implementationswitcher']
                             });
                             window.map = map;
-                            map.addPlugin(new IDEE.plugin.Layerswitcher({ collapsed: true, position: 'TL' }));
+                            map.addPlugin(new IDEE.plugin.Layerswitcher({ collapsed: true, position: 'left' }));
                             let mp, collapsed, collapsible;
                             create({});
 

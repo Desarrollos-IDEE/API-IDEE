@@ -11,9 +11,9 @@
     <meta http-equiv="X-UA-Compatible" content="IE=edge" />
     <meta name="idee" content="yes">
     <title>Visor base</title>
-    <link type="text/css" rel="stylesheet" href="assets/css/apiidee.ol.min.css">
-    <link href="plugins/information/information.ol.min.css" rel="stylesheet" />
-    <link href="plugins/sharemap/sharemap.ol.min.css" rel="stylesheet" />
+    <link type="text/css" rel="stylesheet" href="assets/css/apiidee-1.0.0.ol.min.css">
+    <link href="plugins/information/information-1.0.0.ol.min.css" rel="stylesheet" />
+    <link href="plugins/sharemap/sharemap-1.0.0.ol.min.css" rel="stylesheet" />
     <style type="text/css">
         html,
         body {
@@ -75,10 +75,10 @@
     </div>
     <div id="mapjs" class="m-container"></div>
     <script type="text/javascript" src="vendor/browser-polyfill.js"></script>
-    <script type="text/javascript" src="js/apiidee.ol.min.js"></script>
-    <script type="text/javascript" src="js/configuration.js"></script>
-    <script type="text/javascript" src="plugins/information/information.ol.min.js"></script>
-    <script type="text/javascript" src="plugins/sharemap/sharemap.ol.min.js"></script>
+    <script type="text/javascript" src="js/apiidee-1.0.0.ol.min.js"></script>
+    <script type="text/javascript" src="js/configuration-1.0.0.js"></script>
+    <script type="text/javascript" src="plugins/information/information-1.0.0.ol.min.js"></script>
+    <script type="text/javascript" src="plugins/sharemap/sharemap-1.0.0.ol.min.js"></script>
     <%
       String[] jsfiles = PluginsManager.getJSFiles(parameterMap);
       for (int i = 0; i < jsfiles.length; i++) {
@@ -117,7 +117,7 @@
         }, {});
 
         const hidrografia = new IDEE.layer.WMS({
-            url: 'http://servicios.idee.es/wms-inspire/hidrografia?',
+            url: 'https://servicios.idee.es/wms-inspire/hidrografia?',
             name: 'HY.PhysicalWaters.HydroPointOfInterest',
             legend: 'Hidrografía',
         });

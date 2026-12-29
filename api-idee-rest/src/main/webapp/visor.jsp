@@ -12,10 +12,9 @@
     <meta name="idee" content="yes">
     <title>Visor base</title>
     <link type="text/css" rel="stylesheet" href="assets/css/apiidee.ol.min.css">
-    <link href="plugins/attributions/attributions.ol.min.css" rel="stylesheet" />
     <link href="plugins/sharemap/sharemap.ol.min.css" rel="stylesheet" />
     <link href="plugins/mousesrs/mousesrs.ol.min.css" rel="stylesheet" />
-    <link href="plugins/toc/toc.ol.min.css" rel="stylesheet" />
+    <link href="plugins/layerswitcher/layerswitcher.ol.min.css" rel="stylesheet" />
     </link>
     <style type="text/css">
         html,
@@ -33,7 +32,7 @@
       for (int i = 0; i < cssfiles.length; i++) {
          String cssfile = cssfiles[i];
    %>
-    <link type="text/css" rel="stylesheet" href="/plugins/<%=cssfile%>">
+    <link type="text/css" rel="stylesheet" href="plugins/<%=cssfile%>">
     </link>
     <%
       } %>
@@ -44,10 +43,9 @@
     <script type="text/javascript" src="vendor/browser-polyfill.js"></script>
     <script type="text/javascript" src="js/apiidee.ol.min.js"></script>
     <script type="text/javascript" src="js/configuration.js"></script>
-    <script type="text/javascript" src="plugins/attributions/attributions.ol.min.js"></script>
     <script type="text/javascript" src="plugins/sharemap/sharemap.ol.min.js"></script>
     <script type="text/javascript" src="plugins/mousesrs/mousesrs.ol.min.js"></script>
-    <script type="text/javascript" src="plugins/toc/toc.ol.min.js"></script>
+    <script type="text/javascript" src="plugins/layerswitcher/layerswitcher.ol.min.js"></script>
     <%
       String[] jsfiles = PluginsManager.getJSFiles(parameterMap);
       for (int i = 0; i < jsfiles.length; i++) {
@@ -90,25 +88,15 @@
             visibility: false,
         }, {});
 
+        map.addLayers([ocupacionSuelo, layerinicial, layerUA]);
 
-        const kml = new IDEE.layer.KML({
-          url: 'https://www.ign.es/web/resources/delegaciones/delegacionesIGN.kml',
-          name:  'delegacionesIGN',
-          extract: false,
-          legend: 'Delegaciones IGN',
-          isBase: false,
-        });
-
-        map.addLayers([ocupacionSuelo, layerinicial, layerUA, kml]);
-
-        const pluginAttributions = new IDEE.plugin.Attributions({
-            mode: 1,
+        const controlAttributions = new IDEE.control.Attributions({
             scale: 10000,
         });
 
         const pluginShareMap = new IDEE.plugin.ShareMap({
             baseUrl: 'https://componentes.ign.es/api-idee/',
-            position: 'BR',
+            position: 'right',
         });
 
         const pluginMouseSRS = new IDEE.plugin.MouseSRS({
@@ -119,15 +107,15 @@
             utmDecimalDigits: 2,
         });
 
-        const pluginTOC = new IDEE.plugin.TOC({
+        const pluginLayerswitcher = new IDEE.plugin.Layerswitcher({
             collapsible: true,
             collapsed: true,
         });
 
-        map.addPlugin(pluginAttributions);
+        map.addControls(controlAttributions);
         map.addPlugin(pluginShareMap);
         map.addPlugin(pluginMouseSRS);
-        map.addPlugin(pluginTOC);
+        map.addPlugin(pluginLayerswitcher);
     </script>
 </body>
 

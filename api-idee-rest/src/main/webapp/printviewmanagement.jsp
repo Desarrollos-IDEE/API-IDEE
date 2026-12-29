@@ -129,7 +129,7 @@
                             });
 
                             const layerinicial = new IDEE.layer.WMS({
-                                url: 'http://www.ign.es/wms-inspire/unidades-administrativas?',
+                                url: 'https://www.ign.es/wms-inspire/unidades-administrativas?',
                                 name: 'AU.AdministrativeBoundary',
                                 legend: 'Limite administrativo',
                                 tiled: false,

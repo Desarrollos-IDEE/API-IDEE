@@ -519,7 +519,7 @@
                             recreate();
                             addSamples();
                             map.addPlugin(new IDEE.plugin.BackImgLayer({
-                                position: 'TR',
+                                position: 'right',
                                 collapsed: false,
                                 columnsNumber: 3,
                                 layerId: 0,
@@ -527,7 +527,7 @@
                                 layerOpts: baseOptions(),
                             }));
                             map.addPlugin(new IDEE.plugin.Layerswitcher({
-                                position: 'TL',
+                                position: 'left',
                                 collapsed: false,
                                 isMoveLayers: true,
                             }));
