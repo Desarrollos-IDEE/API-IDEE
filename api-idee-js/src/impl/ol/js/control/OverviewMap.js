@@ -111,7 +111,7 @@ class OverviewMap extends OlControlOverviewMap {
 
     this.fixed_ = options.fixed === true || options.fixed === 'true';
 
-    this.baseLayer_ = options.baseLayer || 'WMTS*http://www.ign.es/wmts/ign-base?*IGNBaseTodo*GoogleMapsCompatible*Mapa IGN*false*image/jpeg*false*false*true';
+    this.baseLayer_ = options.baseLayer || 'WMTS*https://www.ign.es/wmts/ign-base?*IGNBaseTodo*GoogleMapsCompatible*Mapa IGN*false*image/jpeg*false*false*true';
 
     /**
      * Facade of the map

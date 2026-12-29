@@ -57,7 +57,7 @@ import { compileSync } from '../util/Template';
  * @param {string|IDEE.layer.WMS|IDEE.layer.WMTS|IDEE.layer.LayerGroup} [baseLayer] Capa
  * base que se mostrará en el mapa general.
  * El valor predeterminado es:
- * 'WMTS*http://www.ign.es/wmts/ign-base?*IGNBaseTodo*GoogleMapsCompatible*Mapa IGN*false*image/jpeg*false*false*true'
+ * 'WMTS*https://www.ign.es/wmts/ign-base?*IGNBaseTodo*GoogleMapsCompatible*Mapa IGN*false*image/jpeg*false*false*true'
  *
  * @param {Number} [toggleDelay=1000] Retardo en milisegundos, tras el primer renderizado
  * completo del mapa principal, antes de encuadrar el minimapa.
@@ -94,7 +94,7 @@ class OverviewMap extends Control {
   * map.addControls(control);
    *
    * const baseLayer = new IDEE.layer.WMTS({
-   *   url: 'http://www.ign.es/wmts/ign-base?',
+   *   url: 'https://www.ign.es/wmts/ign-base?',
    *   name: 'IGNBaseTodo',
    *   matrixSet: 'GoogleMapsCompatible',
    * });
@@ -152,7 +152,7 @@ class OverviewMap extends Control {
     * @private
     * @type {Number}
     */
-    this.baseLayer_ = options.baseLayer !== undefined ? options.baseLayer : 'WMTS*http://www.ign.es/wmts/ign-base?*IGNBaseTodo*GoogleMapsCompatible*Mapa IGN*false*image/jpeg*false*false*true';
+    this.baseLayer_ = options.baseLayer !== undefined ? options.baseLayer : 'WMTS*https://www.ign.es/wmts/ign-base?*IGNBaseTodo*GoogleMapsCompatible*Mapa IGN*false*image/jpeg*false*false*true';
 
     /**
     * Vendor options

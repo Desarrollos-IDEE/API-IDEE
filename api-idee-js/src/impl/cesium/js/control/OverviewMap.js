@@ -223,7 +223,7 @@ class OverviewMap extends Control {
 
     this.fixed_ = options.fixed === true || options.fixed === 'true';
 
-    this.baseLayer_ = options.baseLayer || 'WMTS*http://www.ign.es/wmts/ign-base?*IGNBaseTodo*GoogleMapsCompatible*Mapa IGN*false*image/jpeg*false*false*true';
+    this.baseLayer_ = options.baseLayer || 'WMTS*https://www.ign.es/wmts/ign-base?*IGNBaseTodo*GoogleMapsCompatible*Mapa IGN*false*image/jpeg*false*false*true';
 
     this.order = options.order ? options.order : null;
 
